@@ -44,7 +44,7 @@ export function LoginScreen() {
       background:`radial-gradient(80% 45% at 85% 0%, rgba(140,90,200,0.45) 0%, transparent 70%), radial-gradient(70% 40% at 0% 100%, rgba(100,60,140,0.35) 0%, transparent 70%), linear-gradient(180deg, #1C1532 0%, ${M.bg} 100%)`, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"32px 24px" }}>
       <div style={{ textAlign:"center", marginBottom:48 }}>
         <h1 style={{ fontFamily:F.display, fontSize:rem(56), fontWeight: 500, color:M.text, margin:"0 0 8px", letterSpacing:"-0.02em" }}>HerNest</h1>
-        <p style={{ fontFamily:F.sans, fontSize: rem(14), color:M.text2, margin:0 }}>Your AI Chief of Staff</p>
+        <p style={{ fontFamily:F.sans, fontSize: rem(14), color:M.text2, margin:0 }}>Cleo helps you run your household</p>
       </div>
 
       <div style={{ width:"100%", maxWidth:340 }}>
