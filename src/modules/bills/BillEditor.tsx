@@ -10,17 +10,20 @@ import { CADENCES, iso, nextDueDate, type Bill, type Cadence } from "../../core/
 import { DayPicker, GhostButton, PrimaryButton, SectionHeading } from "./billsUi";
 import { inputStyle } from "./billsStyle";
 
-export function BillEditor({ bill, onSave, onCancel, onDelete }: {
+export function BillEditor({ bill, draft, onSave, onCancel, onDelete }: {
   bill: Bill | null;
+  // Starting values for a new bill (e.g. from an email receipt).
+  draft?: Partial<Bill>;
   onSave: (b: Bill) => void | Promise<void>;
   onCancel: () => void;
   onDelete: (id: string) => void | Promise<void>;
 }) {
-  const [name, setName] = useState(bill?.name || "");
-  const [amount, setAmount] = useState(bill?.amount ? String(bill.amount) : "");
+  const start = bill ?? draft;
+  const [name, setName] = useState(start?.name || "");
+  const [amount, setAmount] = useState(start?.amount ? String(start.amount) : "");
   const [varies, setVaries] = useState(!!bill?.amountVaries);
   const [cadence, setCadence] = useState<Cadence>(bill?.cadence || "monthly");
-  const [dueDay, setDueDay] = useState<number | undefined>(bill?.dueDay);
+  const [dueDay, setDueDay] = useState<number | undefined>(start?.dueDay);
   const [dueDate, setDueDate] = useState(bill?.dueDate || "");
   const [autopay, setAutopay] = useState(!!bill?.autopay);
   const [payer, setPayer] = useState<string | undefined>(bill?.payer);
