@@ -151,7 +151,7 @@ export default function App() {
     if (params.get("calendar_error")) {
       window.history.replaceState({}, "", window.location.pathname);
       setTimeout(() => {
-        import("react-hot-toast").then(({ default: toast }) => toast.error("Calendar connection failed — try again"));
+        import("react-hot-toast").then(({ default: toast }) => toast.error("Calendar connection failed. Try again."));
       }, 1500);
     }
   }, []);

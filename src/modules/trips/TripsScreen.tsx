@@ -86,7 +86,7 @@ export function TripsScreen() {
         id: `kid_${i}`,
         name: k.name,
         age: k.age || 8,
-        type: k.age < 2 ? "infant" : "child",
+        type: (k.age ?? 8) < 2 ? "infant" : "child",
         role: "kid",
         fromProfile: true,
       });
@@ -200,7 +200,7 @@ Make it family-friendly but include a mom moment each day.`;
         await persist(updated);
         setActiveTrip(normTrip({ ...trip, itinerary: parsed.days }));
         toast.success(`${days}-day itinerary ready`);
-      } catch { toast.error("Itinerary generation failed — try again"); }
+      } catch { toast.error("Couldn't make the itinerary. Try again."); }
     }
     setPlanning(false);
   };
@@ -239,7 +239,7 @@ Weather: pack for typical ${trip.destination} conditions.`;
         await persist(updated);
         setActiveTrip(normTrip({ ...trip, packingList: sections }));
         toast.success(`${sections.flatMap(s => s.items).length} items packed`);
-      } catch { toast.error("Packing list failed — try again"); }
+      } catch { toast.error("Couldn't make the packing list. Try again."); }
     }
     setPackingLoading(false);
   };

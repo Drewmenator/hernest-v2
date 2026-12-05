@@ -336,18 +336,18 @@ async function triggerMemoryWriteback(
 // ═══════════════════════════════════════════════════════════════════
 
 const FALLBACKS: Record<AIIntent, string> = {
-  emotional_support:  "I'm here with you. Something went quiet on my end — try again in a moment.",
+  emotional_support:  "I'm here with you. Something went quiet on my end. Try again in a moment.",
   financial_analysis: "I couldn't complete that analysis right now. Your saved information is still safe. Please try again.",
-  decision_support:   "I wasn't able to run that scenario. Please try again — your data is safe.",
-  planning:           "I had trouble loading your plan context. Try again in a moment.",
+  decision_support:   "I wasn't able to run that scenario. Please try again. Your data is safe.",
+  planning:           "I had trouble loading your plan. Try again in a moment.",
   task_creation:      "I couldn't extract tasks right now. Try again shortly.",
-  calendar_help:      "I couldn't access your calendar context. Please try again.",
+  calendar_help:      "I couldn't see your calendar just then. Please try again.",
   spending_review:    "I wasn't able to analyze spending right now. Your data is safe.",
   debt_strategy:      "I couldn't run the debt analysis. Please try again.",
   goal_planning:      "I had trouble with goal analysis. Please try again.",
   household_summary:  "I couldn't generate a household summary right now.",
-  wellness_check:     "I'm here for you. Something went quiet — try again in a moment.",
-  unknown:            "I'm here. Something went quiet on my end — try again in a moment.",
+  wellness_check:     "I'm here for you. Something went quiet. Try again in a moment.",
+  unknown:            "I'm here. Something went quiet on my end. Try again in a moment.",
 };
 
 // ═══════════════════════════════════════════════════════════════════

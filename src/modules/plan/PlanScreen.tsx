@@ -19,7 +19,7 @@ import toast from "react-hot-toast";
 import { onEnterSpace } from "../../shared/utils/a11y";
 import { WeekView } from "./WeekView";
 import { SchoolCalendarUpload } from "./SchoolCalendarUpload";
-import { DAYS_OF_WEEK, PLAN_TAB_KEY, weekDates, choresToTasks, choreIdOf, familyDinnersToPlan, type Chore, type FamilyDinner } from "./planHelpers";
+import { DAYS_OF_WEEK, PLAN_TAB_KEY, weekDates, choresToTasks, choreIdOf, familyDinnersToPlan, doneTodayCount, planProgress, type Chore, type FamilyDinner } from "./planHelpers";
 import type { Person } from "../../core/familyPeople";
 import { ensurePeopleMerged } from "../../core/familyPeopleSync";
 import type { CalEvent } from "./useCalendarEvents";
@@ -130,8 +130,6 @@ export function PlanScreen() {
   const today = todayLocal();
   // Chores show alongside tasks, with who does them.
   const allTasks = useMemo(() => [...tasks, ...(choresToTasks(chores) as Task[])], [tasks, chores]);
-  const done = allTasks.filter(t=>t.status==="completed").length;
-  const total = allTasks.length;
   const pending = allTasks.filter(t=>t.status==="pending");
   // Who can do it: me, other adults with HerNest (asked first), everyone, then
   // family people (kids etc.) who aren't one of those adults.
@@ -335,7 +333,7 @@ export function PlanScreen() {
       if (actionTasks.length) await Promise.all(actionTasks.map(t => createItem(user.uid, "tasks", t)));
 
       toast.success(`Found ${events.length} events · ${events.filter(e=>e.requiresAction).length} need action`);
-    } catch(e) { console.error('[Plan] newsletter parse:', e); toast.error("Couldn't read newsletter — try pasting plain text only"); }
+    } catch(e) { console.error('[Plan] newsletter parse:', e); toast.error("Couldn't read the newsletter. Try pasting plain text only."); }
     setExtracting(false);
   };
 
@@ -386,7 +384,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           await bus.publish("plan.meal.generated", { days:7 }, { userId:user.uid, source:"plan" });
         }
         toast.success("Meal plan ready");
-      } catch(e) { console.error('[Plan] meal plan parse:', e); toast.error("Meal plan failed — tap try again"); }
+      } catch(e) { console.error('[Plan] meal plan parse:', e); toast.error("Meal plan didn't work. Tap try again."); }
     }
     setGeneratingMeals(false);
   };
@@ -429,6 +427,8 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
   const comingUp = mine.filter(t => t.dueDate && t.dueDate > today).sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""));
   const anytime = mine.filter(t => !t.dueDate);
   const doneList = allTasks.filter(t => t.status === "completed");
+  // The ring is today only, so it agrees with the "Today" list under Tasks.
+  const ring = planProgress(dueNow.length, doneTodayCount(allTasks, today), mine.length - dueNow.length, needsOk.length);
   const cleoSuggestions = needsOk.filter(t => !t.userConfirmed && !viewOf(t)?.needsMyAnswer && !viewOf(t)?.canFollowUp);
   const OK_SHOWN = 3;
 
@@ -481,12 +481,12 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
       {/* Plan's color is pale blue: today's progress as a ring */}
       <GlowCard tint="plan" reveal={false} style={{ padding:"16px 20px" }}>
         <div style={{ display:"flex", alignItems:"center", gap:S.lg }}>
-          <ProgressRing value={total ? done/total : 0} size={76} stroke={7} color={ATMOS.plan.chart} track={ATMOS.plan.chartSoft}>
-            <span style={{ fontFamily:F.sans, fontSize:18, fontWeight:800, color:T.text, fontVariantNumeric:"tabular-nums" }}>{total ? `${Math.round(done/total*100)}%` : "0"}</span>
+          <ProgressRing value={ring.value} size={76} stroke={7} color={ATMOS.plan.chart} track={ATMOS.plan.chartSoft}>
+            <span style={{ fontFamily:F.sans, fontSize:18, fontWeight:800, color:T.text, fontVariantNumeric:"tabular-nums" }}>{ring.center}</span>
           </ProgressRing>
           <div style={{ minWidth:0 }}>
-            <Headline size={21}>{total ? (pending.length ? `${pending.length} left to do` : "All done. Nice work.") : "Nothing planned yet"}</Headline>
-            <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:ATMOS_TEXT2, margin:"4px 0 0" }}>{total ? `${done} of ${total} done today` : "Add a task below to get started."}</p>
+            <Headline size={21}>{ring.headline}</Headline>
+            <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:ATMOS_TEXT2, margin:"4px 0 0" }}>{ring.detail}</p>
           </div>
         </div>
       </GlowCard>
@@ -636,7 +636,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
         <SchoolCalendarUpload people={people} />
         <Card>
           <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color:T.taupe, margin:"0 0 10px" }}>Paste newsletter text</p>
-          <textarea value={newsletterText} onChange={e=>setNewsletterText(e.target.value)} placeholder="Paste your school newsletter here — Cleo will extract all events, deadlines, permission slips, payments, and action items automatically..." style={{ width:"100%", minHeight:120, background:T.sand, border:`1.5px solid ${T.linen}`, borderRadius:12, padding:"12px 14px", fontFamily:F.sans, fontSize:16, color:T.esp, outline:"none", resize:"vertical", boxSizing:"border-box", marginBottom:12 }}/>
+          <textarea value={newsletterText} onChange={e=>setNewsletterText(e.target.value)} placeholder="Paste your school newsletter here. Cleo will pull out the events, deadlines, permission slips, payments and things to do..." style={{ width:"100%", minHeight:120, background:T.sand, border:`1.5px solid ${T.linen}`, borderRadius:12, padding:"12px 14px", fontFamily:F.sans, fontSize:16, color:T.esp, outline:"none", resize:"vertical", boxSizing:"border-box", marginBottom:12 }}/>
           <Button onClick={extractFromNewsletter} disabled={!newsletterText.trim()||extracting} variant="gold">
             <Emoji e="✦" size={14} /> {extracting?"Cleo is reading...":"Extract Events & Actions"}
           </Button>
@@ -748,7 +748,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
         {!shownMealPlan && !generatingMeals && (
           <Card>
             <p style={{ fontFamily:F.sans, fontSize:14, color:T.taupe, textAlign:"center", padding:"20px 0", lineHeight:1.6 }}>
-              Cleo will plan 7 days of meals based on your diet preferences, family size, and energy pattern — with a categorized shopping list.
+              Cleo will plan 7 days of meals based on your diet preferences, family size, and energy pattern, with a shopping list sorted by aisle.
             </p>
           </Card>
         )}

@@ -143,7 +143,7 @@ export function connectIntelligenceLayer(userId: string): () => void {
         sourceModule: "cleo",
         confidence: "high",
         sensitivity: "low",
-        evidenceDescription: "Set in Style module",
+        evidenceDescription: "Set in Style",
       }).catch(() => {});
     }
   }));

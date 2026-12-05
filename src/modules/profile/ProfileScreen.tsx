@@ -146,7 +146,7 @@ export function ProfileScreen() {
 
   return (
     <div style={{ animation:"fadeUp .45s ease both" }}>
-      <PageTitle eyebrow="Your account" title="Profile"/>
+      <PageTitle eyebrow="Your details" title="About you"/>
 
       {/* Avatar + name */}
       <GlowCard tint="personal" style={{ marginBottom: S.lg }}>

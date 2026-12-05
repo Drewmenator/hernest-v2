@@ -2,7 +2,7 @@
 // The calm, prioritized start to the day (Wisteria, lavender-led). It
 // answers four questions in order: what matters today (Cleo's briefing),
 // what needs me, what is already handled, and is there anything for me.
-// Get Started shows until setup is done. The picture opens the You menu.
+// Get Started shows until setup is done. The picture is a shortcut to Me, You.
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { T, F, S, TYPE, ATMOS, ATMOS_TEXT2 } from "../../config/theme";
@@ -36,7 +36,7 @@ import {
   type NeedsItem, type NeedsKind, type Person, type DayEvent, type HandledItem,
 } from "./todayData";
 import { cachedBriefing, generateBriefing, type Briefing } from "../briefing/generateBriefing";
-import { Avatar, YouMenu } from "../me/YouMenu";
+import { Avatar } from "../me/YouMenu";
 import { useTripsEnabled } from "../me/extras";
 
 // ── Cleo's briefing ─────────────────────────────────────────────────
@@ -491,7 +491,7 @@ function MomentForYou({ weather }: { weather: WeatherData | null }) {
 
 export function TodayScreen() {
   const name = useStore(s => s.profile?.name) || "there";
-  const [menuOpen, setMenuOpen] = useState(false);
+  const setActiveTab = useStore(s => s.setActiveTab);
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const tripsOn = useTripsEnabled();
   const { data, failed, reload } = useTodayData(tripsOn);
@@ -531,7 +531,7 @@ export function TodayScreen() {
       }} />
       <LargeTitle eyebrow={date} title={`${greeting}, ${name.split(" ")[0]}`} subtitle={sub} compactTitle="Today"
         right={
-          <button onClick={() => setMenuOpen(true)} aria-label="Open your menu: profile, family, settings"
+          <button onClick={() => setActiveTab("you")} aria-label="Open Me: your details, family, connections and settings"
             style={{ background: "none", border: "none", padding: 2, cursor: "pointer", borderRadius: "50%", minWidth: 44, minHeight: 44, flexShrink: 0 }}>
             <Avatar size={44} />
           </button>
@@ -547,8 +547,6 @@ export function TodayScreen() {
       {/* If loading failed, don't claim the week is empty. */}
       {!failed && <ThisWeek data={data} />}
       {data ? <MomentForYou weather={weather} /> : <Skeleton height={120} radius={24} style={{ marginTop: S.xxl }} />}
-
-      {menuOpen && <YouMenu onClose={() => setMenuOpen(false)} />}
     </div>
   );
 }

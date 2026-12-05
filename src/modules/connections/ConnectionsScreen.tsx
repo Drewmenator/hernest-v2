@@ -34,7 +34,7 @@ interface Connector {
 
 const CONNECTORS: Connector[] = [
   { id: "google_calendar", name: "Google Calendar", category: "Calendar", blurb: "Events flow into your household calendar", icon: <CalendarDays size={18} strokeWidth={1.9} aria-hidden="true" />, kind: "oauth", oauthProvider: "google", statusDoc: "google_calendar", statusField: "accessToken" },
-  { id: "outlook_calendar", name: "Outlook Calendar", category: "Calendar", blurb: "Sync your Microsoft calendar", icon: <CalendarDays size={18} strokeWidth={1.9} aria-hidden="true" />, kind: "oauth", oauthProvider: "outlook", statusDoc: "outlook_calendar", statusField: "accessToken" },
+  { id: "outlook_calendar", name: "Outlook Calendar", category: "Calendar", blurb: "Keep your Microsoft calendar up to date", icon: <CalendarDays size={18} strokeWidth={1.9} aria-hidden="true" />, kind: "oauth", oauthProvider: "outlook", statusDoc: "outlook_calendar", statusField: "accessToken" },
   { id: "apple_calendar", name: "Apple Calendar", category: "Calendar", blurb: "Connect via iCloud in the Calendar screen", icon: <Calendar size={18} strokeWidth={1.9} aria-hidden="true" />, kind: "deeplink", tab: "calendar", statusDoc: "apple_calendar", statusField: "email" },
   { id: "gmail", name: "Gmail", category: "Email", blurb: "School, kids' activities, appointments, flights and due dates → calendar and tasks", icon: <Mail size={18} strokeWidth={1.9} aria-hidden="true" />, kind: "oauth", oauthProvider: "gmail", statusDoc: "gmail", statusField: "accessToken" },
   { id: "plaid", name: "Bank accounts", category: "Finance", blurb: "Find your bills automatically. Coming soon.", icon: <Landmark size={18} strokeWidth={1.9} aria-hidden="true" />, kind: "soon", statusDoc: "plaid", statusField: "connected" },
@@ -106,7 +106,7 @@ export function ConnectionsScreen() {
   const onConnect = async (c: Connector) => {
     if (c.kind === "oauth" && c.oauthProvider) {
       const ok = await connectOAuth(c.oauthProvider);
-      if (!ok) toast.error("Couldn't start the connection — try again");
+      if (!ok) toast.error("Couldn't start the connection. Try again.");
       // On native, connectOAuth resolves after the in-app sheet closes — refresh
       // so a just-completed connection shows immediately. (On web the page has
       // already navigated away, so this only runs in the native flow.)
@@ -142,9 +142,9 @@ export function ConnectionsScreen() {
       const res = await fetch("/api/connectors?action=health_token", { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
       if (data.token) setHealthSetup({ token: data.token, endpoint: data.endpoint });
-      else toast.error("Couldn't set up — try again");
+      else toast.error("Couldn't set up. Try again.");
     } catch {
-      toast.error("Couldn't set up — try again");
+      toast.error("Couldn't set up. Try again.");
     }
     setHealthLoading(false);
   };
@@ -187,7 +187,7 @@ export function ConnectionsScreen() {
       await loadHealth(user.uid);
       toast.success("Sources refreshed");
     } catch {
-      toast.error("Sync hit a snag — try again");
+      toast.error("Couldn't update just now. Try again.");
     }
     setSyncing(false);
   };
@@ -215,16 +215,16 @@ export function ConnectionsScreen() {
 
   return (
     <div style={{ paddingBottom: 80 }}>
-      <PageTitle eyebrow="Your integrations" title="Connections" />
+      <PageTitle eyebrow="What Cleo keeps up to date" title="Connections" />
       <div style={{ display: "flex", alignItems: "flex-start", gap: 10, margin: "4px 0 18px" }}>
         <p style={{ fontFamily: F.sans, fontSize: 13, color: T.taupe, margin: 0, lineHeight: 1.6, flex: 1 }}>
-          Connect the services that feed your household. Each becomes a source Cleo can see and reason about.
+          Connect what your household already runs on, so Cleo can see it and help.
           {liveCount > 0 && <> <span style={{ color: T.sage, fontWeight: 700 }}>{liveCount} connected.</span></>}
         </p>
         {liveCount > 0 && (
           <button onClick={onSyncNow} disabled={syncing}
             style={{ fontFamily: F.sans, fontSize: 12, fontWeight: 700, color: T.esp, background: "none", border: `1.5px solid ${T.linen}`, borderRadius: 10, padding: "7px 12px", cursor: "pointer", flexShrink: 0, minHeight: 32 }}>
-            {syncing ? "Syncing..." : <><RefreshCw size={13} strokeWidth={2} aria-hidden="true" style={{ verticalAlign: "-2px" }} /> Sync now</>}
+            {syncing ? "Updating..." : <><RefreshCw size={13} strokeWidth={2} aria-hidden="true" style={{ verticalAlign: "-2px" }} /> Update now</>}
           </button>
         )}
       </div>
@@ -252,7 +252,7 @@ export function ConnectionsScreen() {
                           : isConnected && h?.noData
                           ? <span style={{ color: T.blush }}>Connected, but no Health data has come through yet</span>
                           : isConnected && h?.lastSyncedAt
-                          ? <><Check size={13} strokeWidth={2.4} aria-hidden="true" style={{ verticalAlign: "-2px" }} /> {h.itemCount ?? 0} item{(h.itemCount ?? 0) === 1 ? "" : "s"} · synced {timeAgo(h.lastSyncedAt)}</>
+                          ? <><Check size={13} strokeWidth={2.4} aria-hidden="true" style={{ verticalAlign: "-2px" }} /> {h.itemCount ?? 0} item{(h.itemCount ?? 0) === 1 ? "" : "s"} · updated {timeAgo(h.lastSyncedAt)}</>
                           : c.blurb}
                       </p>
                     </div>
@@ -324,7 +324,7 @@ export function ConnectionsScreen() {
                       <ol style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "0 0 10px", paddingLeft: 16, lineHeight: 1.7 }}>
                         <li>Open the <strong>Shortcuts</strong> app → new Automation → <strong>Time of Day</strong> (e.g. 8am daily)</li>
                         <li>Add <strong>Find Health Samples</strong> → Sleep → today; repeat for Steps</li>
-                        <li>Add <strong>Get Contents of URL</strong> — method POST, JSON body below</li>
+                        <li>Add <strong>Get Contents of URL</strong>: method POST, JSON body below</li>
                       </ol>
                       <div style={{ background: T.surface, border: `1px solid ${T.linen}`, borderRadius: 8, padding: "8px 10px", marginBottom: 8 }}>
                         <p style={{ fontFamily: "monospace", fontSize: 12, color: T.taupe, margin: "0 0 2px", wordBreak: "break-all" }}>{healthSetup.endpoint}</p>
@@ -360,7 +360,7 @@ export function ConnectionsScreen() {
       </div>
 
       <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "8px 0 0", lineHeight: 1.6, fontStyle: "italic", textAlign: "center" }}>
-        Connected sources refresh automatically when you open HerNest. Bank feeds and school connectors arrive in the next wave.
+        Everything you connect is kept up to date each time you open HerNest. Bank and school connections are coming soon.
       </p>
     </div>
   );

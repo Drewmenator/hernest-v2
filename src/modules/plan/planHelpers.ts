@@ -180,3 +180,36 @@ export function billDatesInRange(
   }
   return out;
 }
+
+// ── Today's ring at the top of Plan ───────────────────────────────
+// The ring is about today only, so its numbers match the "Today" list
+// under Tasks: what is due today or earlier, against what got done today.
+// A chore has no finish time, so a done chore counts when it was due today.
+export function doneTodayCount(
+  tasks: Array<{ status?: string; completedAt?: number; dueDate?: string }>,
+  today: string = todayLocal(),
+): number {
+  return tasks.filter(t => t.status === "completed"
+    && (typeof t.completedAt === "number" ? ymd(new Date(t.completedAt)) === today : t.dueDate === today)).length;
+}
+
+// left: due today or earlier. later: on her list with a later date or none.
+// waiting: not on her list yet (Cleo's suggestions, asks she hasn't answered).
+export function planProgress(left: number, doneToday: number, later: number, waiting = 0): { value: number; center: string; headline: string; detail: string } {
+  const total = left + doneToday;
+  if (total === 0) {
+    const rest = [
+      waiting > 0 ? `${waiting} waiting for your OK` : "",
+      later > 0 ? `${later} on your list for later` : "",
+    ].filter(Boolean).join(" · ");
+    return rest
+      ? { value: 0, center: "0", headline: "Nothing due today", detail: rest }
+      : { value: 0, center: "0", headline: "Nothing planned yet", detail: "Add a task under Tasks to get started." };
+  }
+  return {
+    value: doneToday / total,
+    center: `${Math.round((doneToday / total) * 100)}%`,
+    headline: left > 0 ? `${left} to do today` : "All done for today. Nice work.",
+    detail: `${doneToday} of ${total} done today`,
+  };
+}
