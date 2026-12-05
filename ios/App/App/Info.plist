@@ -14,6 +14,10 @@
 	<string>HerNest does not write or change any Apple Health data. It only reads sleep, steps, heart rate, exercise, workouts and mindful minutes to fill in Wellness.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>HerNest uses your location to show your local weather and suggest what to wear. It is only used while you have the app open.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>HerNest uses the microphone when you tap the mic to talk to Cleo instead of typing. It only listens while you are speaking to her.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>HerNest turns what you say into text when you tap the mic, so you can talk to Cleo instead of typing.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>HerNest uses the camera when you choose to photograph a bill or school calendar so Cleo can read it.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
