@@ -113,13 +113,21 @@ describe("eveningLine", () => {
 
 describe("weeklyLine", () => {
   it("sums up what got done", () => {
-    expect(weeklyLine({ billsPaid: 3, paidTotal: 45000, tasksDone: 5, events: 6, currency: "NGN" }))
-      .toBe("This week: 3 bills paid (₦45,000) and 5 tasks done. You also got through 6 events. Nicely handled.");
+    expect(weeklyLine({ billsPaid: 3, paidTotal: 45000, tasksDone: 5, eventsAdded: 6, currency: "NGN" }))
+      .toBe("This week: 3 bills paid (₦45,000), 5 tasks done and 6 events added. Nicely handled.");
     expect(weeklyLine({ tasksDone: 1 })).toBe("This week: 1 task done. Nicely handled.");
-    expect(weeklyLine({ billsPaid: 1, events: 1 })).toBe("This week: 1 bill paid. You also got through 1 event. Nicely handled.");
+    expect(weeklyLine({ billsPaid: 1, eventsAdded: 1 })).toBe("This week: 1 bill paid and 1 event added. Nicely handled.");
+    expect(weeklyLine({ billsPaid: 2, tasksDone: 3 })).toBe("This week: 2 bills paid and 3 tasks done. Nicely handled.");
   });
-  it("skips a week with nothing done, even if events went by", () => {
+  it("leaves events out when none were added (or none carry a date they were added)", () => {
+    expect(weeklyLine({ billsPaid: 1, tasksDone: 2, eventsAdded: 0 })).toBe("This week: 1 bill paid and 2 tasks done. Nicely handled.");
+    expect(weeklyLine({ tasksDone: 2 })).not.toMatch(/event/);
+  });
+  it("skips a week with nothing done, even if events were added", () => {
     expect(weeklyLine({})).toBeNull();
-    expect(weeklyLine({ billsPaid: 0, tasksDone: 0, events: 9 })).toBeNull();
+    expect(weeklyLine({ billsPaid: 0, tasksDone: 0, eventsAdded: 9 })).toBeNull();
+  });
+  it("uses no long dashes", () => {
+    expect(weeklyLine({ billsPaid: 3, paidTotal: 45000, tasksDone: 5, eventsAdded: 6 })).not.toMatch(LONG_DASH);
   });
 });

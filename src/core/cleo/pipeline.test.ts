@@ -358,3 +358,181 @@ describe("pipeline: asking another adult is a card", () => {
     expect(createItem).not.toHaveBeenCalled();
   });
 });
+
+describe("pipeline: repeating events on the HerNest calendar", () => {
+  // Tue 8 Dec 2026 onwards, every Tuesday 4 to 5pm.
+  const swim = { id: "swim", title: "Swimming", date: "2026-12-08", time: "16:00", endTime: "17:00", source: "manual", allDay: false, createdBy: "cleo", createdAt: 1, repeat: { days: [2] } };
+  const run = { id: "run", title: "School run", date: "2026-12-07", time: "08:15", source: "manual", allDay: false, repeat: { days: [1, 2, 3, 4, 5] } };
+  const tool = (r: ReturnType<typeof newRun>, name: string, input: any) => runToolCall(r, "u1", name, input);
+
+  it("'every Tuesday at 4 swimming' makes ONE event that repeats, stamped, starting on the first Tuesday; Undo removes it", async () => {
+    const r = newRun("u1", "every Tuesday at 4 swimming", "t");
+    const out = await tool(r, "create_calendar_event", { title: "Swimming", date: "2026-12-05", start: "16:00", repeatDays: ["tue"] });   // said on a Saturday
+    expect(out.outcome.status).toBe("ok");
+    expect(out.outcome.message).toBe("Added to the HerNest calendar: Swimming, every Tuesday, starting Tue, Dec 8, 4:00pm–5:00pm.");
+    expect(store.calendar.events).toHaveLength(1);
+    const saved = store.calendar.events[0];
+    expect(saved).toMatchObject({ title: "Swimming", date: "2026-12-08", time: "16:00", endTime: "17:00", source: "manual", allDay: false, createdBy: "cleo", repeat: { days: [2] } });
+    expect(typeof saved.createdAt).toBe("number");
+    expect(saved).not.toHaveProperty("repeatDays");
+    await undoAction("u1", r.id, r.done[0].id);
+    expect(store.calendar.events).toEqual([]);
+  });
+
+  it("every weekday with an end date; a bad weekday or an end before the start is refused", async () => {
+    const r = newRun("u1", "x", "t");
+    await tool(r, "create_calendar_event", { title: "School run", date: "2026-12-07", start: "08:15", repeatDays: ["mon", "tue", "wed", "thu", "fri"], repeatUntil: "2027-06-11" });
+    expect(store.calendar.events[0].repeat).toEqual({ days: [1, 2, 3, 4, 5], until: "2027-06-11" });
+    expect((await tool(r, "create_calendar_event", { title: "X", date: "2026-12-07", repeatDays: ["monday"] })).outcome.status).toBe("validation_failed");
+    expect((await tool(r, "create_calendar_event", { title: "X", date: "2026-12-07", repeatDays: ["tue"], repeatUntil: "2026-12-07" })).outcome.status).toBe("validation_failed");
+    expect(store.calendar.events).toHaveLength(1);
+  });
+
+  it("a one-off event is exactly as before (no repeat on it)", async () => {
+    const r = newRun("u1", "x", "t");
+    await tool(r, "create_calendar_event", { title: "Dentist", date: "2026-12-08", start: "15:00" });
+    expect(store.calendar.events[0]).not.toHaveProperty("repeat");
+    expect(store.calendar.events[0]).toMatchObject({ date: "2026-12-08", time: "15:00", createdBy: "cleo" });
+  });
+
+  it("when Cleo's calendar is Google, the repeat goes to Google as a card she approves", async () => {
+    integration.data = { accessToken: "x", canWrite: true };
+    stubFetch(() => ({ status: "ok", id: "c0abc", htmlLink: "https://cal/x" }));
+    const r = newRun("u1", "x", "t");
+    const out = await tool(r, "create_calendar_event", { title: "Swimming", date: "2026-12-05", start: "16:00", repeatDays: ["tue"], repeatUntil: "2027-03-30" });
+    expect(out.text).toMatch(/NOT done yet/);
+    const p = r.proposals[0];
+    expect(p.details).toEqual(["Starts Tue, Dec 8, 4:00pm–5:00pm", "Repeats every Tuesday until Mar 30", "Adds to your Google Calendar"]);
+    await approveProposal("u1", r.id, p.id);
+    const sent = calls.find(c => c.url.includes("calendar_write"))!.body;
+    expect(sent).toMatchObject({ provider: "google", op: "create", event: { title: "Swimming", date: "2026-12-08", start: "16:00", end: "17:00", repeat: { days: [2], until: "2027-03-30" } } });
+    expect(store.calendar).toBeUndefined();                       // nothing written to HerNest's own calendar
+  });
+
+  it("the iPhone calendar can't take a repeat, so it goes on the HerNest calendar and says so", async () => {
+    store.calendar_choice = { cleoTarget: "apple" };
+    const r = newRun("u1", "x", "t");
+    const out = await tool(r, "create_calendar_event", { title: "Swimming", date: "2026-12-08", start: "16:00", repeatDays: ["tue"] });
+    expect(out.outcome.status).toBe("ok");
+    expect(out.outcome.message).toMatch(/Added to the HerNest calendar: Swimming.*It's on the HerNest calendar because Cleo can't add repeating events to the iPhone calendar yet\./);
+    expect(out.outcome.message).not.toMatch(/—/);
+    expect(store.calendar.events[0]).toMatchObject({ repeat: { days: [2] } });
+  });
+
+  it("get_events lists each day of a repeating event with its own eventId, and only days in the range", async () => {
+    store.calendar = { events: [run, swim] };
+    store.calendar_synced = { events: [{ id: "google_g1", title: "Gym", date: "2026-12-08", time: "18:00", source: "google" }] };
+    const r = newRun("u1", "x", "t");
+    const out = await tool(r, "get_events", { from: "2026-12-07", to: "2026-12-09" });
+    expect(out.outcome.message!.split("\n")).toEqual([
+      "2026-12-07 08:15 · School run (repeats: every weekday) [eventId=run@2026-12-07]",
+      "2026-12-08 08:15 · School run (repeats: every weekday) [eventId=run@2026-12-08]",
+      "2026-12-08 16:00-17:00 · Swimming (repeats: every Tuesday) [eventId=swim@2026-12-08]",
+      "2026-12-08 18:00 · Gym [eventId=google_g1]",
+      "2026-12-09 08:15 · School run (repeats: every weekday) [eventId=run@2026-12-09]",
+    ]);
+    expect((await tool(r, "get_events", { from: "2026-12-12", to: "2026-12-13" })).outcome.message).toBe("Nothing on the calendar from 2026-12-12 to 2026-12-13.");
+  });
+
+  it("clash detection sees a repeating event on the day it falls on, and not on other days", async () => {
+    integration.data = { accessToken: "x", canWrite: true };       // Google is her calendar, so adding is a card
+    store.calendar = { events: [swim] };
+    const r = newRun("u1", "x", "t");
+    await tool(r, "create_calendar_event", { title: "Dentist", date: "2026-12-15", start: "16:30" });
+    expect(r.proposals[0].details).toContain("Overlaps: Swimming at 16:00");
+    await tool(r, "create_calendar_event", { title: "Dentist", date: "2026-12-16", start: "16:30" });
+    expect(r.proposals[1].details.some(d => d.startsWith("Overlaps"))).toBe(false);
+  });
+
+  it("cancel defaults to just this one: that day is skipped, the rest stay; Undo brings it back", async () => {
+    store.calendar = { events: [run, swim] };
+    const r = newRun("u1", "skip swimming this week", "t");
+    await tool(r, "change_calendar_event", { eventId: "swim@2026-12-15", action: "cancel" });
+    const p = r.proposals[0];
+    expect(p.title).toBe("Skip Swimming");
+    expect(p.details).toEqual(["Skips: Tue, Dec 15, 4:00pm–5:00pm", "Just this one. The other days stay on your HerNest calendar"]);
+    expect(store.calendar.events).toEqual([run, swim]);                       // not until she confirms
+    const a = await approveProposal("u1", r.id, p.id);
+    expect(a.done?.summary || a.ok).toBeTruthy();
+    expect(store.calendar.events).toHaveLength(2);
+    expect(store.calendar.events[0]).toEqual(run);
+    expect(store.calendar.events[1].repeat).toEqual({ days: [2], exceptions: ["2026-12-15"] });
+    const listed = (await tool(r, "get_events", { from: "2026-12-08", to: "2026-12-22" })).outcome.message!;
+    expect(listed).toContain("swim@2026-12-08");
+    expect(listed).not.toContain("swim@2026-12-15");
+    expect(listed).toContain("swim@2026-12-22");
+    await undoAction("u1", r.id, r.done[0].id);
+    expect(store.calendar.events).toEqual([run, swim]);
+  });
+
+  it("move defaults to just this one: only that day gets the new time, the length is kept; Undo restores", async () => {
+    store.calendar = { events: [swim] };
+    const r = newRun("u1", "move swimming on the 15th to 5", "t");
+    await tool(r, "change_calendar_event", { eventId: "swim@2026-12-15", action: "move", start: "17:00" });
+    expect(r.proposals[0].details).toEqual(["From: Tue, Dec 15, 4:00pm–5:00pm", "To: Tue, Dec 15, 5:00pm–6:00pm", "Just this one. The other days stay as they are on your HerNest calendar"]);
+    await approveProposal("u1", r.id, r.proposals[0].id);
+    expect(store.calendar.events[0]).toMatchObject({ time: "16:00", endTime: "17:00", date: "2026-12-08" });
+    expect(store.calendar.events[0].repeat).toEqual({ days: [2], overrides: { "2026-12-15": { time: "17:00", endTime: "18:00" } } });
+    // Moving the same day again, to another date, works from its new time.
+    await tool(r, "change_calendar_event", { eventId: "swim@2026-12-15", action: "move", date: "2026-12-17" });
+    expect(r.proposals[1].details.slice(0, 2)).toEqual(["From: Tue, Dec 15, 5:00pm–6:00pm", "To: Thu, Dec 17, 5:00pm–6:00pm"]);
+    await approveProposal("u1", r.id, r.proposals[1].id);
+    expect(store.calendar.events[0].repeat.overrides).toEqual({ "2026-12-15": { date: "2026-12-17", time: "17:00", endTime: "18:00" } });
+    await undoAction("u1", r.id, r.done[1].id);
+    await undoAction("u1", r.id, r.done[0].id);
+    expect(store.calendar.events).toEqual([swim]);
+  });
+
+  it("scope all: a new time changes every day; cancel removes the whole series; Undo restores each", async () => {
+    store.calendar = { events: [run, swim] };
+    const r = newRun("u1", "swimming is at 5 from now on", "t");
+    await tool(r, "change_calendar_event", { eventId: "swim@2026-12-15", action: "move", start: "17:00", scope: "all" });
+    expect(r.proposals[0].title).toBe("Move every Swimming");
+    expect(r.proposals[0].details).toEqual(["From: Every Tuesday, 4:00pm–5:00pm", "To: Every Tuesday, 5:00pm–6:00pm", "Changes every one of them on your HerNest calendar"]);
+    await approveProposal("u1", r.id, r.proposals[0].id);
+    expect(store.calendar.events[1]).toMatchObject({ id: "swim", time: "17:00", endTime: "18:00", date: "2026-12-08", repeat: { days: [2] }, createdAt: 1 });
+    await undoAction("u1", r.id, r.done[0].id);
+    expect(store.calendar.events).toEqual([run, swim]);
+
+    await tool(r, "change_calendar_event", { eventId: "swim@2026-12-15", action: "cancel", scope: "all" });
+    expect(r.proposals[1].title).toBe("Cancel every Swimming");
+    expect(r.proposals[1].details).toEqual(["Was: Every Tuesday, 4:00pm–5:00pm", "Removes every one of them from your HerNest calendar"]);
+    await approveProposal("u1", r.id, r.proposals[1].id);
+    expect(store.calendar.events).toEqual([run]);
+    await undoAction("u1", r.id, r.done[1].id);
+    expect(store.calendar.events).toEqual([run, swim]);
+  });
+
+  it("scope all to another weekday works for a once-a-week event, and is refused for one on several days", async () => {
+    store.calendar = { events: [run, swim] };
+    const r = newRun("u1", "move swimming to Wednesdays", "t");
+    await tool(r, "change_calendar_event", { eventId: "swim@2026-12-15", action: "move", date: "2026-12-16", scope: "all" });
+    expect(r.proposals[0].details.slice(0, 2)).toEqual(["From: Every Tuesday, 4:00pm–5:00pm", "To: Every Wednesday, 4:00pm–5:00pm"]);
+    await approveProposal("u1", r.id, r.proposals[0].id);
+    expect(store.calendar.events[1].repeat).toEqual({ days: [3] });
+    const no = await tool(r, "change_calendar_event", { eventId: "run@2026-12-15", action: "move", date: "2026-12-19", scope: "all" });
+    expect(no.outcome.status).toBe("validation_failed");
+    expect(no.outcome.message).toMatch(/several days a week/);
+  });
+
+  it("an eventId for a day that isn't part of it, or was skipped, is not found", async () => {
+    store.calendar = { events: [{ ...swim, repeat: { days: [2], exceptions: ["2026-12-15"] } }] };
+    const r = newRun("u1", "x", "t");
+    for (const eventId of ["swim@2026-12-16", "swim@2026-12-15", "nope@2026-12-15"]) {
+      expect((await tool(r, "change_calendar_event", { eventId, action: "cancel" })).outcome.status).toBe("validation_failed");
+    }
+    expect(r.proposals).toHaveLength(0);
+  });
+
+  it("a Google event that repeats: one day can change, 'all' is handed back to Google Calendar", async () => {
+    integration.data = { accessToken: "x", canWrite: true };
+    store.calendar_synced = { events: [{ id: "google_abc_20261215T210000Z", title: "Choir", date: "2026-12-15", time: "16:00", endTime: "17:00", source: "google", calendarId: "primary" }] };
+    const r = newRun("u1", "x", "t");
+    const all = await tool(r, "change_calendar_event", { eventId: "google_abc_20261215T210000Z", action: "cancel", scope: "all" });
+    expect(all.outcome.status).toBe("permission_required");
+    expect(all.outcome.message).toMatch(/change the whole thing in Google Calendar/);
+    await tool(r, "change_calendar_event", { eventId: "google_abc_20261215T210000Z", action: "cancel" });
+    await approveProposal("u1", r.id, r.proposals[0].id);
+    expect(calls.find(c => c.url.includes("calendar_write"))!.body).toMatchObject({ op: "delete", id: "abc_20261215T210000Z" });
+  });
+});

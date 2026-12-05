@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { googleEventId, buildGoogleEvent, createGoogleEvent, deleteGoogleEvent, updateGoogleEvent, ValidationError, PERMISSION_MESSAGE } from "./calendarWrite.js";
+import { googleEventId, buildGoogleEvent, buildRecurrence, createGoogleEvent, deleteGoogleEvent, updateGoogleEvent, ValidationError, PERMISSION_MESSAGE } from "./calendarWrite.js";
 
 const CHI = "America/Chicago";
 const json = (status, body = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
@@ -141,5 +141,44 @@ describe("updateGoogleEvent", () => {
     expect((await updateGoogleEvent("t", "abc", { title: "Gym", date: "2026-12-08", start: "15:00" }, { fetchImpl: fake(json(404)).fetchImpl })).status).toBe("validation_failed");
     expect((await updateGoogleEvent("t", "abc", { title: "Gym", date: "2026-12-08", start: "3pm" }, { fetchImpl: fake(json(200)).fetchImpl })).status).toBe("validation_failed");
     expect(await updateGoogleEvent("t", "abc", { title: "Gym", date: "2026-12-08", start: "15:00" }, { fetchImpl: fake(json(401)).fetchImpl })).toEqual({ status: "authorization_expired" });
+  });
+});
+
+describe("repeating events sent to Google", () => {
+  const base = { title: "Swimming", date: "2026-12-08", start: "16:00", end: "17:00", tz: "America/New_York" };
+
+  it("an event without repeat has no recurrence (unchanged)", () => {
+    expect(buildGoogleEvent(base)).not.toHaveProperty("recurrence");
+  });
+
+  it("weekly on chosen days becomes a standard rule", () => {
+    expect(buildGoogleEvent({ ...base, repeat: { days: [2] } }).recurrence).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=TU"]);
+    expect(buildRecurrence({ days: [5, 1, 3, 2, 4, 1] })).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"]);
+    expect(buildRecurrence({ days: [0, 1, 2, 3, 4, 5, 6] })).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH,FR,SA"]);
+  });
+
+  it("the last day is included wherever she lives (end of that day on her clock, in UTC)", () => {
+    const until = tz => buildGoogleEvent({ ...base, tz, repeat: { days: [2], until: "2027-03-30" } }).recurrence[0].split("UNTIL=")[1];
+    expect(until("America/New_York")).toBe("20270331T035959Z");      // EDT, UTC-4
+    expect(until("America/Los_Angeles")).toBe("20270331T065959Z");
+    expect(until("Africa/Lagos")).toBe("20270330T225959Z");          // UTC+1
+    expect(until("Pacific/Kiritimati")).toBe("20270330T095959Z");    // UTC+14
+    // An all-day event ends on the date itself.
+    expect(buildGoogleEvent({ title: "Bin day", date: "2026-12-08", allDay: true, repeat: { days: [2], until: "2027-03-30" } }).recurrence).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20270330"]);
+  });
+
+  it("refuses a rule it can't read", () => {
+    for (const repeat of [{}, { days: [] }, { days: [7] }, { days: ["tue"] }, { days: [2], until: "soon" }, "weekly"]) {
+      expect(() => buildGoogleEvent({ ...base, repeat }), JSON.stringify(repeat)).toThrow(ValidationError);
+    }
+  });
+
+  it("createGoogleEvent sends the rule with the event", async () => {
+    let sent;
+    const fetchImpl = async (_url, init) => { sent = JSON.parse(init.body); return { ok: true, status: 200, json: async () => ({ id: sent.id, htmlLink: "https://cal/x" }) }; };
+    const r = await createGoogleEvent("tok", { ...base, repeat: { days: [2] } }, { idempotencyKey: "key-12345", fetchImpl });
+    expect(r.status).toBe("ok");
+    expect(sent.recurrence).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=TU"]);
+    expect(sent.start).toEqual({ dateTime: "2026-12-08T16:00:00", timeZone: "America/New_York" });
   });
 });

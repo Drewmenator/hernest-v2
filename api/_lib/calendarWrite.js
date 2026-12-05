@@ -11,7 +11,7 @@
 //   { status: "authorization_expired" } | { status: "validation_failed", message } |
 //   { status: "provider_unavailable", message }
 import crypto from "crypto";
-import { zoneOr } from "./calendarEvents.js";
+import { zoneOr, zonedMidnight } from "./calendarEvents.js";
 
 const API = "https://www.googleapis.com/calendar/v3";
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -44,8 +44,29 @@ function parseTime(time, field) {
 const wall = (dayMs, minutes) => new Date(dayMs + minutes * 60000).toISOString().slice(0, 16) + ":00";
 const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
 
+// A weekly repeat ({ days: [0-6, 0 = Sunday], until?: "YYYY-MM-DD" }, the same
+// shape HerNest's own calendar uses) as the standard rule Google expects.
+// UNTIL is the end of that day on her wall clock, so the last day is included
+// wherever she lives.
+const BYDAY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+export function buildRecurrence(repeat, { allDay, tz } = {}) {
+  if (!repeat || typeof repeat !== "object" || !Array.isArray(repeat.days)) throw new ValidationError("repeat needs the weekdays it falls on");
+  const days = [...new Set(repeat.days)].sort((a, b) => a - b);
+  if (!days.length || days.some(d => !Number.isInteger(d) || d < 0 || d > 6)) throw new ValidationError("repeat days must be weekdays 0 (Sunday) to 6 (Saturday)");
+  let rule = `RRULE:FREQ=WEEKLY;BYDAY=${days.map(d => BYDAY[d]).join(",")}`;
+  if (repeat.until != null && repeat.until !== "") {
+    const last = parseDate(repeat.until);
+    if (allDay) rule += `;UNTIL=${ymd(last).replace(/-/g, "")}`;
+    else {
+      const end = new Date(zonedMidnight(ymd(last + 86400000), zoneOr(tz)).getTime() - 1000);
+      rule += `;UNTIL=${end.toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`;
+    }
+  }
+  return [rule];
+}
+
 /** Turn Cleo's event input into a Google Calendar event body. Throws ValidationError. */
-export function buildGoogleEvent({ title, date, start, end, durationMinutes, allDay, location, description, url, tz } = {}) {
+export function buildGoogleEvent({ title, date, start, end, durationMinutes, allDay, location, description, url, tz, repeat } = {}) {
   const summary = typeof title === "string" ? title.trim() : "";
   if (!summary || summary.length > 200) throw new ValidationError("title must be 1-200 characters");
   const day = parseDate(date);
@@ -66,6 +87,7 @@ export function buildGoogleEvent({ title, date, start, end, durationMinutes, all
   if (allDay || start == null || start === "") {
     body.start = { date: ymd(day) };
     body.end = { date: ymd(day + 86400000) };
+    if (repeat != null) body.recurrence = buildRecurrence(repeat, { allDay: true, tz });
     return body;
   }
 
@@ -83,6 +105,7 @@ export function buildGoogleEvent({ title, date, start, end, durationMinutes, all
   const timeZone = zoneOr(tz);
   body.start = { dateTime: wall(day, startMin), timeZone };
   body.end = { dateTime: wall(day, endMin), timeZone };
+  if (repeat != null) body.recurrence = buildRecurrence(repeat, { allDay: false, tz });
   return body;
 }
 

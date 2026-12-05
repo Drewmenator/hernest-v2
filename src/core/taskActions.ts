@@ -52,7 +52,8 @@ export async function proposeNewTask<T extends { id: string; title?: string }>(t
   if (!me) return null;
   const t = proposeTask(task, me, to, Date.now());
   await createItem(me.uid, "tasks", t);
-  await bus.publish("plan.task.proposed", { id: t.id, title: t.title, assigneeName: to.name }, { userId: me.uid, source: "plan" }).catch(() => {});
+  // Only the person asked is told (toUid), not every adult in the household.
+  await bus.publish("plan.task.proposed", { id: t.id, title: t.title, assigneeName: to.name, toUid: to.uid }, { userId: me.uid, source: "plan" }).catch(() => {});
   return t;
 }
 
@@ -67,7 +68,8 @@ async function change(task: OwnedTask, fn: (cur: OwnedTask, me: Who, now: number
 export async function answerTask(task: OwnedTask, yes: boolean, note?: string): Promise<OwnedTask | null> {
   const r = await change(task, (cur, me, now) => (yes ? acceptTask(cur, me.uid, now) : declineTask(cur, me.uid, now, note)));
   const me = currentWho();
-  if (r && me) await bus.publish(yes ? "plan.task.accepted" : "plan.task.declined", { id: r.id, title: r.title, ...(r.declineNote ? { note: r.declineNote } : {}) }, { userId: me.uid, source: "plan" }).catch(() => {});
+  // The answer goes back to whoever asked, and only to them.
+  if (r && me) await bus.publish(yes ? "plan.task.accepted" : "plan.task.declined", { id: r.id, title: r.title, toUid: r.createdBy, ...(r.declineNote ? { note: r.declineNote } : {}) }, { userId: me.uid, source: "plan" }).catch(() => {});
   return r;
 }
 
@@ -169,6 +171,6 @@ export const takeBack = (task: OwnedTask) => change(task, (cur, me) => takeBackT
 export async function askAgainTask(task: OwnedTask): Promise<OwnedTask | null> {
   const r = await change(task, (cur, me, now) => askAgain(cur, me.uid, now));
   const me = currentWho();
-  if (r && me) await bus.publish("plan.task.proposed", { id: r.id, title: r.title, assigneeName: r.assigneeName }, { userId: me.uid, source: "plan" }).catch(() => {});
+  if (r && me) await bus.publish("plan.task.proposed", { id: r.id, title: r.title, assigneeName: r.assigneeName, toUid: r.assigneeUid }, { userId: me.uid, source: "plan" }).catch(() => {});
   return r;
 }

@@ -5,14 +5,15 @@
 // Cleo says); firstThingActions.ts does the writing.
 //
 // Honest by design:
-//   - HerNest's calendar has no repeating events, so the school run is
-//     written as one event per weekday for the next four weeks, and Cleo
-//     says exactly that.
+//   - The school run is ONE calendar event that repeats every weekday
+//     with no end date, and Cleo says exactly that. It skips days the
+//     uploaded school calendar (Plan > School) says there is no school.
 //   - Cleo only says "I'll remind you" when this phone can really alert.
 import { displayAge, todayLocal } from "../../core/dateAwareness";
 import { iso, nextDueDate, type Bill } from "../../core/bills";
 import { toRemindAt } from "../../core/taskReminders";
 import { formatMoney } from "../../shared/utils/money";
+import { WEEKDAYS, type RepeatRule } from "../../core/repeat";
 
 export type FirstThingKind = "school_run" | "bill" | "tomorrow";
 
@@ -83,32 +84,31 @@ export function tomorrowOf(now: Date = new Date()): string {
   return todayLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
 }
 
-export const SCHOOL_RUN_WEEKS = 4;
-
-// The next `weeks * 5` weekdays after today (today's run has likely gone).
-export function weekdayDates(now: Date = new Date(), weeks = SCHOOL_RUN_WEEKS): string[] {
-  const out: string[] = [];
-  for (let i = 1; out.length < weeks * 5; i++) {
+// The next weekday after today (today's run has likely gone).
+export function nextWeekday(now: Date = new Date()): string {
+  for (let i = 1; ; i++) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-    if (d.getDay() !== 0 && d.getDay() !== 6) out.push(todayLocal(d));
+    if (d.getDay() !== 0 && d.getDay() !== 6) return todayLocal(d);
   }
-  return out;
 }
 
 // ── What gets written ──────────────────────────────────────────────
 export interface SchoolRunEvent {
   id: string; title: string; date: string; time: string; source: "manual"; allDay: false;
-  createdBy: "cleo"; seriesId: string; child?: string;
+  createdBy: "cleo"; createdAt: number; child?: string;
+  repeat: RepeatRule;
 }
 
-// Same shape Plan → Week saves for an event added by hand.
-export function buildSchoolRun(time: string, kids: Array<{ name: string }> = [], now: Date = new Date()): SchoolRunEvent[] {
-  const seriesId = crypto.randomUUID();
+// Same shape Plan saves for a repeating event added by hand: one event,
+// every weekday, no end date. (Before Dec 2026 this wrote 20 separate
+// events sharing a seriesId; those older ones are left as they are.)
+export function buildSchoolRun(time: string, kids: Array<{ name: string }> = [], now: Date = new Date()): SchoolRunEvent {
   const child = kids.length === 1 ? kids[0].name : undefined;
-  return weekdayDates(now).map(date => ({
-    id: crypto.randomUUID(), title: "School run", date, time, source: "manual" as const, allDay: false as const,
-    createdBy: "cleo" as const, seriesId, ...(child ? { child } : {}),
-  }));
+  return {
+    id: crypto.randomUUID(), title: "School run", date: nextWeekday(now), time, source: "manual", allDay: false,
+    createdBy: "cleo", createdAt: now.getTime(), ...(child ? { child } : {}),
+    repeat: { days: [...WEEKDAYS], skipSchoolHolidays: true },
+  };
 }
 
 export interface BillDraft { name: string; amount?: number; dueDay: number }
@@ -153,14 +153,13 @@ const waiting = (synced: boolean) => (synced ? "" : " You're offline right now, 
 
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`;
 
-export function schoolRunReceipt(events: SchoolRunEvent[], synced = true): Receipt {
-  const time = sayTime(events[0].time);
-  const first = sayDay(events[0].date);
-  const last = sayDay(events[events.length - 1].date);
+export function schoolRunReceipt(event: SchoolRunEvent, synced = true): Receipt {
+  const time = sayTime(event.time);
+  const first = sayDay(event.date);
   return {
     title: "School run",
-    detail: `Weekdays at ${time} · ${first} to ${last}`,
-    say: `Done. School run at ${time}, every weekday for the next four weeks, starting ${first}. You'll find it in Plan, on your week.${waiting(synced)}`,
+    detail: `Every weekday at ${time} · from ${first}`,
+    say: `Done. School run at ${time}, every weekday, starting ${first}. You'll find it in Plan, on your calendar. Add the school calendar in Plan, under School, and I'll skip the days there's no school.${waiting(synced)}`,
   };
 }
 
@@ -173,6 +172,22 @@ export function billReceipt(bill: Bill, alerts: boolean, synced = true, now: Dat
     detail: `Due on the ${day} of each month${next ? ` · next ${sayDay(next)}` : ""}`,
     say: `Done. ${bill.name}${money ? `, ${money}` : ""}, due on the ${day} of each month.${next ? ` The next one is ${sayDay(next)}.` : ""} ${alerts ? "I'll remind you when it's coming up." : "It's in Bills now, with its due date."}${waiting(synced)}`,
   };
+}
+
+// A bill she already has: same name, whatever the capitals or spaces
+// ("con ed" = "ConEd"). Setup never adds a second one.
+const billKey = (name: string) => (name || "").toLowerCase().replace(/\s+/g, "");
+export function findSameBill(name: string, bills: Bill[] = []): Bill | null {
+  const want = billKey(name);
+  return (want && bills.find(b => b && billKey(b.name) === want)) || null;
+}
+
+// What Cleo says instead of adding it twice.
+export function billAlreadyThere(bill: Bill, now: Date = new Date()): string {
+  const next = nextDueDate(bill, now);
+  const due = bill.cadence === "monthly" && bill.dueDay ? `, due on the ${ordinal(bill.dueDay)} of each month`
+    : next ? `, next due ${sayDay(next)}` : "";
+  return `${bill.name} is already in Bills${due}, so I haven't added it a second time. Want to open Bills and take a look?`;
 }
 
 export function taskReceipt(task: FirstTask, alerts: boolean, synced = true): Receipt {

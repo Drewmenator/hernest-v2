@@ -10,6 +10,7 @@ import { daysUntilBirthday, todayLocal } from "./dateAwareness";
 import { buildHouseholdSnapshot } from "./household/householdSnapshot";
 import { readWearable, vsUsual, type WearableDay } from "./wellnessAutoTrack";
 import type { HouseholdSnapshot } from "./store";
+import { expandEvents, addDaysIso } from "./repeat";
 
 // Whole days from `today` to `date` (both YYYY-MM-DD, local calendar days).
 function localDayDiff(date: string, today: string): number {
@@ -266,7 +267,9 @@ export async function buildAppContext(
   const completionRate = allTasks.length ? doneTasks.length / allTasks.length : 0;
 
   // ── Calendar ────────────────────────────────────────────────────
-  const manualEvents = [...((calendarData?.events as StoredEvent[]) || []), ...((syncedData?.events as StoredEvent[]) || [])];
+  // Repeating HerNest events: one entry per day they fall on, today and the two weeks ahead.
+  const ownEvents = expandEvents((calendarData?.events as StoredEvent[]) || [], todayStr, addDaysIso(todayStr, 14));
+  const manualEvents = [...ownEvents, ...((syncedData?.events as StoredEvent[]) || [])];
   const schoolEvents = (schoolData?.events as StoredSchoolEvent[]) || [];
   const allEvents = [
     ...manualEvents,

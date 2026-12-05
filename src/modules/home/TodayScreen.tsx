@@ -3,7 +3,7 @@
 // answers four questions in order: what matters today (Cleo's briefing),
 // what needs me, what is already handled, and is there anything for me.
 // Get Started shows until setup is done. The picture is a shortcut to Me, You.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { T, F, S, TYPE, ATMOS, ATMOS_TEXT2, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
@@ -28,6 +28,9 @@ import { haptic } from "../../shared/haptics";
 import { PlusIcon, SparkleIcon, CheckIcon, BudgetIcon, PlanIcon, CalendarIcon, StarIcon, TripsIcon } from "../../shared/components/Icons";
 import type { WeatherData } from "../../core/weather";
 import { loadHomeDocs, refreshHomeDocs } from "./homeData";
+import { useLiveItems } from "./useLiveItems";
+import { handledToday, handledThisWeek, handledLine, HANDLED_TODAY_MAX, type HandledRow, type HandledEvent } from "./handled";
+import { HandledIcon } from "./HandledIcon";
 import { onAppResumed } from "../../core/healthRefresh";
 import { onMailUpdated } from "../../core/mailInbox";
 import { BRIEFING_CLEARED } from "../../core/connectivity";
@@ -194,52 +197,69 @@ interface TodayData {
   week: { count: number; total: number };
   events: { today: DayEvent[]; tomorrow: DayEvent[] };
   trip: { dest: string; days: number } | null;
+  handled: { today: HandledRow[]; weekTotal: number };
 }
-const EMPTY: TodayData = { needs: [], asked: [], forMe: [], tasks: [], bills: [], week: { count: 0, total: 0 }, events: { today: [], tomorrow: [] }, trip: null };
+const EMPTY: TodayData = { needs: [], asked: [], forMe: [], tasks: [], bills: [], week: { count: 0, total: 0 }, events: { today: [], tomorrow: [] }, trip: null, handled: { today: [], weekTotal: 0 } };
 
+// The saved docs are read on open, on resume and on pull to refresh. Tasks
+// and bills are also live (the listeners Plan and Bills use), so asks,
+// answers, ticks and payments from the other phone show up as they happen.
 function useTodayData(tripsOn: boolean) {
   const uid = useStore(s => s.user?.uid);
   const profile = useStore(s => s.profile);
   const familyMembers = useStore(s => s.familyMembers);
-  const [data, setData] = useState<TodayData | null>(null);
+  const members = useStore(s => s.householdMembers);
+  const live = useLiveItems(uid);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [docs, setDocs] = useState<Record<string, any> | null>(null);
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!uid) return;
     let alive = true;
-    loadHomeDocs(uid).then(d => {
-      if (!alive) return;
-      const bills = ((d.bills?.bills as Bill[]) || []).filter(b => b && b.name);
-      const tasks = (d.tasks?.tasks as OwnedTask[]) || [];
-      const school = (d.school?.events as unknown[]) || [];
-      const trips = (d.trips?.trips as unknown[]) || [];
-      const people: Person[] = [
-        ...((d.circle?.contacts as Person[]) || []),
-        ...familyMembers,
-        ...((profile?.kids as Person[]) || []),
-        ...((profile?.parents as Person[]) || []),
-        ...((profile?.inlaws as Person[]) || []),
-      ];
-      const nt = tripsOn ? nextTrip(trips as never[]) : null;
-      setFailed(false);
-      setData({
-        needs: buildNeedsYou({ bills, tasks, school: school as never[], trips: trips as never[], people }, { tripsOn, viewerUid: uid }),
-        asked: youAsked(tasks, uid),
-        forMe: askedOfMe(tasks.filter(t => t?.id), uid),
-        tasks,
-        bills,
-        week: billsThisWeek(bills),
-        events: eventsTodayTomorrow([
-          ...((d.calendar?.events as never[]) || []),
-          ...((d.calendarSynced?.events as never[]) || []),   // connected calendars + email dates
-          ...(school as never[]),
-        ]),
-        trip: nt && nt.days <= 60 ? { dest: nt.trip.destination || "your trip", days: nt.days } : null,
-      });
-    }).catch(() => { if (alive) { setFailed(true); setData(EMPTY); } });
+    loadHomeDocs(uid).then(d => { if (alive) { setFailed(false); setDocs(d); } })
+      .catch(() => { if (alive) { setFailed(true); setDocs(null); } });
     return () => { alive = false; };
-  }, [uid, profile, familyMembers, tripsOn, tick]);
+  }, [uid, tick]);
+
+  const data = useMemo<TodayData | null>(() => {
+    if (failed) return EMPTY;
+    if (!uid || !docs) return null;
+    const d = docs;
+    const bills = live.bills ?? ((d.bills?.bills as Bill[]) || []).filter(b => b && b.name);
+    const tasks = live.tasks ?? ((d.tasks?.tasks as OwnedTask[]) || []);
+    const school = (d.school?.events as unknown[]) || [];
+    const trips = (d.trips?.trips as unknown[]) || [];
+    const people: Person[] = [
+      ...((d.circle?.contacts as Person[]) || []),
+      ...familyMembers,
+      ...((profile?.kids as Person[]) || []),
+      ...((profile?.parents as Person[]) || []),
+      ...((profile?.inlaws as Person[]) || []),
+    ];
+    const nt = tripsOn ? nextTrip(trips as never[]) : null;
+    const names = Object.fromEntries(members.filter(m => m.uid && m.displayName).map(m => [m.uid, m.displayName as string]));
+    const did = { tasks, bills, events: (d.calendar?.events as HandledEvent[]) || [] };
+    const who = { viewerUid: uid, names, currency: (profile as { currency?: string } | null)?.currency };
+    return {
+      needs: buildNeedsYou({ bills, tasks, school: school as never[], trips: trips as never[], people }, { tripsOn, viewerUid: uid }),
+      asked: youAsked(tasks, uid),
+      forMe: askedOfMe(tasks.filter(t => t?.id), uid),
+      tasks,
+      bills,
+      week: billsThisWeek(bills),
+      events: eventsTodayTomorrow([
+        ...((d.calendar?.events as never[]) || []),
+        ...((d.calendarSynced?.events as never[]) || []),   // connected calendars + email dates
+        ...(school as never[]),
+      ]),
+      trip: nt && nt.days <= 60 ? { dest: nt.trip.destination || "your trip", days: nt.days } : null,
+      handled: { today: handledToday(did, who), weekTotal: handledThisWeek(did, who).total },
+    };
+    // `tick` is here so a reload also re-reads the clock (a new day).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, docs, failed, live.tasks, live.bills, profile, familyMembers, members, tripsOn, tick]);
 
   // Fresh read (skips the short caches), and again whenever the app resumes.
   const reload = () => { refreshHomeDocs(); setTick(t => t + 1); };
@@ -387,6 +407,62 @@ function YouAsked({ items }: { items: AskedItem[] }) {
         ))}
       </Card>
     </>
+  );
+}
+
+// ── Handled ─────────────────────────────────────────────────────────
+// The quiet proof: one line saying how much was taken care of today (by
+// her, another adult or Cleo). A tap opens the short list; the week's
+// recap is one more tap. Not shown until something real has been handled.
+function Handled({ handled }: { handled: TodayData["handled"] | undefined }) {
+  const setActiveTab = useStore(s => s.setActiveTab);
+  const [open, setOpen] = useState(false);
+  if (!handled) return null;
+  const { today, weekTotal } = handled;
+  if (!today.length && !weekTotal) return null;
+  const openRecap = () => setActiveTab("handled");
+  const tick = (
+    <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: "50%", background: T.householdBg, display: "grid", placeItems: "center", flexShrink: 0 }}>
+      <CheckIcon size={18} color={T.householdInk} strokeWidth={2.4} />
+    </span>
+  );
+  const chevron = (turned: boolean) => (
+    <span aria-hidden="true" style={{ color: T.text2, fontSize: rem(20), transform: turned ? "rotate(90deg)" : "none", transition: "transform .18s ease" }}>›</span>
+  );
+  // Nothing yet today, but the week has something: point at the recap.
+  if (!today.length) {
+    return (
+      <Card style={{ padding: `0 ${S.lg}px` }}>
+        <ListRow divider={false} onClick={openRecap} ariaLabel={`${handledLine(weekTotal)} this week. Open the recap.`}
+          leading={tick} title={`${handledLine(weekTotal)} this week`} detail="See what got done" trailing={chevron(false)} />
+      </Card>
+    );
+  }
+  const shown = today.slice(0, HANDLED_TODAY_MAX);
+  const more = today.length - shown.length;
+  return (
+    <Card style={{ padding: `0 ${S.lg}px` }}>
+      <button onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls="hn-handled-today"
+        style={{ display: "flex", alignItems: "center", gap: S.md, minHeight: 60, padding: `${S.md}px 0`, width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer", touchAction: "manipulation" }}>
+        {tick}
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: "block", fontFamily: F.sans, fontSize: TYPE.card, fontWeight: 600, color: T.text, lineHeight: 1.35 }}>{handledLine(today.length)} today</span>
+          <span style={{ display: "block", fontFamily: F.sans, fontSize: TYPE.support, color: T.text2, marginTop: 2, lineHeight: 1.4 }}>{open ? "Taken care of, nothing for you to do" : "Tap to see what"}</span>
+        </span>
+        {chevron(open)}
+      </button>
+      {open && (
+        <div id="hn-handled-today">
+          {shown.map(r => (
+            <ListRow key={r.id} leading={<HandledIcon kind={r.kind} />} title={r.label} detail={r.detail || undefined} />
+          ))}
+          <div style={{ borderTop: `1px solid ${T.divider}`, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: S.sm }}>
+            <TextButton onClick={openRecap}>This week's recap ›</TextButton>
+            {more > 0 && <span style={{ fontFamily: F.sans, fontSize: TYPE.support, color: T.text2 }}>and {more} more</span>}
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -561,6 +637,7 @@ export function TodayScreen() {
       <Briefing weather={weather} refreshKey={stamp} />
       <QuickActions />
       <NeedsYou data={data} failed={failed} reload={reload} />
+      {!failed && <Handled handled={data?.handled} />}
       <MailInboxCard />
       <YouAsked items={data?.asked ?? []} />
       {/* If loading failed, don't claim the week is empty. */}

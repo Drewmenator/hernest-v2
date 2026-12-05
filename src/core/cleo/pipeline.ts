@@ -93,7 +93,7 @@ export async function runToolCall(run: AssistantRun, uid: string, name: string, 
   trace(run, { kind: "proposal", name, status: "pending" });
   return finish({
     status: "ok",
-    message: `Prepared, NOT done yet: she sees a card ("${proposal.title}") with ${rung === "confirm" ? "Confirm" : "Add"}${name === "create_calendar_event" ? " / Edit" : ""} / Not now. Tell her in one short sentence what you prepared and that it's waiting for her tap. Never say it's added.${tainted ? ` (This conversation includes ${opts.untrusted === "web" ? "web results" : "a photo"}, so every change waits for her approval.)` : ""}${(() => { const o = proposal.details.find(d => d.startsWith("Overlaps:")); return o ? ` It clashes with something (${o}): say so plainly and offer another time.` : ""; })()}`,
+    message: `Prepared, NOT done yet: she sees a card ("${proposal.title}") with ${rung === "confirm" ? "Confirm" : "Add"}${name === "create_calendar_event" ? " / Edit" : ""} / Not now. Tell her in one short sentence what you prepared and that it's waiting for her tap. Never say it's added.${tainted ? ` (This conversation includes ${opts.untrusted === "web" ? "web results" : "a photo"}, so every change waits for her approval.)` : ""}${(() => { const o = proposal.details.find(d => d.startsWith("Overlaps:")); return o ? ` It clashes with something (${o}): say so plainly and offer another time.` : ""; })()}${(() => { const r = proposal.details.find(d => d.startsWith("Repeats ")); return r ? ` It repeats (${r}): say that in your sentence.` : ""; })()}`,
     data: { proposalId: proposal.id },
   });
 }

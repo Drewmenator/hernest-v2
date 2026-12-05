@@ -2,6 +2,7 @@ import { occurrenceOnOrAfter, type BillLike } from "../../core/bills";
 // Pure helpers for Plan: week dates, chores as tasks, the Week list, and
 // bringing Family's old dinner plan into Plan → Meals.
 import { todayLocal } from "../../core/dateAwareness";
+import { expandEvents, type RepeatRule } from "../../core/repeat";
 
 // Other screens can open Plan on a given view (e.g. the old Calendar → Week).
 export const PLAN_TAB_KEY = "hn_plan_tab";
@@ -71,9 +72,16 @@ export interface WeekItem {
   kind: "event" | "school" | "birthday" | "trip" | "chore" | "task" | "bill";
   who?: string; color?: string; done?: boolean;
   captureId?: string;   // the Fridge Door photo it was read from
+  repeats?: boolean;    // one day of a repeating HerNest event
+  repeatOf?: string;    // the saved series it belongs to
+  repeatDate?: string;  // the day it normally falls on
+  editable?: boolean;   // added in HerNest by hand or by Cleo, so it can be changed here
 }
 
-interface EventLike { id?: string; title?: string; date?: string; time?: string; source?: string; child?: string; color?: string; captureId?: string; }
+interface EventLike {
+  id?: string; title?: string; date?: string; time?: string; source?: string; child?: string; color?: string; captureId?: string;
+  repeat?: RepeatRule; repeats?: boolean; repeatOf?: string; repeatDate?: string;
+}
 
 export function buildWeekItems(input: {
   events?: EventLike[];
@@ -98,12 +106,20 @@ export function buildWeekItems(input: {
     byDay[item.date].push(item);
   };
 
-  for (const e of input.events || []) {
+  // Repeating events become one item per day they fall on in this range.
+  const sorted = [...input.week].sort();
+  const events = sorted.length ? expandEvents(input.events || [], sorted[0], sorted[sorted.length - 1]) : input.events || [];
+  for (const e of events) {
     if (!e?.title || !e.date) continue;
     const date = e.date.slice(0, 10);
     const kind: WeekItem["kind"] = e.source === "school" || e.source === "school-term" ? "school"
       : e.source === "birthday" ? "birthday" : e.source === "trip" ? "trip" : "event";
-    put({ id: `ev:${e.id || sig(date, e.title)}`, date, time: e.time, title: e.title, kind, who: e.child, color: e.color, ...(e.captureId ? { captureId: e.captureId } : {}) });
+    put({
+      id: `ev:${e.id || sig(date, e.title)}`, date, time: e.time, title: e.title, kind, who: e.child, color: e.color,
+      ...(e.captureId ? { captureId: e.captureId } : {}),
+      ...(e.repeats && e.repeatOf ? { repeats: true, repeatOf: e.repeatOf, repeatDate: e.repeatDate } : {}),
+      ...(e.source === "manual" && e.id ? { editable: true } : {}),
+    });
   }
   for (const e of input.schoolEvents || []) {
     if (!e?.title || !e.date) continue;

@@ -34,7 +34,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
-        // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
+        // Something sent with Share > HerNest may be waiting (the share sheet
+        // can't always open the app itself). Tell the web app to pick it up.
+        if SharedInbox.hasPending() { announceShared() }
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
@@ -74,9 +76,26 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
+    // MARK: - Share > HerNest
+    //
+    // The share extension (HerNestShare) leaves what was shared in a folder
+    // and opens hernest://capture?shared=1. The web app collects the items
+    // through SharedInboxPlugin; this only tells it to look. If the page
+    // isn't loaded yet there is nothing to do: it looks by itself when it
+    // starts (src/modules/capture/sharedInbox.ts).
+    private func announceShared() {
+        guard let bridgeVC = window?.rootViewController as? CAPBridgeViewController,
+              let webView = bridgeVC.webView,
+              !webView.isLoading,
+              webView.url != nil else { return }
+        webView.evaluateJavaScript("window.dispatchEvent(new Event('hernest:shared'));", completionHandler: nil)
+    }
+
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
         if url.scheme == "hernest", url.host == "capture" {
-            openCapture()
+            let shared = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.contains { $0.name == "shared" && $0.value == "1" } ?? false
+            if shared { announceShared() } else { openCapture() }
             return true
         }
         // Called when the app was launched with a url. Feel free to add additional processing here,

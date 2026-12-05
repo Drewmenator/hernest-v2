@@ -1,4 +1,5 @@
 import { loadData, clearDataCaches } from "../../core/firebase";
+import { bus } from "../../core/events";
 
 // ── Shared home-data fetch ─────────────────────────────────────────
 // Three cards used to fire their own loadData bursts for the same docs.
@@ -32,6 +33,10 @@ export function loadHomeDocs(uid: string): Promise<HomeDocs> {
 
 // After a change made from Today (e.g. a bill marked paid), read fresh.
 export function invalidateHomeDocs(): void { _homeDocs = null; }
+
+// An event added on this phone (by hand in Plan, or by Cleo) should be on
+// Today the moment she comes back to it, not up to 30 seconds later.
+bus.subscribe("plan.calendar.event.added", invalidateHomeDocs);
 
 // Pull to refresh / resume: also forget the short read caches underneath,
 // so changes made on another phone in the last minute show up.
