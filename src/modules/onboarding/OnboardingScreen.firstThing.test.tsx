@@ -3,20 +3,20 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
 
-const state = vi.hoisted(() => ({ user: { uid: "u1", email: "a@b.c" }, profile: null as Record<string, unknown> | null, setProfile: () => {} }));
+const state = vi.hoisted(() => ({ user: { uid: "u1", email: "a@b.c" }, profile: null as Record<string, unknown> | null, setProfile: () => {}, setActiveTab: vi.fn() }));
 vi.mock("../../core/store", () => ({ useStore: Object.assign(() => state, { getState: () => state }) }));
 vi.mock("../../core/firebase", () => ({
   saveData: vi.fn(() => Promise.resolve()),
   loadData: vi.fn(() => Promise.resolve({ events: [{ id: "old", title: "Dentist", date: "2026-01-01" }] })),
 }));
-vi.mock("../../core/householdItems", () => ({ createItem: vi.fn(() => Promise.resolve()), removeItem: vi.fn(() => Promise.resolve()) }));
+vi.mock("../../core/householdItems", () => ({ createItem: vi.fn(() => Promise.resolve()), removeItem: vi.fn(() => Promise.resolve()), listItems: vi.fn(() => Promise.resolve([])) }));
 vi.mock("../../core/events", () => ({ bus: { publish: vi.fn(() => Promise.resolve()) } }));
 vi.mock("../../core/localNotifications", () => ({ ensureReminderPermission: vi.fn(() => Promise.resolve(null)) }));
 vi.mock("../../core/upcomingEvents", () => ({ loadUpcomingEvents: vi.fn(() => Promise.resolve([])), eventsInWindow: () => [] }));
 vi.mock("../../shared/utils/money", () => ({ getCurrency: () => "USD", currencySymbol: () => "$", formatMoney: (n: number) => `$${n}` }));
 
 import { saveData, loadData } from "../../core/firebase";
-import { createItem, removeItem } from "../../core/householdItems";
+import { createItem, removeItem, listItems } from "../../core/householdItems";
 import { CleoSetupScreen } from "./OnboardingScreen";
 
 Element.prototype.scrollIntoView = vi.fn();
@@ -46,6 +46,8 @@ async function reachOffer(onComplete = vi.fn(), kids = "no kids", challenge = "m
 const profileWrites = () => vi.mocked(saveData).mock.calls.filter(c => c[1] === "profile").map(c => c[2] as Record<string, unknown>);
 
 const lastProfileWrite = () => { const w = profileWrites(); return w[w.length - 1]; };
+
+const CON_ED = [{ id: "b1", name: "Con Ed", cadence: "monthly", dueDay: 10 }] as unknown as Awaited<ReturnType<typeof listItems>>;
 
 describe("the first thing Cleo does", () => {
   it("offers two or three things once the questions are done, with a way out", async () => {
@@ -143,6 +145,45 @@ describe("the first thing Cleo does", () => {
     expect(task).toMatchObject({ title: "Sign the slip", status: "pending", userConfirmed: true });
     expect(task).not.toHaveProperty("remindAt"); // alerts are off here
     expect(screen.getByText(/"Sign the slip" is on your list for tomorrow\. It will be waiting in Plan/)).toBeTruthy();
+  });
+
+  it("a bill the household already has is not added twice: Cleo says so and offers Bills", async () => {
+    vi.mocked(listItems).mockResolvedValueOnce(CON_ED);
+    const onComplete = await reachOffer();
+    fireEvent.click(screen.getByText("Keep track of your next bill"));
+    fireEvent.change(screen.getByLabelText("Bill"), { target: { value: " coned " } });
+    fireEvent.click(screen.getByText("Add this bill"));
+    await tick();
+
+    expect(createItem).not.toHaveBeenCalled();
+    expect(screen.getByText("Con Ed is already in Bills, due on the 10th of each month, so I haven't added it a second time. Want to open Bills and take a look?")).toBeTruthy();
+    expect(screen.queryByText("Undo")).toBeNull();          // nothing was added, nothing to undo
+    expect(screen.getByText("Add a different bill")).toBeTruthy();
+    expect(screen.getByText("Pick something else")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Open Bills"));
+    expect(state.setActiveTab).toHaveBeenCalledWith("budget");
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("a different bill still goes in, and a slow check never holds it up", async () => {
+    vi.mocked(listItems).mockResolvedValueOnce(CON_ED);
+    await reachOffer();
+    fireEvent.click(screen.getByText("Keep track of your next bill"));
+    fireEvent.change(screen.getByLabelText("Bill"), { target: { value: "Rent" } });
+    fireEvent.click(screen.getByText("Add this bill"));
+    await tick();
+    expect(createItem).toHaveBeenCalledWith("u1", "bills", expect.objectContaining({ name: "Rent" }));
+    cleanup(); vi.clearAllMocks();
+
+    vi.mocked(listItems).mockImplementationOnce(() => new Promise(() => {}));
+    await reachOffer();
+    fireEvent.click(screen.getByText("Keep track of your next bill"));
+    fireEvent.change(screen.getByLabelText("Bill"), { target: { value: "Rent" } });
+    fireEvent.click(screen.getByText("Add this bill"));
+    await tick(4000);
+    expect(createItem).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Open HerNest")).toBeTruthy();
   });
 
   it("still finishes when a save never answers (offline)", async () => {

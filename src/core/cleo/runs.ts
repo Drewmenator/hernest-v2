@@ -14,7 +14,7 @@ const COLLECTION = "cleo_runs";
 
 const cache = new Map<string, AssistantRun>();
 
-export const PROMPT_VERSION = "cleo-agent-2026-12-05c";
+export const PROMPT_VERSION = "cleo-agent-2026-12-05d";
 
 export function newRun(uid: string, goal: string, toolsVersion: string): AssistantRun {
   const now = Date.now();

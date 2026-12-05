@@ -6,7 +6,7 @@ vi.mock("../../shared/utils/money", () => ({ formatMoney: (n: number) => `$${Mat
 
 import {
   pickFirstThings, parseTime, sayTime, nextWeekday, buildSchoolRun, buildBill, buildTomorrowTask,
-  schoolRunReceipt, billReceipt, taskReceipt, tomorrowLines, tomorrowOf,
+  schoolRunReceipt, billReceipt, taskReceipt, tomorrowLines, tomorrowOf, findSameBill, billAlreadyThere,
 } from "./firstThing";
 import { expandEvents, weekdayOf } from "../../core/repeat";
 
@@ -144,6 +144,18 @@ describe("what Cleo says afterwards", () => {
     const off = billReceipt(bill, false, true, FRI);
     expect(off.say).not.toMatch(/remind/i);
     expect(off.say).toMatch(/It's in Bills now/);
+  });
+
+  it("bill: the same name in any capitals or spacing counts as already there", () => {
+    const bills = [buildBill({ name: "Con Ed", dueDay: 10 }, FRI), { ...buildBill({ name: "Car insurance", dueDay: 1 }, FRI), cadence: "yearly" as const, dueDay: undefined, dueDate: "2027-03-01" }];
+    expect(findSameBill("  CONED ", bills)?.name).toBe("Con Ed");
+    expect(findSameBill("con  ed", bills)?.name).toBe("Con Ed");
+    expect(findSameBill("Con Edison", bills)).toBeNull();
+    expect(findSameBill("   ", bills)).toBeNull();
+    expect(findSameBill("Rent", undefined)).toBeNull();
+    expect(billAlreadyThere(bills[0], FRI)).toBe("Con Ed is already in Bills, due on the 10th of each month, so I haven't added it a second time. Want to open Bills and take a look?");
+    expect(billAlreadyThere(bills[1], FRI)).toBe("Car insurance is already in Bills, next due Mon, Mar 1, so I haven't added it a second time. Want to open Bills and take a look?");
+    expect(billAlreadyThere({ id: "x", name: "Gym", cadence: "monthly", dueUnknown: true }, FRI)).toBe("Gym is already in Bills, so I haven't added it a second time. Want to open Bills and take a look?");
   });
 
   it("bill: no amount, no invented amount", () => {

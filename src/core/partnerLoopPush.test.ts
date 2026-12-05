@@ -63,6 +63,48 @@ describe("partner loop pushes", () => {
     expect(notifyHousehold.mock.calls).toEqual([[`can't take: Leo's dentist ("Away Thursday"). It's back with you.`, "plan", "alex"]]);
   });
 
+  it("a new ask goes to the person asked, and only to them", async () => {
+    await bus.publish("plan.task.proposed", { id: "t1", title: "Pick up the kids", assigneeName: "Sam", toUid: "sam" }, { userId: "alex", source: "plan" });
+    await flush();
+    expect(notifyHousehold.mock.calls).toEqual([["asked you to: Pick up the kids. Accept or decline in Plan.", "plan", "sam"]]);
+  });
+
+  it("a yes goes back to the asker, and only to them", async () => {
+    await bus.publish("plan.task.accepted", { id: "t1", title: "Pick up the kids", toUid: "alex" }, meta);
+    await flush();
+    expect(notifyHousehold.mock.calls).toEqual([["said yes to: Pick up the kids", "plan", "alex"]]);
+  });
+
+  it("a can't-do goes back to the asker with the note, and only to them", async () => {
+    await bus.publish("plan.task.declined", { id: "t1", title: "Pick up the kids", toUid: "alex", note: "Working late" }, meta);
+    await flush();
+    expect(notifyHousehold.mock.calls).toEqual([[`can't do: Pick up the kids ("Working late"). It's back on your list.`, "plan", "alex"]]);
+  });
+
+  it("works from the task itself too (assignee for an ask, asker for an answer)", async () => {
+    const { HOUSEHOLD_PUSH } = await import("./events");
+    expect(HOUSEHOLD_PUSH["plan.task.proposed"]!.to!(asked)).toBe("sam");
+    expect(HOUSEHOLD_PUSH["plan.task.accepted"]!.to!(asked)).toBe("alex");
+    expect(HOUSEHOLD_PUSH["plan.task.declined"]!.to!(asked)).toBe("alex");
+  });
+
+  it("an ask or answer with nobody to send it to tells no one (never the whole household)", async () => {
+    await bus.publish("plan.task.proposed", { id: "t1", title: "Pick up the kids" }, { userId: "alex", source: "plan" });
+    await bus.publish("plan.task.accepted", { id: "t1", title: "Pick up the kids" }, meta);
+    await bus.publish("plan.task.declined", { id: "t1", title: "Pick up the kids" }, meta);
+    await bus.publish("plan.handoff.sent", { handoffId: "h1", title: "Leo's dentist" }, { userId: "alex", source: "plan" });
+    await flush();
+    expect(notifyHousehold).not.toHaveBeenCalled();
+  });
+
+  it("every push between two adults names its one recipient", async () => {
+    const { HOUSEHOLD_PUSH } = await import("./events");
+    for (const type of ["plan.task.proposed", "plan.task.accepted", "plan.task.declined", "plan.task.completed",
+      "plan.handoff.sent", "plan.handoff.accepted", "plan.handoff.declined", "plan.handoff.completed"] as const) {
+      expect(typeof HOUSEHOLD_PUSH[type]!.to, type).toBe("function");
+    }
+  });
+
   it("no long dashes in anything a person reads", async () => {
     const { HOUSEHOLD_PUSH } = await import("./events");
     for (const hp of Object.values(HOUSEHOLD_PUSH)) {

@@ -115,8 +115,34 @@ describe("weekly recap from saved data", () => {
       { name: "Rent", amount: 120000, payments: [{ due: plus(-1), paidOn: plus(-1), amount: 120000 }, { due: plus(-31), paidOn: plus(-31), amount: 120000 }] },
       { name: "Water", amount: 5000, payments: [{ due: plus(-6), paidOn: plus(-6) }] },
     ] };
-    store["users/amy/data/calendar"] = { events: [{ title: "E1", date: plus(-3) }, { title: "E2", date: plus(2) }, { title: "E3", date: TODAY, time: "09:00" }] };
-    expect(await buildWeeklyLine("amy", NOW, REAL)).toBe("This week: 2 bills paid (₦125,000) and 2 tasks done. You also got through 2 events. Nicely handled.");
+    // Events ADDED this week count, whenever they happen; ones that only
+    // took place this week, or have no createdAt, don't.
+    store["users/amy/data/calendar"] = { events: [
+      { title: "Added by hand, next month", date: plus(30), createdAt: REAL.getTime() - 86400000, createdBy: "amy" },
+      { title: "Added by Cleo", date: plus(2), createdAt: REAL.getTime() - 5 * 86400000, createdBy: "cleo" },
+      { title: "Added long ago, happened this week", date: plus(-3), createdAt: REAL.getTime() - 20 * 86400000 },
+      { title: "No stamp", date: TODAY, time: "09:00" },
+    ] };
+    store["users/amy/data/calendar_synced"] = { events: [{ title: "From Google", date: plus(-1), time: "10:00" }] };
+    expect(await buildWeeklyLine("amy", NOW, REAL)).toBe("This week: 2 bills paid (₦125,000), 2 tasks done and 2 events added. Nicely handled.");
+  });
+  it("doesn't mention events when none carry createdAt", async () => {
+    store["users/amy/data/tasks"] = { tasks: [{ title: "A", status: "completed", completedAt: REAL.getTime() - 86400000 }] };
+    store["users/amy/data/calendar"] = { events: [{ title: "E1", date: plus(-3) }, { title: "E3", date: TODAY, time: "09:00" }] };
+    expect(await buildWeeklyLine("amy", NOW, REAL)).toBe("This week: 1 task done. Nicely handled.");
+  });
+  it("a tap on the recap opens the Handled screen; tomorrow on its own opens Today", async () => {
+    store["users/amy/data/tasks"] = { tasks: [
+      { title: "A", status: "completed", completedAt: REAL.getTime() - 86400000 },
+      { title: "Pack swim bag", dueDate: plus(1), status: "pending" },
+    ] };
+    expect((await sendWeeklyRecapTo("amy", NOW, REAL, { withTomorrow: true })).sent).toBe(1);
+    expect(sent[0].notification.title).toBe("Handled");
+    expect(sent[0].data).toEqual({ screen: "handled" });
+    store["users/amy/data/tasks"] = { tasks: [{ title: "Pack swim bag", dueDate: plus(1), status: "pending" }] };
+    expect((await sendWeeklyRecapTo("amy", NOW, REAL, { withTomorrow: true })).sent).toBe(1);
+    expect(sent[1].notification.title).toBe("Tomorrow, sorted");
+    expect(sent[1].data).toEqual({ screen: "home" });
   });
   it("skips silently when nothing got done", async () => {
     store["users/amy/data/calendar"] = { events: [{ title: "E1", date: plus(-3) }] };
@@ -177,11 +203,12 @@ describe("repeating HerNest events in the pushes", () => {
     expect(await buildEveningLine("amy", new Date(2026, 9, 23, 12, 0, 0))).toBeNull();
   });
 
-  it("weekly recap: counts each day it happened in the last seven days", async () => {
-    store["users/amy/data/calendar"] = { events: [run, swim] };
+  it("weekly recap: a repeating event added this week counts once, not once per day", async () => {
+    store["users/amy/data/calendar"] = { events: [{ ...run, createdAt: REAL.getTime() - 2 * 86400000 }, swim] };
     store["users/amy/data/tasks"] = { tasks: [{ title: "A", status: "completed", completedAt: REAL.getTime() - 86400000 }] };
-    // Thu 15 to Wed 21: school run Thu, Fri, Mon, Tue, Wed = 5, swimming Thu = 1.
-    expect(await buildWeeklyLine("amy", NOW, REAL)).toMatch(/You also got through 6 events\./);
+    const line = await buildWeeklyLine("amy", NOW, REAL);
+    expect(line).toMatch(/1 event added/);
+    expect(line).not.toMatch(/events added/);
   });
 
   it("an old school run saved as separate events still counts the same", async () => {

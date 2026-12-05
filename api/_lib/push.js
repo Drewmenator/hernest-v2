@@ -226,7 +226,7 @@ export async function sendEveningRecapTo(uid, now = new Date()) {
 }
 
 // Weekly "Handled" recap: what the household got done in the last seven days,
-// from what's already saved (bill payments, finished tasks, past events).
+// from what's already saved (bill payments, finished tasks, events added).
 // `now` is the user's wall clock (for dates); `realNow` is the true instant,
 // because a task's completedAt is a real timestamp.
 export async function buildWeeklyLine(uid, now = new Date(), realNow = new Date()) {
@@ -253,15 +253,38 @@ export async function buildWeeklyLine(uid, now = new Date(), realNow = new Date(
     week.paidTotal = total;
   } catch { /* skip */ }
   try {
-    week.events = (await householdEvents(owner, from, today)).filter(e => e.date >= from && e.date <= today).length;
+    // Events added this week: ones made in HerNest (by hand or by Cleo) carry
+    // createdAt. Older events don't, and then events just aren't mentioned.
+    const since = realNow.getTime() - 7 * 86400000;
+    const made = (await docData(`users/${owner}/data/calendar`)).events || [];
+    week.eventsAdded = made.filter(e => e && e.title && typeof e.createdAt === "number" && e.createdAt >= since && e.createdAt <= realNow.getTime()).length;
   } catch { /* skip */ }
   return weeklyLine(week);
 }
 
-export async function sendWeeklyRecapTo(uid, now = new Date(), realNow = new Date()) {
-  const body = await buildWeeklyLine(uid, now, realNow);
-  if (!body) return { sent: 0, pruned: 0, skipped: "nothing_to_say" };
-  return sendPushToUser(uid, { title: "Handled", body, data: { screen: "home" } });
+// Sunday carries one push at most. When she also has "Tomorrow, sorted" on,
+// the recap brings tomorrow along (and the evening push stays quiet that day,
+// see cron.js). A week with nothing done still gets tomorrow, under its own title.
+export async function buildSundayPush(uid, now = new Date(), realNow = new Date(), { withTomorrow = false } = {}) {
+  const week = await buildWeeklyLine(uid, now, realNow);
+  const tomorrow = withTomorrow ? await buildEveningLine(uid, now) : null;
+  return combineSundayPush(week, tomorrow);
+}
+
+export function combineSundayPush(week, tomorrow) {
+  if (week && tomorrow) return { title: "Handled", body: `${week} ${tomorrow}` };
+  if (week) return { title: "Handled", body: week };
+  if (tomorrow) return { title: "Tomorrow, sorted", body: tomorrow };
+  return null;
+}
+
+export async function sendWeeklyRecapTo(uid, now = new Date(), realNow = new Date(), opts = {}) {
+  const push = await buildSundayPush(uid, now, realNow, opts);
+  if (!push) return { sent: 0, pruned: 0, skipped: "nothing_to_say" };
+  // The recap opens the in-app "Handled" screen (the same facts, in full);
+  // tomorrow on its own opens Today. Older app versions treat a screen they
+  // don't know as Today.
+  return sendPushToUser(uid, { ...push, data: { screen: push.title === "Handled" ? "handled" : "home" } });
 }
 
 // Celebratory birthday push(es) for anyone whose birthday is today. A tap

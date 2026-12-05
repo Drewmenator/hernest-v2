@@ -18,7 +18,7 @@ import { becameLine, kindLine } from "./captureRouting";
 import { shrinkFile, shrinkDataUrl, type ShrunkPhoto } from "./captureImage";
 import { subscribeCaptures, getCapture, patchCapture, photoUrl, removeCapture } from "./captureStore";
 import { beginCapture, readAndFile, syncResults, cardsFor } from "./captureFlow";
-import { takeFridgeIntent, onFridgeIntent, openBillDraft } from "./openFridge";
+import { takeFridgeIntent, onFridgeIntent, openBillDraft, intentPhotos } from "./openFridge";
 
 // What this screen knows about a capture beyond its saved record: the
 // photo just taken, and how the reading went.
@@ -108,19 +108,39 @@ export function FridgeDoorScreen() {
     setOpenId(capture.id);
     await read(capture, photo);
   };
-  const startRef = useRef(start);
-  useEffect(() => { startRef.current = start; });
+  // Several photos at once (Share > HerNest): every one goes on the door
+  // straight away, then Cleo reads them one after another.
+  const startMany = async (srcs: string[], source: CaptureSource) => {
+    if (!uid) return;
+    if (srcs.length === 1) return start(srcs[0], source);
+    const begun: { capture: Capture; photo: ShrunkPhoto }[] = [];
+    for (const src of srcs) {
+      try {
+        const photo = await shrinkDataUrl(src);
+        const capture = beginCapture(uid, photo, source);
+        upsert(capture);
+        setSession(capture.id, { url: photo.url, photo, busy: true });
+        begun.push({ capture, photo });
+      } catch { /* counted below */ }
+    }
+    if (begun.length < srcs.length) toast.error(begun.length === 0 ? "Couldn't open those photos. Try again from your photos." : "One of those photos couldn't be opened. The rest are here.");
+    setMissing(null);
+    setOpenId(null);
+    for (const b of begun) await read(b.capture, b.photo);
+  };
+  const startRef = useRef(startMany);
+  useEffect(() => { startRef.current = startMany; });
 
-  // Opened with something to do: a photo from Cleo's camera button, a
-  // "From a photo" link, or the iPhone quick action (which lands on the
-  // list, camera button first).
+  // Opened with something to do: a photo from Cleo's camera button, photos
+  // from the share sheet, a "From a photo" link, or the iPhone quick action
+  // (which lands on the list, camera button first).
   useEffect(() => {
     const handle = () => {
       const i = takeFridgeIntent();
       if (!i) return;
       setMissing(null);
       if (i.captureId) setOpenId(i.captureId);
-      else if (i.photo) void startRef.current(i.photo, i.source || "cleo");
+      else if (intentPhotos(i).length > 0) void startRef.current(intentPhotos(i), i.source || "cleo");
       else setOpenId(null);
     };
     handle();
