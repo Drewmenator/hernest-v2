@@ -5,6 +5,7 @@
 // (what to wear, what's coming up).
 import { loadData } from "./firebase";
 import { todayLocal } from "./dateAwareness";
+import { expandEvents } from "./repeat";
 
 export interface SimpleEvent {
   id: string;
@@ -19,12 +20,13 @@ const addDays = (day: string, n: number) => {
   return todayLocal(new Date(y, m - 1, d + n));
 };
 
-// Pure: dedupe, keep [from, from+days), sort by date then time.
+// Pure: dedupe, keep [from, from+days), sort by date then time. Repeating
+// HerNest events count once for each day they fall on in the window.
 export function eventsInWindow(raw: unknown[], from: string, days: number): SimpleEvent[] {
   const end = addDays(from, days);
   const seen = new Set<string>();
   const out: SimpleEvent[] = [];
-  for (const item of raw) {
+  for (const item of expandEvents(raw, from, addDays(from, days - 1))) {
     const r = item as Record<string, unknown> | null;
     if (!r || typeof r.date !== "string" || typeof r.title !== "string") continue;
     const date = r.date.slice(0, 10);

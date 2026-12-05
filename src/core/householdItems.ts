@@ -60,13 +60,27 @@ export async function migrateAllItems(uid: string): Promise<void> {
 const CACHE_TTL = 30_000;
 const _cache = new Map<string, { items: Item[]; expires: number }>();
 const cacheKey = (uid: string, kind: ItemKind) => `${owner(uid, kind)}::${kind}`;
-function dropCache(uid: string, kind: ItemKind) { _cache.delete(cacheKey(uid, kind)); }
+// Called before every write: the next read must not be answered from a copy
+// taken before the write (the live list is trusted again on its next update).
+function dropCache(uid: string, kind: ItemKind) {
+  const key = cacheKey(uid, kind);
+  _cache.delete(key);
+  const live = _live.get(key);
+  if (live) live.stale = true;
+}
 export function clearItemsCache() { _cache.clear(); }
 
 export async function listItems<T extends Item = Item>(uid: string, kind: ItemKind): Promise<T[]> {
   const key = cacheKey(uid, kind);
   const hit = _cache.get(key);
   if (hit && hit.expires > Date.now()) return hit.items as unknown as T[];
+  // A screen is already watching this list live: use what it has (waiting
+  // briefly for its first answer) instead of reading the list a second time.
+  const live = _live.get(key);
+  if (live && !live.stale) {
+    if (!live.items) await withTimeout(live.first, 10_000);
+    if (live.items && !live.stale) return live.items as unknown as T[];
+  }
   let items: Item[];
   try {
     // Never wait forever: a read that hasn't answered in 10s gives an empty
@@ -95,9 +109,31 @@ export async function loadItemsAsDoc(uid: string, kind: "tasks" | "bills"): Prom
 
 // Live list. Fires once with the current items, then on every change from
 // any device (including this one, instantly, before the server confirms).
-export function subscribeItems<T extends Item = Item>(uid: string, kind: ItemKind, cb: (items: T[]) => void): () => void {
+//
+// One listener per household list, however many screens are watching (Today,
+// Plan, Bills, the reminder sync): they share it, a late joiner is handed the
+// current items at once, and it stops shortly after the last one leaves (not
+// at once, so moving between tabs doesn't stop and restart it).
+interface LiveList {
+  cbs: Set<(items: Item[]) => void>;
+  items: Item[] | null;            // null until the first snapshot
+  first: Promise<void>;            // settles on the first snapshot (or failure)
+  stale?: boolean;                 // a write is on its way; wait for the next snapshot
+  stop: () => void;
+  linger?: ReturnType<typeof setTimeout>;
+}
+const LIVE_LINGER_MS = 20_000;
+const _live = new Map<string, LiveList>();
+
+function startLive(uid: string, kind: ItemKind, key: string): LiveList {
   let unsub: (() => void) | null = null;
   let stopped = false;
+  let settle = () => {};
+  const live: LiveList = {
+    cbs: new Set(), items: null,
+    first: new Promise<void>(r => { settle = r; }),
+    stop: () => { stopped = true; unsub?.(); settle(); },
+  };
   ensureMigrated(uid, kind).then(async migrated => {
     if (stopped) return;
     const o = owner(uid, kind);
@@ -106,11 +142,42 @@ export function subscribeItems<T extends Item = Item>(uid: string, kind: ItemKin
     unsub = onSnapshot(collection(db, "users", o, kind), snap => {
       let items = snap.docs.map(s => ({ ...s.data(), id: s.id }) as Item);
       if (!migrated && !items.length) items = legacy;
-      _cache.set(cacheKey(uid, kind), { items, expires: Date.now() + CACHE_TTL });
-      cb(items as unknown as T[]);
-    }, e => console.error(`[Items] ${kind} live updates stopped`, e));
-  });
-  return () => { stopped = true; unsub?.(); };
+      live.items = items;
+      live.stale = false;
+      _cache.set(key, { items, expires: Date.now() + CACHE_TTL });
+      settle();
+      for (const cb of [...live.cbs]) cb(items);
+    }, e => {
+      // The listener is finished. Forget it so reads go back to the server
+      // and the next screen to subscribe starts a new one.
+      console.error(`[Items] ${kind} live updates stopped`, e);
+      if (_live.get(key) === live) _live.delete(key);
+      settle();
+    });
+  }).catch(() => settle());
+  return live;
+}
+
+export function subscribeItems<T extends Item = Item>(uid: string, kind: ItemKind, cb: (items: T[]) => void): () => void {
+  const key = cacheKey(uid, kind);
+  const fn = cb as unknown as (items: Item[]) => void;
+  let live = _live.get(key);
+  if (!live) { live = startLive(uid, kind, key); _live.set(key, live); }
+  const hub = live;
+  clearTimeout(hub.linger);
+  hub.cbs.add(fn);
+  // Joining a list that is already live: hand over what it has now.
+  if (hub.items) queueMicrotask(() => { if (hub.cbs.has(fn) && hub.items) fn(hub.items); });
+  return () => {
+    hub.cbs.delete(fn);
+    if (hub.cbs.size) return;
+    clearTimeout(hub.linger);
+    hub.linger = setTimeout(() => {
+      if (hub.cbs.size) return;
+      hub.stop();
+      if (_live.get(key) === hub) _live.delete(key);
+    }, LIVE_LINGER_MS);
+  };
 }
 
 // ── Writes ────────────────────────────────────────────────────────

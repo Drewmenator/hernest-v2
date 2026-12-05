@@ -89,6 +89,21 @@ describe("eventsTodayTomorrow", () => {
     expect(r.today.map(e => e.title)).toEqual(["School run", "Soccer", "Bake sale"]);
     expect(r.tomorrow.map(e => e.title)).toEqual(["Dentist"]);
   });
+
+  it("a repeating HerNest event shows on each day it falls on, and not on days it doesn't", () => {
+    const run = { id: "run", title: "School run", date: "2026-10-01", time: "07:50", repeat: { days: [1, 2, 3, 4, 5] } };
+    const swim = { id: "swim", title: "Swimming", date: "2026-10-01", time: "16:00", repeat: { days: [4] } };       // Thursdays
+    const r = eventsTodayTomorrow([run, swim, { title: "Soccer", date: "2026-10-21", time: "16:00" }], NOW);         // Wed
+    expect(r.today).toEqual([{ title: "School run", time: "07:50", date: "2026-10-21", repeats: true }, { title: "Soccer", time: "16:00", date: "2026-10-21" }]);
+    expect(r.tomorrow.map(e => e.title)).toEqual(["School run", "Swimming"]);
+    // Friday: tomorrow is Saturday, so no school run.
+    expect(eventsTodayTomorrow([run], new Date(2026, 9, 23, 8)).tomorrow).toEqual([]);
+    // A day she skipped, and a day she moved to tomorrow.
+    const changed = { ...run, repeat: { days: [1, 2, 3, 4, 5], exceptions: ["2026-10-21"], overrides: { "2026-10-23": { date: "2026-10-22", time: "09:00" } } } };
+    const c = eventsTodayTomorrow([changed], NOW);
+    expect(c.today).toEqual([]);
+    expect(c.tomorrow.map(e => e.time)).toEqual(["07:50", "09:00"]);
+  });
 });
 
 describe("nextTrip", () => {

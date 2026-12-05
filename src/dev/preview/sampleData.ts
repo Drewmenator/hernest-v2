@@ -43,6 +43,11 @@ export const sampleBills: Bill[] = [
   { id: "b5", name: "Water", amount: 48, cadence: "monthly", dueDay: dom(18), addedOn: day(-3) },
   { id: "b6", name: "Streaming", amount: 16, cadence: "monthly", dueDay: dom(-4), autopay: true, addedOn: day(-60), paidThrough: day(-4),
     payments: [{ due: day(-4), paidOn: day(-4), amount: 16, auto: true, confirmedBy: PREVIEW_UID }] },
+  // Paid today and earlier this week, so Today's "handled" line and the recap have something real to show.
+  { id: "b7", name: "Phone", amount: 55, cadence: "monthly", dueDay: dom(0), addedOn: day(-40), paidThrough: day(0),
+    payments: [{ due: day(0), paidOn: day(0), amount: 55, by: PREVIEW_UID }] },
+  { id: "b8", name: "Piano lessons", amount: 120, cadence: "monthly", dueDay: dom(-2), addedOn: day(-40), paidThrough: day(-2),
+    payments: [{ due: day(-2), paidOn: day(-2), amount: 120, by: PARTNER_UID }] },
 ] as Bill[];
 
 export const sampleTasks = [
@@ -50,17 +55,22 @@ export const sampleTasks = [
   { id: "t2", title: "Book dentist for Leo", status: "pending", dueDate: day(2), createdBy: PREVIEW_UID },
   { id: "task_demo_1", title: "Return the zoo trip permission slip", status: "pending", dueDate: day(3), createdBy: PREVIEW_UID, userConfirmed: true, captureId: "cap_demo_1" },
   { id: "t3", title: "Pick up dry cleaning", status: "pending", createdBy: "partner", createdByName: "Sam", assigneeUid: "partner", assigneeName: "Sam", state: "accepted" },
+  { id: "t4", title: "Renew the library cards", status: "completed", createdBy: PREVIEW_UID, completedAt: Date.now() - 60000, completedBy: PREVIEW_UID, completedByName: "Jess" },
+  { id: "t5", title: "Order school photos", status: "completed", createdBy: PREVIEW_UID, completedAt: Date.now() - 3 * 86400000, completedBy: PREVIEW_UID, completedByName: "Jess" },
   ...(PARTNER ? partnerTasks() : []),
 ];
 
 export const sampleCalendar = {
   events: [
-    { id: "ev1", title: "School drop-off", date: day(0), time: "08:00" },
+    // One repeating event (core/repeat.ts): every weekday, skipping no-school days.
+    { id: "ev1", title: "School run", date: day(-21), time: "08:00", source: "manual", allDay: false, createdBy: "cleo", repeat: { days: [1, 2, 3, 4, 5], skipSchoolHolidays: true } },
+    { id: "ev_swim", title: "Swimming", date: day(-14), time: "16:00", endTime: "17:00", source: "manual", allDay: false, child: "Leo", repeat: { days: [2] } },
+    { id: "ev_hair", title: "Haircut", date: day(2), time: "11:00", source: "manual", allDay: false },
     { id: "ev2", title: "Team standup", date: day(0), time: "09:30" },
     { id: "ev3", title: "Leo's soccer practice", date: day(0), time: "16:30", child: "Leo" },
     { id: "ev4", title: "Family dinner at Grandma's", date: day(0), time: "18:30" },
-    { id: "ev5", title: "Parent-teacher conference", date: day(1), time: "15:00" },
-    { id: "ev_demo_1", title: "Class trip to the zoo", date: day(3), time: "09:00", child: "Maya", captureId: "cap_demo_1" },
+    { id: "ev5", title: "Parent-teacher conference", date: day(1), time: "15:00", createdBy: PREVIEW_UID, createdAt: Date.now() - 2 * 86400000 },
+    { id: "ev_demo_1", title: "Class trip to the zoo", date: day(3), time: "09:00", child: "Maya", captureId: "cap_demo_1", createdBy: "cleo", createdAt: Date.now() - 120000 },
     { id: "school_maya_a", title: "Picture day", date: day(4), source: "school", child: "Maya", allDay: true, color: "#7A5A9E" },
     { id: "school_maya_b", title: "No school, teacher workday", date: day(9), source: "school", child: "Maya", allDay: true, color: "#7A5A9E" },
     { id: "school_leo_a", title: "Pajama day", date: day(6), source: "school", child: "Leo", allDay: true, color: "#4C7BB8" },

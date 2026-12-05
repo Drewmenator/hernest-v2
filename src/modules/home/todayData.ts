@@ -6,6 +6,7 @@ import { taskIsFor, type OwnedTask } from "../../core/taskOwnership";
 import { askedOfMe, askedByMe, partnerLine, askerLine, askerStatus, loopDetail, type LoopItem, type LoopStatusView } from "../../core/partnerLoop";
 import { daysUntilBirthday, todayLocal } from "../../core/dateAwareness";
 import { formatMoney } from "../../shared/utils/money";
+import { expandEvents } from "../../core/repeat";
 
 export type NeedsKind = "bill" | "task" | "school" | "birthday" | "trip";
 
@@ -27,7 +28,7 @@ export interface Person { name?: string; birthday?: string; birthDate?: string }
 export interface TaskLike extends Partial<Omit<OwnedTask, "id">> { id?: string; title?: string; text?: string; status?: string; done?: boolean; dueDate?: string }
 export interface SchoolLike { id?: string; title?: string; child?: string; date?: string; requiresAction?: boolean; actionDeadline?: string }
 export interface TripLike { destination?: string; departureDate?: string; date?: string; packingList?: { done?: boolean }[] }
-export interface EventLike { title?: unknown; time?: unknown; date?: unknown }
+export interface EventLike { title?: unknown; time?: unknown; date?: unknown; repeats?: boolean }
 
 export interface TodayDocs {
   bills?: Bill[];
@@ -189,16 +190,18 @@ export function billsThisWeek(bills: Bill[] = [], now: Date = new Date()): { cou
   return { count, total: Math.round(total) };
 }
 
-export interface DayEvent { title: string; time?: string; date: string }
+export interface DayEvent { title: string; time?: string; date: string; repeats?: boolean }
 
 // Today's and tomorrow's events, earliest first.
 export function eventsTodayTomorrow(events: EventLike[] = [], now: Date = new Date()): { today: DayEvent[]; tomorrow: DayEvent[] } {
   const today = todayLocal(now);
   const t = new Date(now); t.setDate(t.getDate() + 1);
   const tomorrow = todayLocal(t);
-  const pick = (day: string) => events
+  // Repeating HerNest events show on each day they fall on.
+  const all = expandEvents(events, today, tomorrow);
+  const pick = (day: string) => all
     .filter(e => e?.title && typeof e.date === "string" && e.date.slice(0, 10) === day)
-    .map(e => ({ title: String(e.title), time: e.time ? String(e.time) : undefined, date: day }))
+    .map(e => ({ title: String(e.title), time: e.time ? String(e.time) : undefined, date: day, ...(e.repeats ? { repeats: true } : {}) }))
     .sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
   return { today: pick(today), tomorrow: pick(tomorrow) };
 }

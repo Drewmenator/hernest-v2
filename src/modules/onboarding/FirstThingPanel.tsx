@@ -8,9 +8,10 @@ import { T, F, rem } from "../../config/theme";
 import { ChevronRight } from "lucide-react";
 import { currencySymbol, getCurrency } from "../../shared/utils/money";
 import { parseTime, sayTime, tomorrowLines, type FirstThingOption, type FirstThingKind } from "./firstThing";
+import { useStore } from "../../core/store";
 import { addSchoolRun, addFirstBill, addTomorrowTask, loadTomorrow, type FirstThingResult } from "./firstThingActions";
 
-type Phase = "choose" | FirstThingKind | "working" | "done";
+type Phase = "choose" | FirstThingKind | "bill_exists" | "working" | "done";
 
 const ASK: Record<FirstThingKind, string> = {
   school_run: "What time do you head out the door? Set it below and I'll put it on every weekday.",
@@ -71,6 +72,23 @@ export function FirstThing({ uid, options, kids, finished, onSay, onDone, onLeav
     }
   };
 
+  // A bill she already has is not added twice: Cleo says so and offers Bills.
+  const addBill = async () => {
+    onSay("user", bill.name.trim());
+    setPhase("working");
+    try {
+      const r = await addFirstBill(uid, { name: bill.name, amount: parseFloat(bill.amount) || undefined, dueDay: Number(bill.day) });
+      if ("exists" in r) { onSay("cleo", r.say); setPhase("bill_exists"); return; }
+      onDone(r);
+      setPhase("done");
+    } catch (e) {
+      console.error("[Setup] first thing failed:", e);
+      onSay("cleo", "That didn't save, sorry. You can try again, or we can do it later from inside the app.");
+      setPhase("bill");
+    }
+  };
+  const openBills = () => { useStore.getState().setActiveTab("budget"); onLeave(); };
+
   const hhmm = parseTime(time);
   const billReady = bill.name.trim().length > 0;
   const back = <button onClick={() => setPhase("choose")} style={quiet}>Pick something else</button>;
@@ -128,10 +146,20 @@ export function FirstThing({ uid, options, kids, finished, onSay, onDone, onLeav
             </div>
           </div>
           <button disabled={!billReady} style={primary(billReady)}
-            onClick={() => billReady && run("bill", bill.name.trim(), () => addFirstBill(uid, { name: bill.name, amount: parseFloat(bill.amount) || undefined, dueDay: Number(bill.day) }))}>
+            onClick={() => billReady && addBill()}>
             Add this bill
           </button>
           <div style={{ textAlign: "center" }}>{back}</div>
+        </>
+      )}
+
+      {phase === "bill_exists" && (
+        <>
+          <button onClick={openBills} style={primary(true)}>Open Bills</button>
+          <div style={{ textAlign: "center" }}>
+            <button onClick={() => { setBill({ name: "", amount: "", day: "1" }); setPhase("bill"); }} style={quiet}>Add a different bill</button>
+            {back}
+          </div>
         </>
       )}
 

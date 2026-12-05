@@ -70,6 +70,21 @@ export const TASKS = [
   { id: "t3", title: "Buy cake for Leo's party", status: "pending", dueDate: "2026-12-12" },
 ];
 
+// Asks between Jess (u1) and Sam, for the cases that set env.asks: one
+// hand-off Sam took (2 of 3 done), one ask still waiting, one Sam passed
+// on, and one thing Sam asked of her.
+const ts = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
+const jessToSam = { createdBy: "u1", createdByName: "Jess", assigneeUid: "u_sam", assigneeName: "Sam" };
+const dentist = { ...jessToSam, handoffId: "h_dentist", handoffTitle: "Leo's dentist check-up", dueDate: "2026-12-09", proposedAt: ts(1, 9), acceptedAt: ts(1, 12) };
+export const ASK_TASKS = [
+  { id: "k1", title: "Leo's dentist check-up", status: "pending", state: "accepted", ...dentist, handoffLead: true, handoffNote: "The insurance forms are in the blue folder" },
+  { id: "k2", title: "Book the dentist appointment", status: "completed", state: "done", ...dentist, completedAt: ts(2, 10) },
+  { id: "k3", title: "Fill in the insurance forms", status: "completed", state: "done", ...dentist, completedAt: ts(3, 20) },
+  { id: "k4", title: "Pick up the dry cleaning", status: "pending", state: "proposed", ...jessToSam, dueDate: "2026-12-05", proposedAt: ts(3, 18) },
+  { id: "k5", title: "Renew the car registration", status: "pending", state: "declined", ...jessToSam, dueDate: "2026-12-11", proposedAt: ts(2, 9), declinedAt: ts(3, 8), declineNote: "Away for work that week" },
+  { id: "k6", title: "Book a sitter for Friday the 11th", status: "pending", state: "proposed", createdBy: "u_sam", createdByName: "Sam", assigneeUid: "u1", assigneeName: "Jess", dueDate: "2026-12-11", proposedAt: ts(3, 21), handoffId: "h_sitter", handoffLead: true, handoffNote: "Ana said she might be free" },
+];
+
 type P = { id: string; name: string; address: string; lat: number; lng: number; category: string; mapsUrl: string; distanceMeters?: number };
 const place = (id: string, name: string, address: string, category: string, d: number): P =>
   ({ id, name, address, lat: 40.67, lng: -73.98, category, mapsUrl: `https://maps.apple.com/?q=${encodeURIComponent(name)}`, distanceMeters: d });

@@ -138,16 +138,16 @@ export function eveningLine(eve = {}) {
 }
 
 // ── Weekly: "Handled" ───────────────────────────────────────────────
-// week = { billsPaid, paidTotal, tasksDone, events, currency } for the last
-// seven days across the household. Returns null (no push) unless a bill was
-// paid or a task finished: events passing by on their own isn't news.
+// week = { billsPaid, paidTotal, tasksDone, eventsAdded, currency } for the
+// last seven days across the household. Returns null (no push) unless a bill
+// was paid or a task finished; events added that week are mentioned with them.
 export function weeklyLine(week = {}) {
-  const { billsPaid = 0, paidTotal = 0, tasksDone = 0, events = 0, currency } = week;
+  const { billsPaid = 0, paidTotal = 0, tasksDone = 0, eventsAdded = 0, currency } = week;
   const parts = [];
   if (billsPaid > 0) parts.push(`${plural(billsPaid, "bill")} paid${paidTotal > 0 ? ` (${formatMoney(paidTotal, currency)})` : ""}`);
   if (tasksDone > 0) parts.push(`${plural(tasksDone, "task")} done`);
   if (!parts.length) return null;
-  let line = `This week: ${parts.join(" and ")}.`;
-  if (events > 0) line += ` You also got through ${plural(events, "event")}.`;
-  return `${line} Nicely handled.`;
+  if (eventsAdded > 0) parts.push(`${plural(eventsAdded, "event")} added`);
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return `This week: ${list}. Nicely handled.`;
 }

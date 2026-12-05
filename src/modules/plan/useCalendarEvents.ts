@@ -9,9 +9,13 @@ import { saveSyncedEvents, type SyncMeta } from "../../core/connectorSync";
 import { deviceCalendarSupported, deviceCalendarConnected, readDeviceCalendar } from "../../core/deviceCalendar";
 import { birthdayEvents } from "./planHelpers";
 import type { Person } from "../../core/familyPeople";
+import type { RepeatRule } from "../../core/repeat";
 
 export interface CalEvent {
-  id: string; title: string; date: string; time?: string;
+  id: string; title: string; date: string; time?: string; endTime?: string;
+  // A HerNest event that repeats (core/repeat.ts). Only on events saved in
+  // HerNest's own calendar; connected calendars send each day separately.
+  repeat?: RepeatRule;
   source: string; child?: string; color?: string; allDay?: boolean; location?: string; notes?: string;
   createdAt?: number;   // ms, stamped on events added in HerNest (by hand or by Cleo)
   createdBy?: string;   // uid of who added it, or "cleo"

@@ -138,3 +138,45 @@ describe("today's ring on Plan", () => {
     expect(planProgress(0, 0, 0)).toMatchObject({ value: 0, headline: "Nothing planned yet" });
   });
 });
+
+describe("buildWeekItems: repeating HerNest events", () => {
+  const week = sundayWeekDates(new Date(2026, 11, 8));   // Sun 6 Dec to Sat 12 Dec 2026
+  const run = { id: "run", title: "School run", date: "2026-11-30", time: "08:15", source: "manual", repeat: { days: [1, 2, 3, 4, 5] } };
+
+  it("shows a repeating event on every day it falls on in the week, marked as repeating", () => {
+    const { byDay } = buildWeekItems({ week, events: [run, { id: "one", title: "Dentist", date: "2026-12-08", time: "15:00", source: "manual" }] });
+    expect(week.map(d => byDay[d].filter(i => i.title === "School run").length)).toEqual([0, 1, 1, 1, 1, 1, 0]);
+    expect(byDay["2026-12-08"].map(i => i.title)).toEqual(["School run", "Dentist"]);
+    expect(byDay["2026-12-08"][0]).toMatchObject({ id: "ev:run@2026-12-08", kind: "event", time: "08:15", repeats: true, repeatOf: "run", repeatDate: "2026-12-08", editable: true });
+    expect(byDay["2026-12-08"][1]).toMatchObject({ id: "ev:one", editable: true });
+    expect(byDay["2026-12-08"][1]).not.toHaveProperty("repeats");
+    expect(new Set(Object.values(byDay).flat().map(i => i.id)).size).toBe(6);       // every row has its own key
+  });
+
+  it("a month grid (six weeks, out of order) gets every day too", () => {
+    const grid = Array.from({ length: 42 }, (_, i) => ymd(new Date(2026, 10, 29 + i)));
+    const { byDay } = buildWeekItems({ week: [...grid].reverse(), events: [run] });
+    expect(Object.values(byDay).flat()).toHaveLength(30);                              // weekdays from 30 Nov to 8 Jan
+    expect(byDay["2026-11-29"]).toEqual([]);
+    expect(byDay["2027-01-01"]).toHaveLength(1);
+  });
+
+  it("skipped days, one-off changes and the end date all show correctly", () => {
+    const e = { ...run, repeat: { days: [1, 2, 3, 4, 5], until: "2026-12-10", exceptions: ["2026-12-07"], overrides: { "2026-12-09": { date: "2026-12-12", time: "10:00" } } } };
+    const { byDay } = buildWeekItems({ week, events: [e] });
+    expect(week.map(d => byDay[d].length)).toEqual([0, 0, 1, 0, 1, 0, 1]);
+    expect(byDay["2026-12-12"][0]).toMatchObject({ time: "10:00", repeatDate: "2026-12-09", id: "ev:run@2026-12-09" });
+  });
+
+  it("events from connected calendars and school are not editable here, and nothing changes for single events", () => {
+    const { byDay } = buildWeekItems({ week, events: [{ id: "google_1", title: "Gym", date: "2026-12-08", source: "google" }, { id: "s", title: "Picture day", date: "2026-12-08", source: "school" }] });
+    for (const i of byDay["2026-12-08"]) { expect(i).not.toHaveProperty("editable"); expect(i).not.toHaveProperty("repeats"); }
+  });
+
+  it("the old 20-event school run (separate events sharing a seriesId) still shows as before", () => {
+    const old = ["2026-12-07", "2026-12-08", "2026-12-09"].map((date, n) => ({ id: `old${n}`, title: "School run", date, time: "08:15", source: "manual", seriesId: "s1" }));
+    const { byDay } = buildWeekItems({ week, events: old });
+    expect(["2026-12-07", "2026-12-08", "2026-12-09"].map(d => byDay[d][0].id)).toEqual(["ev:old0", "ev:old1", "ev:old2"]);
+    expect(byDay["2026-12-07"][0]).not.toHaveProperty("repeats");
+  });
+});

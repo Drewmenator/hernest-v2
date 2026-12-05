@@ -5,10 +5,11 @@
 // and the chosen day's list under it. Filter by person to see one kid's
 // (or one adult's) things. (Export name kept: PlanScreen renders WeekView.)
 import { useEffect, useMemo, useState } from "react";
-import { T, F, TYPE, S, R, SHADOWS, alpha, rem } from "../../config/theme";
+import { T, F, TYPE, S, SHADOWS, alpha, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
-import { Card, Button, Input, Pill, Segmented, Emoji, TextButton } from "../../shared/components";
-import { ChevronLeft, ChevronRight, Plus, Sparkles } from "lucide-react";
+import { Card, Button, Pill, Segmented, Emoji, TextButton } from "../../shared/components";
+import { showUndoToast } from "../../shared/components/undoToast";
+import { ChevronLeft, ChevronRight, Plus, Sparkles, Repeat } from "lucide-react";
 import { loadData, saveData } from "../../core/firebase";
 import { bus } from "../../core/events";
 import { todayLocal } from "../../core/dateAwareness";
@@ -21,6 +22,9 @@ import type { Person } from "../../core/familyPeople";
 import type { OwnedTask } from "../../core/taskOwnership";
 import type { HandoffLead } from "../../core/partnerLoop";
 import toast from "react-hot-toast";
+import { describeRepeat } from "../../core/repeat";
+import { EventForm, EventSheet, type EditingEvent } from "./EventEditor";
+import { emptyDraft, newEvent, draftFor, draftProblem, applyEdit, applyDelete, putBack, type EventDraft, type EditScope } from "./eventEdits";
 
 const KIND_META: Record<WeekItem["kind"], { icon: string; color: string; label: string }> = {
   event:    { icon: "📅", color: T.action,       label: "" },
@@ -75,10 +79,8 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
   const [showEarlier, setShowEarlier] = useState(false); // this week's days before today
   const [bills, setBills] = useState<Bill[]>([]);
   const [showAdd, setShowAdd] = useState(false);
-  const [title, setTitle] = useState("");
-  const [date, setDate] = useState(today);
-  const [time, setTime] = useState("");
-  const [who, setWho] = useState("");
+  const [draft, setDraft] = useState<EventDraft>(() => emptyDraft(today));
+  const [editing, setEditing] = useState<EditingEvent | null>(null);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -124,19 +126,62 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
     : "";
 
   const addEvent = async () => {
-    if (!title.trim() || !date || !user?.uid) return;
-    const event: CalEvent = {
-      id: crypto.randomUUID(), title: title.trim(), date, source: "manual", allDay: !time,
-      ...(time ? { time } : {}), ...(who ? { child: who } : {}),
-      createdAt: Date.now(), createdBy: user.uid,
-    };
+    if (draftProblem(draft) || !user?.uid) return;
+    // One record, stamped with when and who; it carries `repeat` when it repeats.
+    const event = newEvent(draft, user.uid);
     // Append to what's saved (never rewrite the list from a filtered view).
     const saved = ((await loadData(user.uid, "calendar"))?.events as CalEvent[]) || [];
     await saveData(user.uid, "calendar", { events: JSON.parse(JSON.stringify([...saved, event])) });
     await bus.publish("plan.calendar.event.added", event, { userId: user.uid, source: "plan" });
     await reload();
-    setTitle(""); setTime(""); setWho(""); setShowAdd(false);
-    toast.success("Added to your calendar");
+    setDraft(emptyDraft(today)); setShowAdd(false);
+    toast.success(event.repeat ? `Added. ${describeRepeat(event.repeat)}.` : "Added to your calendar");
+  };
+
+  // ── Changing or removing an event added in HerNest ──────────────
+  // Always works on a fresh read of the saved list, and only on that one
+  // record, so nothing else on the calendar can be lost.
+  const writeEvents = async (change: (saved: CalEvent[]) => CalEvent[] | null): Promise<CalEvent[] | null> => {
+    if (!user?.uid) return null;
+    const saved = ((await loadData(user.uid, "calendar"))?.events as CalEvent[]) || [];
+    const next = change(saved);
+    if (!next) { toast.error("That one isn't on your calendar any more."); await reload(); return null; }
+    await saveData(user.uid, "calendar", { events: JSON.parse(JSON.stringify(next)) });
+    bus.publish("calendar.synced", { source: "plan_edit", count: 1 }, { userId: user.uid, source: "plan" }).catch(() => {});
+    await reload();
+    return saved;
+  };
+  const undoTo = (was: CalEvent | undefined) => () => {
+    if (was) writeEvents(saved => putBack(saved, was)).catch(() => toast.error("Couldn't undo that. Try again."));
+  };
+  const saveEdit = async (scope: EditScope, d: EventDraft) => {
+    if (!editing) return;
+    const target = { id: editing.id, scope, date: editing.date };
+    try {
+      const before = await writeEvents(saved => applyEdit(saved, target, d));
+      if (before) showUndoToast(scope === "this" ? "Changed just this one" : scope === "all" ? "Changed all of them" : "Saved", undoTo(before.find(e => e.id === editing.id)));
+      setEditing(null);
+    } catch { toast.error("Couldn't save. Try again."); }
+  };
+  const removeEvent = async (scope: EditScope) => {
+    if (!editing) return;
+    const target = { id: editing.id, scope, date: editing.date };
+    try {
+      const before = await writeEvents(saved => applyDelete(saved, target));
+      if (before) showUndoToast(scope === "this" ? "Removed just this one" : scope === "all" ? "Removed all of them" : "Removed from your calendar", undoTo(before.find(e => e.id === editing.id)));
+      setEditing(null);
+    } catch { toast.error("Couldn't remove it. Try again."); }
+  };
+  // The saved event behind a row (events added in HerNest only).
+  const openEditor = (i: WeekItem) => {
+    const id = i.repeatOf || i.id.replace(/^ev:/, "");
+    const event = events.find(e => e.id === id && e.source === "manual");
+    if (!event) return;
+    setEditing({
+      id, title: i.title, date: i.repeatDate || i.date, shownDate: i.date,
+      ...(i.repeats && event.repeat ? { repeatText: describeRepeat(event.repeat) } : {}),
+      draftFor: scope => draftFor(event, scope, i.repeatDate),
+    });
   };
 
   const askCleo = () => {
@@ -154,7 +199,7 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
   const handOffLead = (i: WeekItem): HandoffLead | null => {
     if (!onHandOff || !i.date || i.date < today) return null;
     if (i.kind === "event" || i.kind === "school") {
-      return { kind: "event", title: i.title, date: i.date, ...(i.time ? { time: i.time } : {}), eventId: i.id.replace(/^(ev|sc):/, "") };
+      return { kind: "event", title: i.title, date: i.date, ...(i.time ? { time: i.time } : {}), eventId: i.id.replace(/^(ev|sc):/, "") };   // a repeating event's id names the day ("id@date")
     }
     if (i.kind === "task") {
       const t = tasks.find(x => `tk:${x.id}` === i.id);
@@ -167,15 +212,27 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
     const meta = KIND_META[i.kind];
     const color = i.color || meta.color;
     const lead = handOffLead(i);
+    const body = (
+      <>
+        <p style={{ fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, color: T.text, margin: 0, lineHeight: 1.3, overflowWrap: "anywhere" }}>{i.title}</p>
+        <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.text2, margin: "2px 0 0" }}>
+          {i.repeats && <Repeat size={12} strokeWidth={2.2} role="img" aria-label="Repeats" style={{ verticalAlign: "-1px", marginRight: 5 }} />}
+          {[fmtTime(i.time) || "All day", meta.label, i.who].filter(Boolean).join(" · ")}
+        </p>
+      </>
+    );
     return (
       <div key={i.id} style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 12px", background: T.surface, borderRadius: 14, border: `1px solid ${T.hairline}`, boxShadow: SHADOWS.sm, marginBottom: 6, opacity: dim ? 0.62 : 1 }}>
         <span aria-hidden="true" style={{ width: 4, alignSelf: "stretch", borderRadius: 2, background: color, flexShrink: 0 }} />
         <Emoji e={meta.icon} tile size={15} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, color: T.text, margin: 0, lineHeight: 1.3, overflowWrap: "anywhere" }}>{i.title}</p>
-          <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.text2, margin: "2px 0 0" }}>
-            {[fmtTime(i.time) || "All day", meta.label, i.who].filter(Boolean).join(" · ")}
-          </p>
+          {i.editable ? (
+            // An event added in HerNest opens to change or remove.
+            <button onClick={() => openEditor(i)} aria-label={`Change ${i.title}, ${[fmtTime(i.time) || "all day", i.repeats ? "repeats" : ""].filter(Boolean).join(", ")}`}
+              style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: 0, margin: 0, cursor: "pointer", touchAction: "manipulation", minHeight: 36 }}>
+              {body}
+            </button>
+          ) : body}
           <FromPhoto captureId={i.captureId} style={{ marginTop: 6 }} />
         </div>
         {lead && (
@@ -216,27 +273,15 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
       )}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-        <Button onClick={() => { setShowAdd(!showAdd); setDate(mode === "month" ? selected : today); }} style={{ flex: 1 }}><Plus size={18} strokeWidth={2.2} aria-hidden="true" /> Add event</Button>
+        <Button onClick={() => { setShowAdd(!showAdd); setDraft(d => ({ ...d, date: mode === "month" ? selected : today })); }} style={{ flex: 1 }}><Plus size={18} strokeWidth={2.2} aria-hidden="true" /> Add event</Button>
         <Button variant="gentle" onClick={askCleo} style={{ flex: 1 }}><Sparkles size={17} strokeWidth={1.9} aria-hidden="true" /> Ask Cleo</Button>
       </div>
 
       {showAdd && (
         <Card>
-          <Input label="What's happening?" value={title} onChange={setTitle} placeholder="Soccer practice" />
-          <div style={{ display: "flex", gap: 8, margin: "10px 0" }}>
-            <input type="date" aria-label="Date" value={date} onChange={e => setDate(e.target.value)} style={{ flex: 1, minWidth: 0, background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px", fontFamily: F.sans, fontSize: rem(16), color: T.text, outline: "none", minHeight: 48 }} />
-            <input type="time" aria-label="Time (optional)" value={time} onChange={e => setTime(e.target.value)} style={{ flex: 1, minWidth: 0, background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px", fontFamily: F.sans, fontSize: rem(16), color: T.text, outline: "none", minHeight: 48 }} />
-          </div>
-          {names.length > 0 && (
-            <>
-              <p style={{ fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 600, color: T.text, margin: "0 0 8px" }}>Who is it for? (optional)</p>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-                {names.map(n => <Pill key={n} label={n} active={who === n} onClick={() => setWho(who === n ? "" : n)} />)}
-              </div>
-            </>
-          )}
+          <EventForm draft={draft} onChange={setDraft} names={names} />
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <Button onClick={addEvent} disabled={!title.trim() || !date} style={{ flex: 1 }}>Add</Button>
+            <Button onClick={addEvent} disabled={!!draftProblem(draft)} style={{ flex: 1 }}>Add</Button>
             <Button onClick={() => setShowAdd(false)} variant="secondary" style={{ flex: 1 }}>Cancel</Button>
           </div>
         </Card>
@@ -310,6 +355,11 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
             <p key={i.id} style={{ fontFamily: F.sans, fontSize: rem(14), color: T.text, margin: "0 0 6px" }}>{i.title} <span style={{ color: T.text2 }}>· {i.who}</span></p>
           ))}
         </Card>
+      )}
+
+      {editing && (
+        <EventSheet key={`${editing.id}@${editing.date || ""}`} editing={editing} names={names}
+          onSave={saveEdit} onRemove={removeEvent} onClose={() => setEditing(null)} />
       )}
 
       {connectionChecked && !anyConnected && (

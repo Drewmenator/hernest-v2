@@ -26,4 +26,12 @@ describe("household snapshot (no money)", () => {
     const s = snapshotFrom({ trips: { trips: [{ destination: "Paris", departureDate: day(30) }] } }, NOW);
     expect(s.upcomingTrip).toBeUndefined();
   });
+  it("a repeating event counts once for each day it falls on (a daily one fills the week)", () => {
+    const daily = { id: "d", date: day(-30), repeat: { days: [0, 1, 2, 3, 4, 5, 6] } };
+    expect(snapshotFrom({ calendar: { events: [daily] } }, NOW)).toMatchObject({ calendarLoad: "heavy", busyWeeksAhead: 3 });   // 8 days this week, 15 in a fortnight
+    const ended = { id: "e", date: day(-30), repeat: { days: [0, 1, 2, 3, 4, 5, 6], until: day(-1) } };
+    expect(snapshotFrom({ calendar: { events: [ended] } }, NOW).calendarLoad).toBe("light");
+    const notYet = { id: "n", date: day(40), repeat: { days: [0, 1, 2, 3, 4, 5, 6] } };
+    expect(snapshotFrom({ calendar: { events: [notYet] } }, NOW).calendarLoad).toBe("light");
+  });
 });

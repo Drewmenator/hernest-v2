@@ -5,13 +5,14 @@
 // that hasn't been confirmed after a few seconds is already saved on the
 // phone and syncs later, so setup can always finish.
 import { loadData, saveData } from "../../core/firebase";
-import { createItem, removeItem } from "../../core/householdItems";
+import { createItem, listItems, removeItem } from "../../core/householdItems";
 import { bus } from "../../core/events";
 import { withTimeout, TIMED_OUT } from "../../core/timeout";
 import { eventsInWindow, loadUpcomingEvents, type SimpleEvent } from "../../core/upcomingEvents";
 import type { Bill } from "../../core/bills";
 import {
   buildSchoolRun, buildBill, buildTomorrowTask, schoolRunReceipt, billReceipt, taskReceipt, tomorrowOf,
+  findSameBill, billAlreadyThere,
   type FirstThingKind, type BillDraft, type Receipt,
 } from "./firstThing";
 
@@ -37,23 +38,34 @@ async function canAlert(uid: string): Promise<boolean> {
 type SavedEvent = { id?: string };
 
 export async function addSchoolRun(uid: string, time: string, kids: Array<{ name: string }>): Promise<FirstThingResult> {
-  const events = buildSchoolRun(time, kids);
+  // One event that repeats every weekday (see core/repeat.ts).
+  const event = buildSchoolRun(time, kids);
   // Append to what's saved (never rewrite the list from memory).
   const saved = ((await loadData(uid, "calendar"))?.events as SavedEvent[]) || [];
-  const synced = await settled(saveData(uid, "calendar", { events: JSON.parse(JSON.stringify([...saved, ...events])) }));
-  bus.publish("plan.calendar.event.added", events[0], { userId: uid, source: "onboarding" }).catch(() => {});
-  const ids = new Set(events.map(e => e.id));
+  const synced = await settled(saveData(uid, "calendar", { events: JSON.parse(JSON.stringify([...saved, event])) }));
+  bus.publish("plan.calendar.event.added", event, { userId: uid, source: "onboarding" }).catch(() => {});
   return {
     kind: "school_run",
-    receipt: schoolRunReceipt(events, synced),
+    receipt: schoolRunReceipt(event, synced),
     undo: async () => {
       const now = ((await loadData(uid, "calendar"))?.events as SavedEvent[]) || [];
-      await settled(saveData(uid, "calendar", { events: now.filter(e => !e.id || !ids.has(e.id)) }));
+      await settled(saveData(uid, "calendar", { events: now.filter(e => e.id !== event.id) }));
     },
   };
 }
 
-export async function addFirstBill(uid: string, draft: BillDraft): Promise<FirstThingResult> {
+// The household already has a bill with this name: nothing was added.
+export interface BillExists { exists: true; bill: Bill; say: string }
+
+const BILL_CHECK_WAIT_MS = 2500;
+
+export async function addFirstBill(uid: string, draft: BillDraft): Promise<FirstThingResult | BillExists> {
+  // Her partner (or she, on another phone) may have added it already. A slow
+  // or failed read never blocks adding: it counts as "nothing there".
+  const have = await withTimeout(listItems<Bill>(uid, "bills"), BILL_CHECK_WAIT_MS, [] as Bill[]);
+  const same = findSameBill(draft.name, have);
+  if (same) return { exists: true, bill: same, say: billAlreadyThere(same) };
+
   const bill: Bill = buildBill(draft);
   const synced = await settled(createItem(uid, "bills", bill));
   const alerts = await canAlert(uid);

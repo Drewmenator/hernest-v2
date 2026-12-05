@@ -1,6 +1,6 @@
 // ─── Open the Fridge Door from anywhere ──────────────────────────────
 // Cleo's photo button, a "From a photo" link, the iPhone quick action and
-// (later) the share sheet all come through here. The intent waits until
+// the share sheet (sharedInbox.ts) all come through here. The intent waits until
 // the Fridge Door screen is on screen, then is taken once.
 import { useStore } from "../../core/store";
 import type { CaptureSource, BillDraft } from "./captureTypes";
@@ -8,6 +8,8 @@ import type { CaptureSource, BillDraft } from "./captureTypes";
 export interface FridgeIntent {
   // A photo already chosen (a data URL): Cleo starts on it straight away.
   photo?: string;
+  // Several photos at once (the share sheet): each becomes its own capture.
+  photos?: string[];
   source?: CaptureSource;
   // Open one capture (the "From a photo" link).
   captureId?: string;
@@ -81,4 +83,10 @@ export function listenForNativeCapture(): () => void {
   take();
   window.addEventListener(NATIVE_EVENT, take);
   return () => window.removeEventListener(NATIVE_EVENT, take);
+}
+
+// The photos an intent carries, whichever way it carries them.
+export function intentPhotos(i: FridgeIntent): string[] {
+  if (i.photos && i.photos.length > 0) return i.photos;
+  return i.photo ? [i.photo] : [];
 }

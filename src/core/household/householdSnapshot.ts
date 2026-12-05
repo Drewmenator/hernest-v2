@@ -6,6 +6,7 @@
 // contextRetrieval instead).
 import { loadData } from "../firebase";
 import type { HouseholdSnapshot } from "../store";
+import { expandEvents } from "../repeat";
 
 type Ev = { date?: string };
 type Trip = { destination?: string; departureDate?: string };
@@ -23,10 +24,11 @@ export function snapshotFrom(
   docs: { calendar?: { events?: Ev[] } | null; thrive?: { moodLog?: MoodLog[]; sleepLog?: SleepLog[] } | null; trips?: { trips?: Trip[] } | null },
   now: Date = new Date(),
 ): HouseholdSnapshot {
-  const events = docs.calendar?.events || [];
   const today = isoDay(now);
   const in7 = isoDay(new Date(now.getTime() + 7 * 86400000));
   const in14 = isoDay(new Date(now.getTime() + 14 * 86400000));
+  // A repeating event counts once for each day it falls on.
+  const events = expandEvents(docs.calendar?.events || [], today, in14);
   const week = events.filter(e => e.date && e.date >= today && e.date <= in7).length;
   const fortnight = events.filter(e => e.date && e.date >= today && e.date <= in14).length;
   const calendarLoad: HouseholdSnapshot["calendarLoad"] =
