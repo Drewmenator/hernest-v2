@@ -4,6 +4,8 @@ import {
 } from "./familyMail.js";
 import { buildUpstreamBody } from "./claudeRequest.js";
 import { fakeDb } from "./fakeDb.testutil.js";
+import { dayKey, usageDocPath } from "./aiUsage.js";
+
 
 const b64 = (s) => Buffer.from(s).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
 
@@ -134,7 +136,7 @@ describe("scanning a mailbox", () => {
     expect(sent.messages[0].content).toContain("Order forms due Oct 27");
     expect(sent.system[0].text).toContain("Emma");
     // the call counts against the household's pilot limit and cost report
-    expect(db.store.get("ai_usage/" + new Date().toISOString().slice(0, 10) + "/households/alice").features.gmail_extract.calls).toBe(1);
+    expect(db.store.get(usageDocPath(dayKey(), "alice")).features.gmail_extract.calls).toBe(1);
 
     const again = await scanFamilyMail(db, { uid: "bob", accessToken: "t", today: "2026-10-21", fetchImpl: f });
     expect(again.scanned).toBe(0);
@@ -143,7 +145,9 @@ describe("scanning a mailbox", () => {
 
   it("over the household limit: no AI call, and the email is tried again next time", async () => {
     vi.stubEnv("AI_HOUSEHOLD_DAILY_LIMIT", "1");
-    const db = fakeDb({ [`ai_usage/${new Date().toISOString().slice(0, 10)}/households/u1`]: { calls: 1 } });
+    // Usage days are household-local (Chicago by default), not UTC: the old UTC
+    // key made this fail every evening.
+    const db = fakeDb({ [usageDocPath(dayKey(), "u1")]: { calls: 1 } });
     const f = fakeFetch();
     const r = await scanFamilyMail(db, { uid: "u1", accessToken: "t", today: "2026-10-21", fetchImpl: f });
     vi.unstubAllEnvs();
