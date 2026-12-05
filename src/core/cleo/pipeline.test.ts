@@ -1,0 +1,209 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test doubles */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const store: Record<string, any> = {};
+vi.mock("../firebase", () => ({
+  auth: { currentUser: { getIdToken: vi.fn(async () => "id-token") } },
+  db: {},
+  loadData: vi.fn(async (_uid: string, col: string) => store[col] ?? null),
+  saveData: vi.fn(async (_uid: string, col: string, data: any) => { store[col] = { ...(store[col] || {}), ...data }; }),
+}));
+const integration: { data: any } = { data: null };
+vi.mock("firebase/firestore", () => ({
+  doc: vi.fn(() => ({})),
+  getDoc: vi.fn(async () => ({ exists: () => !!integration.data, data: () => integration.data })),
+}));
+vi.mock("../householdItems", () => ({
+  createItem: vi.fn(async () => {}),
+  listItems: vi.fn(async () => []),
+  removeItem: vi.fn(async () => {}),
+}));
+vi.mock("../events", () => ({ bus: { publish: vi.fn(async () => {}) } }));
+vi.mock("../deviceCalendar", () => ({
+  deviceCalendarSupported: () => false,
+  deviceCalendarConnected: async () => false,
+}));
+vi.mock("../connectorSync", () => ({ syncAllConnectors: vi.fn(async () => {}) }));
+
+import { runToolCall, approveProposal, declineProposal, retargetProposal, undoAction } from "./pipeline";
+import { newRun, _clearRunCache } from "./runs";
+import { createItem, removeItem } from "../householdItems";
+
+type Call = { url: string; body: any };
+let calls: Call[] = [];
+function stubFetch(handler: (c: Call) => any) {
+  calls = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    const c = { url, body: JSON.parse(String(init.body || "{}")) };
+    calls.push(c);
+    const out = handler(c);
+    return { ok: true, status: 200, json: async () => out } as unknown as Response;
+  }));
+}
+
+const PLACES = [
+  { id: "am_1", name: "Maru Ramen", address: "123 Main St", lat: 1, lng: 1, mapsUrl: "https://maps.apple.com/?q=Maru", distanceMeters: 1200 },
+  { id: "am_2", name: "Noodle Bar", address: "9 Elm St", lat: 1, lng: 1, distanceMeters: 2500 },
+];
+
+beforeEach(() => {
+  for (const k of Object.keys(store)) delete store[k];
+  integration.data = null;
+  _clearRunCache();
+  vi.mocked(createItem).mockClear();
+  vi.mocked(removeItem).mockClear();
+  stubFetch(() => ({ status: "ok" }));
+});
+
+describe("pipeline: validation and auto tools", () => {
+  it("rejects input that breaks the schema, without running anything", async () => {
+    const run = newRun("u1", "x", "t");
+    const r = await runToolCall(run, "u1", "create_calendar_event", { title: "Lunch", date: "tomorrow" });
+    expect(r.outcome.status).toBe("validation_failed");
+    expect(r.text).toMatch(/^\[validation_failed\]/);
+    expect(run.proposals).toHaveLength(0);
+  });
+
+  it("unknown and internal tools are refused", async () => {
+    const run = newRun("u1", "x", "t");
+    expect((await runToolCall(run, "u1", "delete_calendar_event", { target: "hernest", id: "e1" })).outcome.status).toBe("validation_failed");
+    expect((await runToolCall(run, "u1", "send_money", {})).outcome.status).toBe("validation_failed");
+  });
+
+  it("add_task runs now and can be undone", async () => {
+    const run = newRun("u1", "x", "t");
+    const r = await runToolCall(run, "u1", "add_task", { title: "Buy milk", extra: "dropped" });
+    expect(r.outcome.status).toBe("ok");
+    expect(vi.mocked(createItem).mock.calls[0][2]).not.toHaveProperty("extra");
+    expect(run.done).toHaveLength(1);
+    const u = await undoAction("u1", run.id, run.done[0].id);
+    expect(u.ok).toBe(true);
+    expect(removeItem).toHaveBeenCalledWith("u1", "tasks", expect.any(String));
+    expect(run.done[0].undone).toBe(true);
+  });
+
+  it("HerNest calendar events are auto, with Undo", async () => {
+    store.calendar_choice = { cleoTarget: "hernest" };
+    const run = newRun("u1", "x", "t");
+    const r = await runToolCall(run, "u1", "create_calendar_event", { title: "Swim", date: "2026-12-06", start: "09:00" });
+    expect(r.outcome.status).toBe("ok");
+    expect(store.calendar.events).toHaveLength(1);
+    expect(store.calendar.events[0]).toMatchObject({ title: "Swim", time: "09:00", endTime: "10:00" });
+    await undoAction("u1", run.id, run.done[0].id);
+    expect(store.calendar.events).toHaveLength(0);
+  });
+});
+
+describe("pipeline: places → choice → proposal → approve", () => {
+  it("search stores places; choices only use places actually found", async () => {
+    stubFetch(c => (c.url.includes("action=places") ? { status: "ok", places: PLACES } : { status: "ok" }));
+    const run = newRun("u1", "lunch", "t");
+    const s = await runToolCall(run, "u1", "search_places", { query: "ramen", near: "Brooklyn" });
+    expect(s.text).toContain("id=am_1 | Maru Ramen | 123 Main St");
+    expect(s.text).not.toMatch(/lat|lng/);
+    expect(calls[0].body).toMatchObject({ op: "search", query: "ramen", nearText: "Brooklyn" });
+    const c = await runToolCall(run, "u1", "present_choices", {
+      prompt: "Which one?", options: [{ placeId: "am_1" }, { placeId: "am_999" }, { placeId: "am_2", why: "closest noodles" }],
+    });
+    expect(c.outcome.status).toBe("ok");
+    expect(run.choices[0].options.map(o => o.label)).toEqual(["Maru Ramen", "Noodle Bar"]);
+    expect(run.choices[0].options[0].detail).toContain("123 Main St");
+  });
+
+  it("location off → asks for an area instead of assuming home", async () => {
+    vi.stubGlobal("navigator", { onLine: true, geolocation: { getCurrentPosition: (_ok: any, err: any) => err({ code: 1 }) } });
+    const run = newRun("u1", "lunch near me", "t");
+    const r = await runToolCall(run, "u1", "search_places", { query: "lunch", useCurrentLocation: true });
+    expect(r.outcome.status).toBe("permission_required");
+    expect(r.text).toMatch(/neighbourhood/);
+    expect(calls).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("Google write is proposed, not done, until Approve; retries never write twice", async () => {
+    integration.data = { accessToken: "x", canWrite: true };
+    store.calendar_synced = { events: [{ id: "g1", title: "School call", date: "2026-12-05", time: "13:00", endTime: "13:30" }] };
+    let creates = 0;
+    stubFetch(c => {
+      if (c.url.includes("action=places")) return { status: "ok", places: PLACES };
+      if (c.url.includes("calendar_write")) { creates++; return { status: "ok", id: "c0abc", htmlLink: "https://cal/e" }; }
+      return { status: "ok" };
+    });
+    const run = newRun("u1", "lunch", "t");
+    await runToolCall(run, "u1", "search_places", { query: "ramen", near: "Brooklyn" });
+    const r = await runToolCall(run, "u1", "create_calendar_event", { title: "Lunch at Maru Ramen", date: "2026-12-05", start: "13:00", placeId: "am_1" });
+    expect(r.text).toMatch(/NOT done yet/);
+    expect(creates).toBe(0);
+    const p = run.proposals[0];
+    expect(p.input).toMatchObject({ target: "google", location: "Maru Ramen, 123 Main St", end: "14:00", url: "https://maps.apple.com/?q=Maru" });
+    expect(p.details.join(" ")).toMatch(/Google Calendar/);
+    expect(p.details.join(" ")).toMatch(/Overlaps: School call/);
+
+    const a1 = await approveProposal("u1", run.id, p.id);
+    expect(a1.ok).toBe(true);
+    expect(creates).toBe(1);
+    const sent = calls.find(c => c.url.includes("calendar_write"))!.body;
+    expect(sent).toMatchObject({ provider: "google", op: "create", idempotencyKey: p.idempotencyKey });
+    expect(sent.event).toMatchObject({ title: "Lunch at Maru Ramen", date: "2026-12-05", start: "13:00", end: "14:00" });
+
+    const a2 = await approveProposal("u1", run.id, p.id);   // double tap
+    expect(a2.ok).toBe(true);
+    expect(creates).toBe(1);
+    expect(a1.done?.undo).toEqual({ tool: "delete_calendar_event", input: { target: "google", id: "c0abc" } });
+  });
+
+  it("an unknown placeId is refused rather than invented", async () => {
+    store.calendar_choice = { cleoTarget: "hernest" };
+    const run = newRun("u1", "lunch", "t");
+    const r = await runToolCall(run, "u1", "create_calendar_event", { title: "Lunch", date: "2026-12-05", start: "12:30", placeId: "made_up" });
+    expect(r.outcome.status).toBe("validation_failed");
+  });
+
+  it("Google without write permission says reconnect before proposing", async () => {
+    store.calendar_choice = { cleoTarget: "google" };
+    integration.data = { accessToken: "x" };   // connected before the write scope existed
+    const run = newRun("u1", "lunch", "t");
+    const r = await runToolCall(run, "u1", "create_calendar_event", { title: "Lunch", date: "2026-12-05", start: "12:30" });
+    expect(r.outcome.status).toBe("permission_required");
+    expect(run.proposals).toHaveLength(0);
+  });
+
+  it("a failed write keeps the proposal; retry reuses the key; HerNest fallback works", async () => {
+    integration.data = { accessToken: "x", canWrite: true };
+    const keys: string[] = [];
+    stubFetch(c => {
+      if (c.url.includes("calendar_write")) { keys.push(c.body.idempotencyKey); return { status: "authorization_expired" }; }
+      return { status: "ok" };
+    });
+    const run = newRun("u1", "lunch", "t");
+    await runToolCall(run, "u1", "create_calendar_event", { title: "Lunch", date: "2026-12-05", start: "12:30" });
+    const p = run.proposals[0];
+    const a = await approveProposal("u1", run.id, p.id);
+    expect(a.ok).toBe(false);
+    expect(a.proposal?.state).toBe("failed");
+    expect(run.state).toBe("permission_required");
+    await approveProposal("u1", run.id, p.id);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+    const h = await retargetProposal("u1", run.id, p.id, "hernest");
+    expect(h.ok).toBe(true);
+    expect(store.calendar.events[0]).toMatchObject({ title: "Lunch", date: "2026-12-05", time: "12:30" });
+  });
+
+  it("Edit re-validates and re-prepares; Not now declines", async () => {
+    integration.data = { accessToken: "x", canWrite: true };
+    stubFetch(c => (c.url.includes("calendar_write") ? { status: "ok", id: "c0x" } : { status: "ok" }));
+    const run = newRun("u1", "lunch", "t");
+    await runToolCall(run, "u1", "create_calendar_event", { title: "Lunch", date: "2026-12-05", start: "12:30" });
+    const p = run.proposals[0];
+    const bad = await approveProposal("u1", run.id, p.id, { start: "1pm" });
+    expect(bad.ok).toBe(false);
+    const good = await approveProposal("u1", run.id, p.id, { start: "13:30", durationMinutes: 90 });
+    expect(good.ok).toBe(true);
+    expect(calls.find(c => c.url.includes("calendar_write"))!.body.event).toMatchObject({ start: "13:30", end: "15:00" });
+
+    await runToolCall(run, "u1", "create_calendar_event", { title: "Coffee", date: "2026-12-06", start: "09:00" });
+    await declineProposal("u1", run.id, run.proposals[1].id);
+    expect(run.proposals[1].state).toBe("declined");
+  });
+});
