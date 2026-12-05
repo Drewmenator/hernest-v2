@@ -1,10 +1,12 @@
 // ─── Push notifications endpoint ───────────────────────────────────
+// POST /api/push?action=briefing|evening|weekly → preview that push now.
 // POST /api/push?action=test → send a test notification to the caller's own
 // devices (used to verify the APNs → FCM → device chain end-to-end).
 // Real notifications are sent server-side from cron/event handlers via
 // api/_lib/push.js sendPushToUser().
 import { adminDb, applyCors, verifyAuth } from "./_lib/secure.js";
-import { sendPushToUser, sendMorningBriefingTo, notifyHousehold } from "./_lib/push.js";
+import { sendPushToUser, sendMorningBriefingTo, sendEveningRecapTo, sendWeeklyRecapTo, notifyHousehold } from "./_lib/push.js";
+import { wallClockNow, briefingZone, pickTimeZone } from "./_lib/localTime.js";
 
 export default async function handler(req, res) {
   if (applyCors(req, res, "POST, OPTIONS")) return;
@@ -24,8 +26,16 @@ export default async function handler(req, res) {
     }
     // Preview the real morning-briefing push on demand (same content the cron
     // sends at each user's local 7am), so it can be verified without waiting.
-    if (action === "briefing") {
-      const result = await sendMorningBriefingTo(uid);
+    // (evening = "Tomorrow, sorted", weekly = "Handled"; both answer
+    // skipped: "nothing_to_say" when there would be no push.) Dates are read
+    // on the caller's own clock, like the cron does.
+    if (action === "briefing" || action === "evening" || action === "weekly") {
+      const realNow = new Date();
+      const devices = (await adminDb.collection(`users/${uid}/devices`).get()).docs.map(d => d.data());
+      const now = wallClockNow(realNow, briefingZone(pickTimeZone(devices)));
+      const result = action === "briefing" ? await sendMorningBriefingTo(uid, now)
+        : action === "evening" ? await sendEveningRecapTo(uid, now)
+        : await sendWeeklyRecapTo(uid, now, realNow);
       return res.json({ success: true, ...result });
     }
     // Notify the OTHER household members of something the caller just did.
