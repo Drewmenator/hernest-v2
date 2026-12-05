@@ -70,6 +70,17 @@ describe("deleteAccount", () => {
     expect(left).toContain(`users/${PARTNER}/data/profile`); // partner's own data untouched
   });
 
+  it("deletes her Fridge Door photos, and carries on if that fails", async () => {
+    const bucket = { deleteFiles: vi.fn(async () => {}) };
+    await deleteAccount({ uid: OWNER, db: fakeDb(seed()), auth: { deleteUser: async () => {} }, stripe: { subscriptions: { cancel: async () => ({}) } }, fetchFn: async () => ({ ok: true }), bucket });
+    expect(bucket.deleteFiles).toHaveBeenCalledWith({ prefix: `users/${OWNER}/captures/` });
+
+    const auth = { deleteUser: vi.fn(async () => {}) };
+    const broken = { deleteFiles: async () => { throw new Error("no bucket"); } };
+    await deleteAccount({ uid: OWNER, db: fakeDb(seed()), auth, stripe: { subscriptions: { cancel: async () => ({}) } }, fetchFn: async () => ({ ok: true }), bucket: broken });
+    expect(auth.deleteUser).toHaveBeenCalledWith(OWNER);
+  });
+
   it("a partner leaving removes only their roster entry", async () => {
     const db = fakeDb(seed());
     await deleteAccount({ uid: PARTNER, db, auth: { deleteUser: async () => {} }, fetchFn: async () => ({}) });

@@ -12,6 +12,7 @@ import { CrisisSheet } from "./shared/components/CrisisSheet";
 import { backFor, tabFor, TAB_LABEL } from "./shared/components/tabParents";
 import { setPageTab } from "./shared/appearance";
 import { CloudOff } from "lucide-react";
+import { listenForNativeCapture } from "./modules/capture/openFridge";
 // Offline: a calm strip pinned under the status bar. Changes are kept on
 // this phone and sent when the connection returns (Firestore's offline
 // cache and the retry queue), so the copy says exactly that.
@@ -69,6 +70,8 @@ const CalendarScreen = React.lazy(() => import("./modules/calendar/CalendarScree
 const MemoryScreen = React.lazy(() => import("./modules/memory/MemoryScreen").then(m => ({ default: m.MemoryScreen })));
 const ConnectionsScreen = React.lazy(() => import("./modules/connections/ConnectionsScreen").then(m => ({ default: m.ConnectionsScreen })));
 const SettingsScreen = React.lazy(() => import("./modules/settings/SettingsScreen").then(m => ({ default: m.SettingsScreen })));
+// The Fridge Door: photos of family paper and what each one became.
+const FridgeDoorScreen = React.lazy(() => import("./modules/capture/FridgeDoorScreen").then(m => ({ default: m.FridgeDoorScreen })));
 const UpgradeScreen = React.lazy(() => import("./modules/upgrade/UpgradeScreen").then(m => ({ default: m.UpgradeScreen })));
 
 export function AppShell() {
@@ -76,6 +79,8 @@ export function AppShell() {
     const t = setTimeout(() => { loadCleo().catch(() => { /* retried when the tab opens */ }); }, 1500);
     return () => clearTimeout(t);
   }, []);
+  // The iPhone quick action ("Snap a flyer") and hernest://capture land here.
+  React.useEffect(() => listenForNativeCapture(), []);
   const activeTab = useStore(s => s.activeTab);
   const setActiveTab = useStore(s => s.setActiveTab);
 
@@ -103,6 +108,7 @@ export function AppShell() {
       case "connections": return <EB name="Connections"><ConnectionsScreen /></EB>;
       case "profile":  return <EB name="Profile"><ProfileScreen /></EB>;
       case "family":   return <EB name="Family"><FamilyScreen /></EB>;
+      case "fridge":   return <EB name="Fridge Door"><FridgeDoorScreen /></EB>;
       case "settings": return <EB name="Settings"><SettingsScreen initialSection="account" /></EB>;
       case "privacy":  return <EB name="Settings"><SettingsScreen key="privacy" initialSection="privacy" /></EB>;
       // Go Pro is parked: the screen stays, but nothing in the app links to it.

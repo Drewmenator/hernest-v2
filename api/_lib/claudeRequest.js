@@ -30,6 +30,9 @@ export const FEATURES = {
   // turn a typed line like "daycare every other Friday" into bills.
   bill_scan:         { tier: "sonnet", maxTokens: 2000, attachments: true },
   bill_parse:        { tier: "haiku",  maxTokens: 1000 },
+  // The Fridge Door: read one photo of family paper (a flyer, a slip, an
+  // invite, a bill) into a fixed shape. The app files it; she approves.
+  capture_read:      { tier: "sonnet", maxTokens: 2000, attachments: true },
 };
 
 // Tools the Cleo agent may call: the model-facing tools in the registry

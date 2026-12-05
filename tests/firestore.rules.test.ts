@@ -235,6 +235,30 @@ describe("per-item household records (tasks, chores, bills)", () => {
   });
 });
 
+describe("Fridge Door captures", () => {
+  const cap = (who: string | null) => doc(as(who), "users", ALICE, "captures", "cap1");
+  const record = { createdAt: 1, createdBy: ALICE, title: "Zoo trip slip", results: [] };
+
+  it("owner and partner add, read, list, update and take down captures", async () => {
+    await assertSucceeds(setDoc(cap(ALICE), record));
+    await assertSucceeds(getDoc(cap(BOB)));
+    await assertSucceeds(getDocs(query(collection(as(BOB), "users", ALICE, "captures"), orderBy("createdAt", "desc"), limit(40))));
+    await assertSucceeds(updateDoc(cap(BOB), { results: [{ kind: "task", id: "t1", title: "Return the slip", at: 2 }] }));
+    await assertSucceeds(setDoc(doc(as(BOB), "users", ALICE, "captures", "cap2"), { ...record, createdBy: BOB }));
+    await assertSucceeds(deleteDoc(cap(BOB)));
+  });
+
+  it("strangers and signed-out users can't read, list or write them", async () => {
+    await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), "users", ALICE, "captures", "cap1"), record); });
+    for (const who of [MALLORY, null]) {
+      await assertFails(getDoc(cap(who)));
+      await assertFails(getDocs(collection(as(who), "users", ALICE, "captures")));
+      await assertFails(setDoc(cap(who), record));
+      await assertFails(deleteDoc(cap(who)));
+    }
+  });
+});
+
 describe("task ownership", () => {
   const ask = { id: "t1", title: "Pick up dry cleaning", createdBy: ALICE, assigneeUid: BOB, state: "proposed" };
   beforeEach(async () => {
