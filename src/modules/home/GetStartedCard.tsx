@@ -9,6 +9,7 @@ import { openPlan } from "../../shared/utils/openPlan";
 // ── Post-onboarding guide ──────────────────────────────────────────
 // Onboarding is delightful, then new users land on ten tiles with no map.
 // Three steps to first real value; disappears once done or dismissed.
+// Each step is named for what she gets, not for the feature behind it.
 export function GetStartedCard() {
   const { user } = useStore();
   const setActiveTab = useStore(s => s.setActiveTab);
@@ -36,9 +37,9 @@ export function GetStartedCard() {
 
   if (dismissed || !steps) return null;
   const items = [
-    { done: steps.bills, label: "Add your bills", sub: "we'll remind you before each one", tab: "budget" },
-    { done: steps.task, label: "Add your first task", sub: "or just tell Cleo", tab: "plan" },
-    { done: steps.connect, label: "Connect a calendar or your ring", sub: "so Cleo sees your real life", tab: "connections" },
+    { done: steps.bills, label: "Never miss a bill", sub: "Add your bills and Cleo reminds you before each one", tab: "budget" },
+    { done: steps.task, label: "Get it out of your head", sub: "Add your first task, or just tell Cleo", tab: "plan" },
+    { done: steps.connect, label: "Your week, sorted", sub: "Add your calendar or ring so Cleo sees your real days", tab: "connections" },
   ];
   const doneCount = items.filter(i => i.done).length;
   if (doneCount === items.length) { localStorage.setItem("hn_getstarted_done", "1"); return null; }
@@ -46,9 +47,9 @@ export function GetStartedCard() {
   return (
     <div style={{ background: T.ivory, border: `1.5px solid ${alpha(T.gold, 0.25)}`, borderRadius: 20, padding: "16px", marginBottom: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <p style={{ fontFamily: F.sans, fontSize: 14, fontWeight: 600, color: T.goldText, margin: 0 }}>GETTING STARTED · {doneCount}/3</p>
+        <p style={{ fontFamily: F.sans, fontSize: 14, fontWeight: 600, color: T.goldText, margin: 0 }}>Three ways Cleo lightens the load · {doneCount} of 3</p>
         <button onClick={() => { localStorage.setItem("hn_getstarted_done", "1"); setDismissed(true); }}
-          style={{ background: "none", border: "none", color: T.taupe, fontSize: 15, cursor: "pointer", padding: 0 }}>×</button>
+          aria-label="Hide getting started" style={{ background: "none", border: "none", color: T.taupe, fontSize: 15, cursor: "pointer", padding: 0 }}>×</button>
       </div>
       {items.map((it, i) => (
         <div key={i} onClick={() => { if (it.done) return; if (it.tab === "plan") openPlan("tasks"); else setActiveTab(it.tab); }}

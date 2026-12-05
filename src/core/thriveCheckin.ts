@@ -12,15 +12,15 @@ export function pickNudge(w: WearableDay | null, waterGlasses: number, hour: num
   if (!w) return null;
   // 1. Long sedentary stretch (afternoon onwards, when it's actionable)
   if (w.sedentaryMins != null && w.sedentaryMins >= 360 && hour >= 12 && hour < 20) {
-    return { id: "sedentary", text: "You've been still for most of the day — even a 10-minute walk resets more than you'd think." };
+    return { id: "sedentary", text: "You've been still for most of the day. Even a 10-minute walk resets more than you'd think." };
   }
   // 2. Stress-heavy day with little recovery → protect the evening
   if (w.stressHighMins != null && w.stressHighMins >= 120 && (w.recoveryHighMins ?? 0) < 30 && hour >= 15) {
-    return { id: "stress_evening", text: "Today has carried more stress than recovery. Keep tonight light if you can — you've earned it." };
+    return { id: "stress_evening", text: "Today has carried more stress than recovery. Keep tonight light if you can. You've earned it." };
   }
   // 3. Behind on water late in the day
   if (waterGlasses < 4 && hour >= 15 && hour < 21) {
-    return { id: "water", text: `Only ${waterGlasses} glass${waterGlasses === 1 ? "" : "es"} of water so far — a couple before dinner keeps the evening headache away.` };
+    return { id: "water", text: `Only ${waterGlasses} glass${waterGlasses === 1 ? "" : "es"} of water so far. A couple before dinner keeps the evening headache away.` };
   }
   return null;
 }
@@ -68,7 +68,7 @@ export function greetingFor(hour: number): string {
 export function buildCheckinFallback(w: WearableDay | null, name: string, hour = new Date().getHours()): string {
   const hi = `${greetingFor(hour)}${name ? `, ${name}` : ""}`;
   if (!w || (w.sleepHours == null && w.readiness == null && w.avgHrv == null)) {
-    return `${hi} I don't have last night's numbers yet. Once Apple Health or Oura syncs, your note for today will be here.`;
+    return `${hi} I don't have last night's numbers yet. Once Apple Health or Oura catches up, your note for today will be here.`;
   }
   const bits: string[] = [];
   if (w.sleepHours != null) bits.push(`you slept ${w.sleepHours}h${w.sleepScore != null ? ` (score ${w.sleepScore})` : ""}`);

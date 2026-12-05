@@ -134,7 +134,7 @@ export function initConnectivity(userId: string) {
       type: "circle",
       message: daysSince >= 999
         ? `Say hi to ${contact} when you have a moment`
-        : `${contact} might love to hear from you — it's been ${daysSince} days`,
+        : `${contact} might love to hear from you. It's been ${daysSince} days`,
       severity: "low",
       createdAt: Date.now(),
       read: false,
@@ -201,7 +201,7 @@ export function initConnectivity(userId: string) {
       const alert = {
         id: "sleep_alert",
         type: "thrive",
-        message: `Only ${hours}h sleep — Cleo will adjust your day accordingly`,
+        message: `Only ${hours}h sleep. Cleo will go easier on your day.`,
         severity: "low",
         createdAt: Date.now(),
         read: false,
@@ -234,7 +234,7 @@ export function initConnectivity(userId: string) {
           if (!td.start || !td.end) continue;
           newEvents.push({
             id: `term_${child.id}_${td.term}`,
-            title: `${child.name} — ${td.term}`,
+            title: `${child.name}: ${td.term}`,
             date: td.start,
             endDate: td.end,
             source: "school-term",
@@ -244,7 +244,7 @@ export function initConnectivity(userId: string) {
           // Add term end as holiday
           newEvents.push({
             id: `holiday_${child.id}_${td.term}`,
-            title: `${child.name} — ${td.term} ends`,
+            title: `${child.name}: ${td.term} ends`,
             date: td.end,
             source: "school-term",
             color: child.color || "#4CAF7D",

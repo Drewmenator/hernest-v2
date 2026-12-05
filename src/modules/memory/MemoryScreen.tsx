@@ -43,7 +43,7 @@ function humanizeEvent(e: LoggedEvent): string {
     "plan.meal.generated": "Generated a meal plan",
     "plan.school.newsletter.parsed": "Parsed a school newsletter",
     "calendar.connected": "Connected a calendar",
-    "calendar.synced": "Synced the calendar",
+    "calendar.synced": "Updated the calendar",
   };
   if (MAP[type]) return MAP[type];
   // Fallback: derive a readable phrase from the dotted event type.
@@ -180,7 +180,7 @@ export function MemoryScreen() {
 
   return (
     <div style={{ paddingBottom: 80 }}>
-      <PageTitle eyebrow="What Cleo knows" title="Memory" />
+      <PageTitle eyebrow="Memory" title="What Cleo knows" />
 
       {/* Toggle */}
       <div style={{ display: "flex", gap: 6, background: T.sand, borderRadius: 14, padding: 4, margin: "8px 0 18px" }}>
@@ -241,7 +241,7 @@ export function MemoryScreen() {
           {events.length === 0 ? (
             <div style={{ textAlign: "center", padding: "48px 24px" }}>
               <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: 20, color: T.esp, margin: "0 0 8px" }}>No activity yet</p>
-              <p style={{ fontFamily: F.sans, fontSize: 13, color: T.taupe, margin: 0, lineHeight: 1.6 }}>As things happen across your household — tasks, events, plans — they'll show up here as a timeline.</p>
+              <p style={{ fontFamily: F.sans, fontSize: 13, color: T.taupe, margin: 0, lineHeight: 1.6 }}>As things happen across your household (tasks, events, plans), they'll show up here as a timeline.</p>
             </div>
           ) : (
             <div style={{ position: "relative", paddingLeft: 18 }}>

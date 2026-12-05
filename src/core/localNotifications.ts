@@ -50,7 +50,7 @@ export async function maybeScheduleWellnessNudge(uid: string): Promise<void> {
     await LocalNotifications.schedule({
       notifications: [{
         id: NUDGE_ID,
-        title: "A gentle nudge",
+        title: "A gentle reminder",
         body: nudge.text,
         // A minute out so it still lands if the user backgrounds the app now.
         schedule: { at: new Date(Date.now() + 60 * 1000) },

@@ -172,7 +172,7 @@ export function BriefingScreen() {
         <Card>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
             <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color:T.taupe, margin:0 }}>Priorities</p>
-            <AIBadge label="Cross-module"/>
+            <AIBadge label="From your whole day"/>
           </div>
           {(briefing.priorities||[]).map((p,i)=>(
             <div key={i} style={{ display:"flex", gap:12, padding:"12px 0", borderBottom:i<(briefing.priorities.length-1)?`1px solid ${T.linen}`:"none" }}>
@@ -300,7 +300,7 @@ export function BriefingScreen() {
         {briefing.affirmation && (
           <div style={{ background:`linear-gradient(135deg,${alpha(toneColor, 0.13)},${alpha(T.esp, 0.03)})`, border:`1px solid ${alpha(toneColor, 0.19)}`, borderRadius:20, padding:"20px 20px", marginBottom:12 }}>
             <p style={{ fontFamily:F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize:18, color:T.esp, margin:"0 0 8px", lineHeight:1.7 }}>{briefing.affirmation.text}</p>
-            <p style={{ fontFamily:F.sans, fontSize: 14, color:toneColor, margin:0, fontWeight: 600 }}>— Cleo · {briefing.affirmation.theme}</p>
+            <p style={{ fontFamily:F.sans, fontSize: 14, color:toneColor, margin:0, fontWeight: 600 }}>Cleo · {briefing.affirmation.theme}</p>
           </div>
         )}
 

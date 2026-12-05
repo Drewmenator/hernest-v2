@@ -10,10 +10,10 @@ import { Capacitor } from "@capacitor/core";
 const PRO_FEATURES = [
   { icon:<Emoji e="✦" />, label:"Unlimited AI requests" },
   { icon:<Emoji e="🧠" />, label:"Cleo's full memory & learning" },
-  { icon:<Emoji e="📅" />, label:"Google + Apple + Outlook calendar sync" },
-  { icon:<Emoji e="💰" />, label:"Household CFO — full scenario planning" },
+  { icon:<Emoji e="📅" />, label:"Google, Apple and Outlook calendars, kept up to date" },
+  { icon:<Emoji e="💰" />, label:"Household CFO: full scenario planning" },
   { icon:<Emoji e="✈" />, label:"Complete trip intelligence" },
-  { icon:<Emoji e="👫" />, label:"Partner sync & shared briefings" },
+  { icon:<Emoji e="👫" />, label:"Share with your partner, with shared briefings" },
   { icon:<Emoji e="🎨" />, label:"Full Style AI" },
   { icon:<LifeBuoy size={18} strokeWidth={1.9} aria-hidden="true" />, label:"Priority support" },
 ];
@@ -43,7 +43,7 @@ export function UpgradeScreen() {
       setJoined(true);
       toast.success("You're on the list");
     } catch {
-      toast.error("Something went wrong — try again");
+      toast.error("Something went wrong. Try again.");
     }
     setLoading(false);
   };
@@ -61,9 +61,9 @@ export function UpgradeScreen() {
       if (res.status === 503) { await joinWaitlist(); return; }
       const data = await res.json();
       if (data.url) { window.location.href = data.url; return; }
-      toast.error("Checkout failed — try again");
+      toast.error("Checkout failed. Try again.");
     } catch {
-      toast.error("Something went wrong — try again");
+      toast.error("Something went wrong. Try again.");
     }
     setLoading(false);
   };
@@ -75,7 +75,7 @@ export function UpgradeScreen() {
         <div style={{ width:56, height:56, borderRadius:"50%", background:`${alpha(T.gold, 0.15)}`, display:"flex", alignItems:"center", justifyContent:"center", margin:"0 auto 16px", color:T.gold }}><Emoji e="✦" size={24} /></div>
         <p style={{ fontFamily:F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize:26, color:T.onAction, margin:"0 0 8px" }}>You're Pro</p>
         <p style={{ fontFamily:F.sans, fontSize:13, color: alpha(T.onAction, 0.7), margin:0, lineHeight:1.7 }}>
-          Unlimited Cleo, full memory, every connector — all yours. Thank you for backing HerNest.
+          Unlimited Cleo, full memory, every connection, all yours. Thank you for backing HerNest.
         </p>
       </div>
     </div>
@@ -90,7 +90,7 @@ export function UpgradeScreen() {
         <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color: alpha(T.onAction, 0.5), margin:"0 0 8px" }}>Hernest pro</p>
         <p style={{ fontFamily:F.serif, letterSpacing: "-0.02em", fontSize:30, color:T.onAction, margin:"0 0 12px", fontWeight: 700 }}>Your household deserves real help</p>
         <p style={{ fontFamily:F.sans, fontSize:13, color: alpha(T.onAction, 0.7), margin:0, lineHeight:1.7 }}>
-          Unlimited Cleo, her full memory, every connector, and shared briefings for your whole household.
+          Unlimited Cleo, her full memory, every connection, and shared briefings for your whole household.
         </p>
       </div>
 

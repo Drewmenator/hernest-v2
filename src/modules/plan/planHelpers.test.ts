@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mondayOf, weekDates, sundayWeekDates, ymd, choresToTasks, choreIdOf, buildWeekItems, familyDinnersToPlan, birthdayEvents } from "./planHelpers";
+import { mondayOf, weekDates, sundayWeekDates, ymd, choresToTasks, choreIdOf, buildWeekItems, familyDinnersToPlan, birthdayEvents, doneTodayCount, planProgress } from "./planHelpers";
 
 describe("mondayOf (meal plan week start)", () => {
   it("on a Sunday returns the Monday six days earlier, not tomorrow", () => {
@@ -108,5 +108,33 @@ describe("billDatesInRange", () => {
     expect(r.filter(b => b.id === "e").map(b => b.date)).toEqual(["2026-11-15"]);
     expect(r.filter(b => b.id === "w").map(b => b.date)).toEqual(["2026-11-06", "2026-11-13", "2026-11-20", "2026-11-27"]);
     expect(r.some(b => b.id === "o")).toBe(false);
+  });
+});
+
+describe("today's ring on Plan", () => {
+  const today = "2026-12-05";
+  const at = (y: number, m: number, d: number, h = 12) => new Date(y, m, d, h).getTime();
+
+  it("counts only what was finished today", () => {
+    expect(doneTodayCount([
+      { status: "completed", completedAt: at(2026, 11, 5, 8) },    // this morning
+      { status: "completed", completedAt: at(2026, 11, 4, 23) },   // last night
+      { status: "completed", completedAt: at(2026, 10, 1) },       // weeks ago
+      { status: "pending", dueDate: today },
+      { status: "completed", dueDate: today },                     // a chore due today, done
+      { status: "completed", dueDate: "2026-12-01" },              // an old chore
+      { status: "completed" },
+    ], today)).toBe(2);
+  });
+
+  it("matches the Today list: left to do against done today", () => {
+    expect(planProgress(3, 1, 5)).toEqual({ value: 0.25, center: "25%", headline: "3 to do today", detail: "1 of 4 done today" });
+    expect(planProgress(0, 2, 0)).toMatchObject({ value: 1, center: "100%", headline: "All done for today. Nice work.", detail: "2 of 2 done today" });
+  });
+
+  it("says so when nothing is due today", () => {
+    expect(planProgress(0, 0, 4)).toMatchObject({ value: 0, headline: "Nothing due today", detail: "4 on your list for later" });
+    expect(planProgress(0, 0, 1, 3)).toMatchObject({ headline: "Nothing due today", detail: "3 waiting for your OK · 1 on your list for later" });
+    expect(planProgress(0, 0, 0)).toMatchObject({ value: 0, headline: "Nothing planned yet" });
   });
 });

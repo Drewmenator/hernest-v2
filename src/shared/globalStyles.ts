@@ -147,4 +147,8 @@ export const globalStyles = `
   @keyframes spin { to { transform:rotate(360deg) } }
   @keyframes breathe { 0%,100% { transform:scale(1) } 50% { transform:scale(1.04) } }
   @keyframes slideUp { from { transform:translateY(100%) } to { transform:translateY(0) } }
+  /* Bills: the tick that lands when a bill is marked paid (the reduced-motion
+     rule above shows its end state straight away). */
+  @keyframes hnPaidPop { 0% { transform:scale(.4); opacity:0 } 60% { transform:scale(1.14); opacity:1 } 100% { transform:scale(1); opacity:1 } }
+  @keyframes hnPaidRing { from { transform:scale(.9); opacity:.45 } to { transform:scale(1.9); opacity:0 } }
 `;

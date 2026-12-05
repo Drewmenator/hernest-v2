@@ -66,6 +66,7 @@ export function WeekView({ people, chores, schoolEvents, tasks }: {
   const [offset, setOffset] = useState(0);            // weeks or months from now
   const [selected, setSelected] = useState(today);    // the day shown under the month grid
   const [person, setPerson] = useState("");           // "" = everyone
+  const [showEarlier, setShowEarlier] = useState(false); // this week's days before today
   const [bills, setBills] = useState<Bill[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [title, setTitle] = useState("");
@@ -96,7 +97,13 @@ export function WeekView({ people, chores, schoolEvents, tasks }: {
   });
 
   const filtered = (items: WeekItem[]) => (person ? items.filter(i => matches(i.who, person)) : items);
-  const total = days.filter(inMonth).reduce((n, d) => n + filtered(byDay[d]).length, 0);
+  // This week opens on today: the days already gone fold away above it, and
+  // the count is for the days on screen.
+  const earlier = mode === "week" && offset === 0 ? days.filter(d => d < today) : [];
+  const foldEarlier = earlier.length > 0 && !showEarlier;
+  const shownDays = foldEarlier ? days.filter(d => d >= today) : days;
+  const earlierCount = earlier.reduce((n, d) => n + filtered(byDay[d]).length, 0);
+  const total = shownDays.filter(inMonth).reduce((n, d) => n + filtered(byDay[d]).length, 0);
   const names = useMemo(() => people.map(p => p.name).filter(Boolean), [people]);
 
   const title_ = (() => {
@@ -162,7 +169,7 @@ export function WeekView({ people, chores, schoolEvents, tasks }: {
         <button onClick={() => setOffset(o => o - 1)} aria-label={`Previous ${mode}`} style={navBtn}><ChevronLeft size={20} strokeWidth={2} /></button>
         <div style={{ textAlign: "center", minWidth: 0 }}>
           <p style={{ fontFamily: F.display, fontWeight: 500, fontSize: 22, letterSpacing: "-0.01em", color: T.text, margin: 0 }}>{title_}</p>
-          <p style={{ fontFamily: F.sans, fontSize: 13, color: T.text2, margin: "2px 0 0" }}>{[sub, `${total} thing${total === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</p>
+          <p style={{ fontFamily: F.sans, fontSize: 13, color: T.text2, margin: "2px 0 0" }}>{[sub, `${total} thing${total === 1 ? "" : "s"}${foldEarlier ? " from today" : ""}`].filter(Boolean).join(" · ")}</p>
         </div>
         <button onClick={() => setOffset(o => o + 1)} aria-label={`Next ${mode}`} style={navBtn}><ChevronRight size={20} strokeWidth={2} /></button>
       </div>
@@ -242,7 +249,15 @@ export function WeekView({ people, chores, schoolEvents, tasks }: {
             ? <p style={{ fontFamily: F.sans, fontSize: 14, color: T.text2, margin: "0 2px 12px" }}>Nothing planned{person ? ` for ${person.split(" ")[0]}` : ""}.</p>
             : filtered(byDay[selected] || []).map(i => itemRow(i, false))}
         </>
-      ) : days.map(d => {
+      ) : <>
+        {earlier.length > 0 && (
+          <div style={{ margin: "-4px 0 4px" }}>
+            <TextButton color={T.text2} onClick={() => setShowEarlier(v => !v)}>
+              {showEarlier ? "Hide earlier this week" : `Earlier this week · ${earlierCount} thing${earlierCount === 1 ? "" : "s"}`}
+            </TextButton>
+          </div>
+        )}
+        {shownDays.map(d => {
         const items = filtered(byDay[d]);
         const isToday = d === today;
         const isPast = d < today;
@@ -257,6 +272,7 @@ export function WeekView({ people, chores, schoolEvents, tasks }: {
           </div>
         );
       })}
+      </>}
 
       {mode === "week" && undated.length > 0 && !person && (
         <Card>

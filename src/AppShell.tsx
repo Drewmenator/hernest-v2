@@ -9,7 +9,7 @@ import { Skeleton } from "./shared/components";
 import { F, T, SHADOWS } from "./config/theme";
 import { TabBar } from "./shared/components/TabBar";
 import { CrisisSheet } from "./shared/components/CrisisSheet";
-import { isSubScreen, tabFor, TAB_LABEL } from "./shared/components/tabParents";
+import { backFor, tabFor, TAB_LABEL } from "./shared/components/tabParents";
 import { setPageTab } from "./shared/appearance";
 import { CloudOff } from "lucide-react";
 // Offline: a calm strip pinned under the status bar. Changes are kept on
@@ -27,7 +27,7 @@ function OfflineBanner() {
       fontFamily: F.sans, fontSize: 14, color: T.text,
     }}>
       <CloudOff size={18} color={T.text2} strokeWidth={1.9} aria-hidden="true" />
-      <span>You're offline. Changes stay on this phone and sync when you're back online.</span>
+      <span>You're offline. Changes stay on this phone and catch up when you're back online.</span>
     </div>
   );
 }
@@ -94,6 +94,7 @@ export function AppShell() {
       case "me":       return <EB name="Me"><MeScreen segment={lastMeSegment()} /></EB>;
       case "thrive":   return <EB name="Me"><MeScreen segment="wellness" /></EB>;
       case "style":    return <EB name="Me"><MeScreen segment="style" /></EB>;
+      case "you":      return <EB name="Me"><MeScreen segment="you" /></EB>;
       case "briefing": return <EB name="Briefing"><BriefingScreen /></EB>;
       case "trips":    return <EB name="Trips"><TripsScreen /></EB>;
       case "circle":   return <EB name="Circle"><CircleScreen /></EB>;
@@ -110,8 +111,8 @@ export function AppShell() {
     }
   };
 
-  // Screens opened from a tab (You menu, See full briefing, ...) get a way back.
-  const backTo = isSubScreen(activeTab) ? tabFor(activeTab) : null;
+  // Screens opened from a tab (Me's You list, See full briefing, ...) get a way back.
+  const backTo = backFor(activeTab);
 
 
 
