@@ -4,9 +4,9 @@
 // calendar_synced doc, so the morning briefing is fresh BEFORE the app is
 // opened. Also clears the cached briefing so it regenerates on next open.
 //
-// ?mode=hourly (GitHub Actions hourly, plus a second daily Vercel cron at
-// 13:00 UTC for US mornings) skips the calendar refresh and only sends morning
-// briefings to users whose local time is in the 7-10am window.
+// Every other UTC hour (a daily Vercel cron per hour, see FULL_RUN_SCHEDULE),
+// and ?mode=hourly from the GitHub backup workflow, skip the calendar refresh
+// and only send morning briefings to users whose local time is 7-10am.
 //
 // Auth: Vercel adds `Authorization: Bearer $CRON_SECRET` when CRON_SECRET
 // is set; the GitHub workflow sends the same header. We reject anything else.
@@ -110,13 +110,18 @@ async function scanAllGmail(integrationDocs, zones, now = new Date()) {
 // personalized with today's calendar count (built in _lib/push.js). Tapping it
 // opens the briefing tab.
 //
-// Timing: every trigger (the 06:00 UTC daily run, the 13:00 UTC daily run and
-// GitHub's best-effort hourly run) calls the same sendMorningBriefings, which
+// Timing: every trigger (the 24 daily Vercel runs, one per UTC hour, and
+// GitHub's best-effort hourly backup) calls the same sendMorningBriefings, which
 // only pushes to users whose LOCAL time is 7-10am and who haven't had today's
 // briefing. Users with no stored zone use briefingZone's default. There is no
 // "send to everyone" fallback: GitHub's hourly schedule often skips hours, and
 // the old fallback then pushed US users at midnight.
-export const BRIEFING_ONLY_SCHEDULE = "0 13 * * *";
+// vercel.json runs /api/cron once in every UTC hour (Hobby allows daily
+// crons only, up to 100). FULL_RUN_SCHEDULE is the overnight run (calendar
+// refresh, Gmail scan, briefings); every other hour only sends briefings to
+// users whose local time is 7-10am. Vercel names the schedule that fired in
+// the x-vercel-cron-schedule header.
+export const FULL_RUN_SCHEDULE = "0 6 * * *";
 
 async function deviceZonesByUser() {
   const deviceSnap = await adminDb.collectionGroup("devices").limit(2000).get();
@@ -158,10 +163,9 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  // The 13:00 UTC Vercel cron (US mornings) only sends briefings; Vercel
-  // names the schedule that fired in this header.
+  const firedBy = req.headers["x-vercel-cron-schedule"];
   const briefingOnly = req.query?.mode === "hourly"
-    || req.headers["x-vercel-cron-schedule"] === BRIEFING_ONLY_SCHEDULE;
+    || (typeof firedBy === "string" && firedBy !== FULL_RUN_SCHEDULE);
   if (briefingOnly) {
     try {
       const pushed = await sendMorningBriefings();
