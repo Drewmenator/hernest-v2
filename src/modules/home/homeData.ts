@@ -3,8 +3,11 @@ import { loadData, clearDataCaches } from "../../core/firebase";
 // ── Shared home-data fetch ─────────────────────────────────────────
 // Three cards used to fire their own loadData bursts for the same docs.
 // One promise per uid per mount-window; each card derives its own state.
-let _homeDocs: { uid: string; at: number; p: Promise<Record<string, any>> } | null = null;
-export function loadHomeDocs(uid: string): Promise<Record<string, any>> {
+// Stored documents of many older shapes; each card checks the fields it reads.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type HomeDocs = Record<string, any>;
+let _homeDocs: { uid: string; at: number; p: Promise<HomeDocs> } | null = null;
+export function loadHomeDocs(uid: string): Promise<HomeDocs> {
   if (_homeDocs && _homeDocs.uid === uid && Date.now() - _homeDocs.at < 30_000) return _homeDocs.p;
   const p = (async () => {
     const [tasks, budgetV2, budgetV1, calendar, school, trips, circle, thrive, bills, calendarSynced] = await Promise.all([

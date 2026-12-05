@@ -27,7 +27,7 @@ export function currencySymbol(code?: string): string {
 
 // The active currency code, read live from the signed-in user's profile.
 export function getCurrency(): string {
-  try { return (useStore.getState().profile as any)?.currency || "USD"; } catch { return "USD"; }
+  try { return useStore.getState().profile?.currency || "USD"; } catch { return "USD"; }
 }
 
 // Format a number as money in the active (or given) currency. Whole units.

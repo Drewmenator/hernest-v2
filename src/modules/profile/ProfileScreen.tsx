@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { T, F, S, TYPE, alpha } from "../../config/theme";
 import { currencySymbol, getCurrency } from "../../shared/utils/money";
-import { useStore } from "../../core/store";
+import { useStore, type UserProfile } from "../../core/store";
 import { Card, PageTitle, ListRow, Button, Input, Pill, Segmented, GlowCard, Headline, Detail, Emoji } from "../../shared/components";
 import { saveData, loadData } from "../../core/firebase";
 import { bus } from "../../core/events";
@@ -73,6 +73,9 @@ export function ProfileScreen() {
     if (!user?.uid) return;
     loadData(user.uid, "profile").then(d => {
       if (!d) return;
+      // The saved profile holds more fields than UserProfile lists (country,
+      // timezone, partner details...); each is read with a fallback.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const p = d as any;
       setName(p.name||""); setCity(p.city||""); setCountry(p.country||"");
       setTimezone(p.timezone||""); setPhone(p.phone||"");
@@ -111,7 +114,7 @@ export function ProfileScreen() {
   const save = async () => {
     setSaving(true);
     const updated = buildProfile();
-    updateProfile(updated as any);
+    updateProfile(updated as unknown as Partial<UserProfile>);
     if (user?.uid) {
       await saveData(user.uid, "profile", updated);
       await bus.publish("profile.updated", updated, { userId: user.uid, source: "profile" });

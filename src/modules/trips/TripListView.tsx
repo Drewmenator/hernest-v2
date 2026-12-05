@@ -3,6 +3,7 @@ import { T, F, S, TYPE, R, alpha } from "../../config/theme";
 import { Card, PageTitle, SectionHeader, ListRow, Button, Pill, Input, CheckBox, EmptyState, GlowCard, Headline, Detail, Emoji } from "../../shared/components";
 import { safeDate, daysUntil, computeTripState, computeReadiness, normTrip, STATE_CONFIG } from "./tripsShared";
 import type { Trip, Traveller } from "./tripsShared";
+import type { HouseholdSnapshot } from "../../core/store";
 import { ReadinessRing, TripStageChip, TravelerAvatars } from "./ReadinessRing";
 
 export function TripListView({
@@ -11,7 +12,7 @@ export function TripListView({
   budget, setBudget, currency, setCurrency, travellers, setTravellers,
   addTrip, setActiveTrip, setDetailTab,
 }: {
-  trips: Trip[]; householdSnapshot: any;
+  trips: Trip[]; householdSnapshot: HouseholdSnapshot | null;
   showAdd: boolean; setShowAdd: React.Dispatch<React.SetStateAction<boolean>>;
   dest: string; setDest: React.Dispatch<React.SetStateAction<string>>;
   depDate: string; setDepDate: React.Dispatch<React.SetStateAction<string>>;
@@ -86,8 +87,8 @@ export function TripListView({
             {travellers.map((t, i) => (
               <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: `1px solid ${T.divider}` }}>
                 {t.fromProfile ? (
-                  <CheckBox checked={(t as any).selected !== false} label={`Include ${t.name || "traveler"}`}
-                    onToggle={() => setTravellers(prev => prev.map((tt, ti) => ti === i ? { ...tt, selected: !(tt as any).selected } : tt))} />
+                  <CheckBox checked={t.selected !== false} label={`Include ${t.name || "traveler"}`}
+                    onToggle={() => setTravellers(prev => prev.map((tt, ti) => ti === i ? { ...tt, selected: tt.selected === false } : tt))} />
                 ) : (
                   <button onClick={() => setTravellers(prev => prev.filter((_, ti) => ti !== i))} aria-label={`Remove ${t.name || "traveler"}`}
                     style={{ width: 26, height: 26, borderRadius: 8, border: `2px solid ${alpha(T.blush, 0.35)}`, background: "none", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", color: T.blush, fontSize: 16, cursor: "pointer" }}>
@@ -98,7 +99,7 @@ export function TripListView({
                 <input value={t.name} onChange={e => setTravellers(prev => prev.map((tt, ti) => ti === i ? { ...tt, name: e.target.value } : tt))}
                   placeholder="Name" aria-label="Traveler name"
                   style={{ flex: 1, background: "none", border: "none", fontFamily: F.sans, fontSize: 16, color: T.text, outline: "none", minWidth: 0 }} />
-                <select value={t.type} onChange={e => setTravellers(prev => prev.map((tt, ti) => ti === i ? { ...tt, type: e.target.value as any } : tt))}
+                <select value={t.type} onChange={e => setTravellers(prev => prev.map((tt, ti) => ti === i ? { ...tt, type: e.target.value as Traveller["type"] } : tt))}
                   aria-label="Traveler type"
                   style={{ background: T.sand, border: `1px solid ${T.divider}`, borderRadius: 8, padding: "6px 8px", fontFamily: F.sans, fontSize: 14, color: T.text2 }}>
                   <option value="adult">Adult</option>
@@ -118,7 +119,7 @@ export function TripListView({
             ].map(btn => (
               <Pill key={btn.label} label={btn.label} onClick={() => setTravellers(prev => [...prev, {
                 id: crypto.randomUUID(), name: "", age: btn.type === "child" ? 8 : 35,
-                type: btn.type, role: btn.role as any, fromProfile: false,
+                type: btn.type, role: btn.role as Traveller["role"], fromProfile: false,
               }])} />
             ))}
           </div>
