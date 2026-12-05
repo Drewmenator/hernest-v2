@@ -104,14 +104,31 @@ describe("the first thing Cleo does", () => {
 
     const write = vi.mocked(saveData).mock.calls.find(c => c[1] === "calendar")![2] as { events: Array<Record<string, unknown>> };
     expect(loadData).toHaveBeenCalledWith("u1", "calendar");
-    expect(write.events).toHaveLength(21);
+    expect(write.events).toHaveLength(2);          // what was there, plus ONE repeating event
     expect(write.events[0]).toMatchObject({ id: "old" });
-    expect(write.events[1]).toMatchObject({ title: "School run", time: "08:15", source: "manual", child: "Emma" });
-    expect(screen.getByText(/School run at 8:15am, every weekday for the next four weeks/)).toBeTruthy();
+    expect(write.events[1]).toMatchObject({ title: "School run", time: "08:15", source: "manual", child: "Emma", repeat: { days: [1, 2, 3, 4, 5] } });
+    expect(typeof write.events[1].createdAt).toBe("number");
+    expect(screen.getByText(/School run at 8:15am, every weekday, starting/)).toBeTruthy();
+    expect(screen.queryByText(/four weeks/)).toBeNull();
 
     fireEvent.click(screen.getByText("Open HerNest"));
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(lastProfileWrite()).toMatchObject({ firstThing: { kind: "school_run" } });
+  });
+
+  it("Undo takes the one school run event back off the calendar and keeps the rest", async () => {
+    await reachOffer(vi.fn(), "Emma 8", "mornings");
+    fireEvent.click(screen.getByText("Add the school run to your calendar"));
+    fireEvent.change(screen.getByLabelText("Time you leave"), { target: { value: "08:15" } });
+    fireEvent.click(screen.getByText("Add the school run"));
+    await tick();
+    const write = vi.mocked(saveData).mock.calls.find(c => c[1] === "calendar")![2] as { events: Array<{ id: string }> };
+    vi.mocked(loadData).mockResolvedValueOnce({ events: write.events } as never);
+    fireEvent.click(screen.getByText("Undo"));
+    await tick();
+    const after = vi.mocked(saveData).mock.calls.filter(c => c[1] === "calendar").pop()![2] as { events: Array<{ id: string }> };
+    expect(after.events.map(e => e.id)).toEqual(["old"]);
+    expect(screen.getByText("Removed")).toBeTruthy();
   });
 
   it("makes a task for tomorrow from the one thing she names", async () => {

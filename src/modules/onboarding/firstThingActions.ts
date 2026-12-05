@@ -37,18 +37,18 @@ async function canAlert(uid: string): Promise<boolean> {
 type SavedEvent = { id?: string };
 
 export async function addSchoolRun(uid: string, time: string, kids: Array<{ name: string }>): Promise<FirstThingResult> {
-  const events = buildSchoolRun(time, kids);
+  // One event that repeats every weekday (see core/repeat.ts).
+  const event = buildSchoolRun(time, kids);
   // Append to what's saved (never rewrite the list from memory).
   const saved = ((await loadData(uid, "calendar"))?.events as SavedEvent[]) || [];
-  const synced = await settled(saveData(uid, "calendar", { events: JSON.parse(JSON.stringify([...saved, ...events])) }));
-  bus.publish("plan.calendar.event.added", events[0], { userId: uid, source: "onboarding" }).catch(() => {});
-  const ids = new Set(events.map(e => e.id));
+  const synced = await settled(saveData(uid, "calendar", { events: JSON.parse(JSON.stringify([...saved, event])) }));
+  bus.publish("plan.calendar.event.added", event, { userId: uid, source: "onboarding" }).catch(() => {});
   return {
     kind: "school_run",
-    receipt: schoolRunReceipt(events, synced),
+    receipt: schoolRunReceipt(event, synced),
     undo: async () => {
       const now = ((await loadData(uid, "calendar"))?.events as SavedEvent[]) || [];
-      await settled(saveData(uid, "calendar", { events: now.filter(e => !e.id || !ids.has(e.id)) }));
+      await settled(saveData(uid, "calendar", { events: now.filter(e => e.id !== event.id) }));
     },
   };
 }

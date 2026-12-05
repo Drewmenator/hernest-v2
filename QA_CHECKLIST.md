@@ -66,6 +66,8 @@ list, moving or cancelling events, asking another adult, overscroll fix.
 - [ ] Same with **Google Calendar** chosen: Cleo shows a card to approve first; approving adds it to Google
 - [ ] "Move the dentist to Friday at 4", then "cancel the dentist": both work, in HerNest and in Google (Google asks first)
 - [ ] Ask for something clashing with an existing event: Cleo mentions the clash
+- [ ] **Repeating:** "Swimming every Tuesday at 4" with **HerNest calendar** chosen: ONE event is added and shows on every Tuesday with a small repeat icon. With **Google Calendar** chosen: the card says "Repeats every Tuesday" and Google shows a repeating event. With **iPhone calendar** chosen: it goes on the HerNest calendar and Cleo says so
+- [ ] "Skip swimming next Tuesday": the card says **Just this one**; confirming removes only that day. "Cancel all the swimming": the card says every one of them. Undo puts them back
 
 ## Cleo: new skills
 - [ ] **Flyer photo:** tap the photo button in Cleo, pick a school flyer. Cleo reads the dates and **offers** events as cards to approve (she never adds them on her own from a photo)
@@ -77,6 +79,10 @@ list, moving or cancelling events, asking another adult, overscroll fix.
 
 ## Calendar
 - [ ] Add an event by hand: it shows on the right day
+- [ ] **Repeats:** Add event has Never / Every weekday / Every week on / Every day and an optional end date. A repeating event shows on each of its days in Week and Month, on Today, and in the morning notification, with a small repeat icon in Plan
+- [ ] **Tap an event you added** (or Cleo added) in Plan: it opens to change or remove. A repeating one asks **Just this one** or **All of them** first. "Just this one" changes or removes only that day; **Undo** in the toast puts it back
+- [ ] **School run from setup** (new account): it is one event, every weekday, with no end. After uploading a school calendar with a "No school" day (Plan → School), the school run is not shown on that day
+- [ ] An account that got the **old school run** (20 separate events) still shows them as before
 - [ ] School calendar upload (Plan → School): a **.csv** with a title and date column shows events in the review step
 - [ ] .ics import still works
 - [ ] **Connections → Cleo adds events to:** picking one saves it and shows a confirmation; options that aren't connected are greyed out with the reason
@@ -136,6 +142,5 @@ list, moving or cancelling events, asking another adult, overscroll fix.
 ## Known limits (don't log as bugs yet)
 - Bank accounts (Plaid) show **Coming soon**
 - Sharing into HerNest from the iPhone share sheet isn't built yet
-- The school run from setup is four weeks of separate events, not a repeating one
 - **Upgrading to Pro** isn't reachable in the app yet, and payments run in Stripe **test mode**
 - Google shows the **unverified app** screen, and allows at most 100 users, until Google verification is done

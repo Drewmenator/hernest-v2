@@ -5,9 +5,10 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("../../shared/utils/money", () => ({ formatMoney: (n: number) => `$${Math.round(n).toLocaleString("en-US")}` }));
 
 import {
-  pickFirstThings, parseTime, sayTime, weekdayDates, buildSchoolRun, buildBill, buildTomorrowTask,
+  pickFirstThings, parseTime, sayTime, nextWeekday, buildSchoolRun, buildBill, buildTomorrowTask,
   schoolRunReceipt, billReceipt, taskReceipt, tomorrowLines, tomorrowOf,
 } from "./firstThing";
+import { expandEvents, weekdayOf } from "../../core/repeat";
 
 const kinds = (f: Parameters<typeof pickFirstThings>[0]) => pickFirstThings(f).map(o => o.kind);
 const FRI = new Date(2026, 11, 4, 10, 0); // Friday 4 Dec 2026
@@ -83,12 +84,10 @@ describe("times and days", () => {
     expect(sayTime("00:05")).toBe("12:05am");
   });
 
-  it("lists the next four weeks of weekdays, starting after today", () => {
-    const days = weekdayDates(FRI);
-    expect(days).toHaveLength(20);
-    expect(days[0]).toBe("2026-12-07");           // Monday, not Saturday
-    expect(days[19]).toBe("2027-01-01");
-    for (const d of days) expect([0, 6]).not.toContain(new Date(`${d}T12:00:00`).getDay());
+  it("the school run starts on the next weekday after today", () => {
+    expect(nextWeekday(FRI)).toBe("2026-12-07");                          // Monday, not Saturday
+    expect(nextWeekday(new Date(2026, 11, 7, 7, 0))).toBe("2026-12-08");  // Monday morning: tomorrow
+    expect(nextWeekday(new Date(2026, 11, 31, 23, 0))).toBe("2027-01-01");
   });
 
   it("tomorrow crosses a month end", () => {
@@ -97,16 +96,22 @@ describe("times and days", () => {
 });
 
 describe("what gets written", () => {
-  it("school run: one timed event per weekday, one series, the app's event shape", () => {
+  it("school run: ONE event that repeats every weekday with no end, stamped with when it was made", () => {
     const ev = buildSchoolRun("08:15", [{ name: "Emma" }], FRI);
-    expect(ev).toHaveLength(20);
-    expect(new Set(ev.map(e => e.id)).size).toBe(20);
-    expect(new Set(ev.map(e => e.seriesId)).size).toBe(1);
-    expect(ev[0]).toMatchObject({ title: "School run", date: "2026-12-07", time: "08:15", source: "manual", allDay: false, child: "Emma" });
+    expect(Array.isArray(ev)).toBe(false);
+    expect(ev).toMatchObject({ title: "School run", date: "2026-12-07", time: "08:15", source: "manual", allDay: false, child: "Emma", createdBy: "cleo", createdAt: FRI.getTime() });
+    expect(ev.repeat).toEqual({ days: [1, 2, 3, 4, 5], skipSchoolHolidays: true });
+    expect(ev.repeat).not.toHaveProperty("until");
+    expect(ev).not.toHaveProperty("seriesId");
+    // On the calendar it lands on weekdays only, well past the old four weeks.
+    const days = expandEvents([ev], "2026-12-05", "2027-03-31").map(e => e.date);
+    expect(days[0]).toBe("2026-12-07");
+    expect(days).toContain("2027-03-31");
+    for (const d of days) expect([0, 6]).not.toContain(weekdayOf(d));
   });
 
   it("school run: no child named when there is more than one", () => {
-    expect(buildSchoolRun("08:15", [{ name: "Emma" }, { name: "Jake" }], FRI)[0]).not.toHaveProperty("child");
+    expect(buildSchoolRun("08:15", [{ name: "Emma" }, { name: "Jake" }], FRI)).not.toHaveProperty("child");
   });
 
   it("bill: monthly, with the amount only when she gave one", () => {
@@ -124,11 +129,11 @@ describe("what gets written", () => {
 });
 
 describe("what Cleo says afterwards", () => {
-  it("school run: says four weeks, never 'forever', and never promises a reminder", () => {
+  it("school run: says every weekday (no four-week limit), points at the school calendar, never promises a reminder", () => {
     const r = schoolRunReceipt(buildSchoolRun("08:15", [], FRI));
-    expect(r.say).toBe("Done. School run at 8:15am, every weekday for the next four weeks, starting Mon, Dec 7. You'll find it in Plan, on your week.");
-    expect(r.detail).toBe("Weekdays at 8:15am · Mon, Dec 7 to Fri, Jan 1");
-    expect(r.say).not.toMatch(/remind/i);
+    expect(r.say).toBe("Done. School run at 8:15am, every weekday, starting Mon, Dec 7. You'll find it in Plan, on your calendar. Add the school calendar in Plan, under School, and I'll skip the days there's no school.");
+    expect(r.detail).toBe("Every weekday at 8:15am · from Mon, Dec 7");
+    expect(r.say).not.toMatch(/four weeks|remind/i);
   });
 
   it("bill: promises a reminder only when alerts are on", () => {
