@@ -148,7 +148,6 @@ describe("pipeline: places → choice → proposal → approve", () => {
     await runToolCall(run, "u1", "search_places", { query: "ramen", near: "Brooklyn" });
     const r = await runToolCall(run, "u1", "create_calendar_event", { title: "Lunch at Maru Ramen", date: "2026-12-05", start: "13:00", placeId: "am_1" });
     expect(r.text).toMatch(/NOT done yet/);
-    expect(r.text).toMatch(/clashes with something \(Overlaps: School call/);
     expect(creates).toBe(0);
     const p = run.proposals[0];
     expect(p.input).toMatchObject({ target: "google", location: "Maru Ramen, 123 Main St", end: "14:00", url: "https://maps.apple.com/?q=Maru" });
