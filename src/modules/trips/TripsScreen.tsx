@@ -6,13 +6,15 @@ import { saveData, loadData } from "../../core/firebase";
 import { ai } from "../../core/ai";
 import { s } from "../../core/aiSchema";
 import { bus } from "../../core/events";
-import { buildHouseholdSnapshot } from "../../core/household/householdSnapshot";
 import toast from "react-hot-toast";
 import {
   safeDate, daysUntil, computeTripState, computeReadiness,
   estimateBudgetBreakdown, normTrip, STATE_CONFIG, PRE_DEPARTURE_TASKS,
 } from "./tripsShared";
-import type { Trip, Traveller, TripDocument, PackingSection } from "./tripsShared";
+import type { Trip, Traveller, TripDocument, PackingSection, PackingItem } from "./tripsShared";
+
+// One packing section as the AI returns it (before checked/custom are added).
+type RawSection = { name: string; items: Omit<PackingItem, "checked" | "custom">[] };
 import { ReadinessRing, TripStageChip } from "./ReadinessRing";
 import { TripListView } from "./TripListView";
 import { TripDetailTabs } from "./TripDetailTabs";
@@ -25,7 +27,7 @@ export type { TripState } from "./tripsShared";
 // ═══════════════════════════════════════════════════════════════════
 
 export function TripsScreen() {
-  const { user, profile, familyMembers, householdSnapshot, setHouseholdSnapshot } = useStore();
+  const { user, profile, familyMembers, householdSnapshot } = useStore();
   const [trips, setTrips] = useState<Trip[]>([]);
   const [activeTrip, setActiveTrip] = useState<Trip | null>(null);
   const [detailTab, setDetailTab] = useState<"overview" | "itinerary" | "packing" | "checklist" | "budget" | "edit">("overview");
@@ -57,7 +59,7 @@ export function TripsScreen() {
     // Add self
     defaultTravellers.push({
       id: "self",
-      name: (profile as any)?.name || "Me",
+      name: profile?.name || "Me",
       age: 35,
       type: "adult",
       role: "other",
@@ -65,7 +67,7 @@ export function TripsScreen() {
     });
 
     // Add partner from family members
-    const partner = familyMembers.find((m: any) => m.role === "partner" || m.role === "spouse");
+    const partner = familyMembers.find(m => m.role === "partner" || (m.role as string) === "spouse");
     if (partner) {
       defaultTravellers.push({
         id: partner.id || "partner",
@@ -78,8 +80,8 @@ export function TripsScreen() {
     }
 
     // Add kids from profile
-    const kids = (profile as any)?.kids || [];
-    kids.forEach((k: any, i: number) => {
+    const kids = profile?.kids || [];
+    kids.forEach((k, i) => {
       defaultTravellers.push({
         id: `kid_${i}`,
         name: k.name,
@@ -91,13 +93,13 @@ export function TripsScreen() {
     });
 
     // Also check familyMembers for children
-    familyMembers.filter((m: any) => m.role === "child").forEach((m: any) => {
+    familyMembers.filter(m => m.role === "child").forEach(m => {
       if (!defaultTravellers.find(t => t.name === m.name)) {
         defaultTravellers.push({
           id: m.id || m.name,
           name: m.name,
           age: m.age || 8,
-          type: m.age < 2 ? "infant" : "child",
+          type: (m.age ?? 8) < 2 ? "infant" : "child",
           role: "kid",
           fromProfile: true,
         });
@@ -136,7 +138,7 @@ export function TripsScreen() {
       returnDate: retDate || undefined,
       nights,
       state: daysUntil(depDate) > 30 ? "booking" : "preparing",
-      travellers: travellers.filter(t => t.name.trim() && (t as any).selected !== false),
+      travellers: travellers.filter(t => t.name.trim() && t.selected !== false),
       budget: { total: totalBudget, currency, breakdown: estimateBudgetBreakdown(totalBudget), spent: 0 },
       itinerary: [],
       packingList: [],
@@ -225,10 +227,10 @@ Weather: pack for typical ${trip.destination} conditions.`;
       try {
         const parsed = JSON.parse(result.text);
         const sections: PackingSection[] = parsed.sections
-          .filter((s: any) => s.items?.length > 0)
-          .map((s: any) => ({
+          .filter((s: RawSection) => s.items?.length > 0)
+          .map((s: RawSection) => ({
             name: s.name,
-            items: s.items.map((i: any) => ({ ...i, checked: false, custom: false })),
+            items: s.items.map(i => ({ ...i, checked: false, custom: false })),
           }));
         console.log("[Trips] packing sections:", sections.length, sections.map(s => s.name));
         const updated = trips.map(t => t.id === trip.id ? { ...t, packingList: sections } : t);
@@ -308,7 +310,6 @@ Weather: pack for typical ${trip.destination} conditions.`;
   const totalItems = trip.packingList.flatMap(s => s.items).length;
   const checkedItems = trip.packingList.flatMap(s => s.items).filter(i => i.checked).length;
   const completedTasks = trip.preDeparture.filter(t => t.completed).length;
-  const docsReady = trip.documents.filter(d => d.status === "ready").length;
 
   const tabs = [
     { id: "overview",  icon: "✦",  label: "Overview" },

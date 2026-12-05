@@ -145,7 +145,7 @@ export function PlanScreen() {
         .map(m => ({ value: m.name, label: m.name })),
     ];
   }, [adults, people]);
-  const energyPattern = (profile as any)?.energyPattern || "morning";
+  const energyPattern = profile?.energyPattern || "morning";
 
   // Tasks and chores are live: an add, tick or delete on either phone shows on both.
   useEffect(() => {
@@ -175,8 +175,8 @@ export function PlanScreen() {
   useEffect(() => {
     if (!user?.uid) return;
     let alive = true;
-    loadData(user.uid, "school").then(d => { if(alive && d?.events) setSchoolEvents(d.events as any); });
-    loadData(user.uid, "meals").then(d => { if(alive && d?.mealPlan) setMealPlan(d.mealPlan as any); });
+    loadData(user.uid, "school").then(d => { if(alive && d?.events) setSchoolEvents(d.events as SchoolEvent[]); });
+    loadData(user.uid, "meals").then(d => { if(alive && d?.mealPlan) setMealPlan(d.mealPlan as MealPlan); });
     ensurePeopleMerged(user.uid).then(() => loadData(user.uid, "family")).then(d => {
       if (!alive) return;
       setPeople((d?.members as Person[]) || []);
@@ -315,7 +315,7 @@ export function PlanScreen() {
       const { events, allEvents, error } = await extractSchoolEvents(user.uid, newsletterText);
       // crisis_detected: the crisis sheet is already showing, no error toast.
       if (error) { if (error !== "crisis_detected") toast.error("Couldn't extract events"); setExtracting(false); return; }
-      setSchoolEvents(allEvents as any);
+      setSchoolEvents(allEvents as SchoolEvent[]);
       setNewsletterText("");
 
       // Auto-create tasks for action items per blueprint
@@ -342,7 +342,7 @@ export function PlanScreen() {
   // ── Meal plan per blueprint with structured format ─────────────────
   const generateMeals = async () => {
     setGeneratingMeals(true);
-    const p = profile as any;
+    const p = profile;
     // Only what she told us: no made-up defaults, and only food preferences from memory.
     const diet = p?.diet || "";
     const kidList = people.filter(m => m.role === "child");
@@ -377,7 +377,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
         // Dates for this week, Monday to Sunday, in local time. (This used to
         // jump to next week when generated on a Sunday, and use UTC dates.)
         const week = weekDates();
-        const days: DayMeal[] = (raw.days||[]).slice(0, 7).map((d:any, i:number) => ({ ...d, date: week[i], dayName: DAYS_OF_WEEK[i] }));
+        const days: DayMeal[] = (raw.days||[]).slice(0, 7).map((d: Omit<DayMeal, "date" | "dayName">, i: number) => ({ ...d, date: week[i], dayName: DAYS_OF_WEEK[i] }));
 
         const plan: MealPlan = { days, shoppingList: raw.shoppingList||[], generatedAt:Date.now() };
         setMealPlan(plan);
@@ -519,7 +519,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           {/* Priority — 2 levels */}
           <div style={{ display:"flex", gap:8, marginBottom:10 }}>
             {([{ id:"must", label:"Must do" }, { id:"nice", label:"Nice to do" }] as const).map(p=>(
-              <button key={p.id} onClick={()=>setPriority(p.id as any)} aria-pressed={priority===p.id} style={{ flex:1, minHeight:44, padding:"10px", borderRadius:12, border:`1.5px solid ${priority===p.id?T.planInk:T.divider}`, background:priority===p.id?T.planBg:T.surface, color:priority===p.id?T.planInk:T.text, fontFamily:F.sans, fontSize:14, fontWeight:priority===p.id?700:500, cursor:"pointer", touchAction:"manipulation" }}>
+              <button key={p.id} onClick={()=>setPriority(p.id)} aria-pressed={priority===p.id} style={{ flex:1, minHeight:44, padding:"10px", borderRadius:12, border:`1.5px solid ${priority===p.id?T.planInk:T.divider}`, background:priority===p.id?T.planBg:T.surface, color:priority===p.id?T.planInk:T.text, fontFamily:F.sans, fontSize:14, fontWeight:priority===p.id?700:500, cursor:"pointer", touchAction:"manipulation" }}>
                 {p.label}
               </button>
             ))}

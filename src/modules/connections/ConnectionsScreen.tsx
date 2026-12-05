@@ -14,6 +14,7 @@ import toast from "react-hot-toast";
 import { appleHealthSupported, connectAppleHealth, appleHealthState, disconnectAppleHealth, syncAppleHealth } from "../../core/appleHealth";
 import { PLAN_TAB_KEY } from "../plan/planHelpers";
 import { CalendarPicker } from "./CalendarPicker";
+import { CleoTargetPicker } from "./CleoTargetPicker";
 import { deviceCalendarSupported, deviceCalendarConnected } from "../../core/deviceCalendar";
 
 type ConnectorKind = "oauth" | "deeplink" | "soon" | "health";
@@ -338,6 +339,7 @@ export function ConnectionsScreen() {
                 </div>
               );
             })}
+            {cat === "Calendar" && user?.uid && <CleoTargetPicker uid={user.uid} deviceCal={deviceCal} />}
           </div>
         );
       })}

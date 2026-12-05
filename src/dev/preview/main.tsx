@@ -4,7 +4,6 @@
 // made-up household, no sign-in needed (also from the iOS Simulator's
 // Safari). Dev only: the app build never includes this file.
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router-dom";
 import { useStore } from "../../core/store";
 import { globalStyles } from "../../shared/globalStyles";
 import { AppShell } from "../../AppShell";
@@ -31,6 +30,6 @@ createRoot(document.getElementById("root")!).render(
   <>
     <style>{globalStyles}</style>
     {/* ?screen=login shows the sign-in screen instead of the app. */}
-    {params.get("screen") === "login" ? <LoginScreen /> : <BrowserRouter><AppShell /></BrowserRouter>}
+    {params.get("screen") === "login" ? <LoginScreen /> : <AppShell />}
   </>,
 );

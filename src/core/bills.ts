@@ -333,3 +333,25 @@ export function billIsFor(bill: Pick<Bill, "payer">, uid?: string | null): boole
 export function billKey(name: string): string {
   return name.toLowerCase().replace(/\.com|\binc\b|[^a-z0-9]/g, "");
 }
+
+// Overdue and due-soon bills in a compact shape (Cleo's context, the briefing).
+export interface BillSummary {
+  total: number;
+  overdue: { name: string; amount: number | null; days: number }[];
+  dueSoon: { name: string; amount: number | null; days: number; autopay: boolean }[]; // next 7 days
+  noDate: number;
+}
+
+export function summariseBills(bills: Bill[], now: Date = new Date()): BillSummary {
+  const rows = bills.map(b => ({ b, days: daysUntilDue(b, now) }));
+  const amount = (b: Bill) => displayAmount(b).amount;
+  return {
+    total: bills.length,
+    // A failed autopay is overdue; one waiting to be confirmed isn't.
+    overdue: rows.filter(r => r.days != null && r.days < 0 && !autopayCovers(r.b, now))
+      .sort((a, z) => a.days! - z.days!).map(r => ({ name: r.b.name, amount: amount(r.b), days: r.days! })),
+    dueSoon: rows.filter(r => r.days != null && r.days >= 0 && r.days <= 6)
+      .sort((a, z) => a.days! - z.days!).slice(0, 8).map(r => ({ name: r.b.name, amount: amount(r.b), days: r.days!, autopay: !!r.b.autopay })),
+    noDate: rows.filter(r => r.days == null && !(r.b.cadence === "once" && r.b.paidThrough)).length,
+  };
+}

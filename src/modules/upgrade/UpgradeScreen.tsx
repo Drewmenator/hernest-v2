@@ -37,7 +37,7 @@ export function UpgradeScreen() {
       await saveData(user.uid, "pro_waitlist", {
         uid: user.uid,
         email: user.email,
-        name: (profile as any)?.name || "",
+        name: profile?.name || "",
         joinedAt: Date.now(),
       });
       setJoined(true);

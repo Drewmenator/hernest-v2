@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("./firebase", () => ({ loadData: vi.fn(), saveData: vi.fn() }));
 vi.mock("./contextBuilder", () => ({ summariseBills: vi.fn() }));
 
-import { usableMemoryFacts } from "./contextRetrieval";
+import { usableMemoryFacts } from "./cleo/context";
 
 // Cleo's chat context is built here. It must only ever see active memories.
 describe("usableMemoryFacts: the chat context's memory gate", () => {

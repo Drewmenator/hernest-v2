@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { T, F } from "../../config/theme";
-import { useStore } from "../../core/store";
+import { useStore, type UserProfile } from "../../core/store";
 import { saveData } from "../../core/firebase";
 import { crisisReply } from "../../core/crisis";
 import { Emoji } from "../../shared/components";
@@ -159,7 +159,7 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
             onboardedAt:   Date.now(),
           };
 
-          setProfile(profile as any);
+          setProfile(profile as UserProfile);
           if (user?.uid) {
             await saveData(user.uid, "profile", profile);
           }

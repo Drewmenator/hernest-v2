@@ -5,7 +5,7 @@ import { useStore, type HouseholdSnapshot } from "../../core/store";
 import { todayLocal } from "../../core/dateAwareness";
 import { Spinner, CleoActionCard, GlowCard, Headline, Detail } from "../../shared/components";
 import { Target, HeartHandshake, Wallet, CalendarDays, MessageCircleHeart, SquarePen, ThumbsUp, ThumbsDown } from "lucide-react";
-import { SparkleIcon, MicIcon, ArrowUpIcon, StopIcon } from "../../shared/components/Icons";
+import { SparkleIcon, MicIcon, ArrowUpIcon, StopIcon, CameraIcon } from "../../shared/components/Icons";
 import { askCleoTurn } from "../../core/aiOrchestrator";
 import type { AgentTurnExtras } from "../../core/cleo/types";
 import { CleoAgentCards } from "./CleoAgentCards";
@@ -293,11 +293,23 @@ export function CleoScreen() {
   const updateAgent = (index: number, next: AgentTurnExtras) =>
     setMsgs(p => p.map((m, i) => (i === index ? { ...m, agent: next } : m)));
 
-  const send = async (text?: string, opts: { modelText?: string; runId?: string } = {}) => {
-    const msg = (text || input).trim();
-    if (!msg || loading || !user?.uid) return;
+  // A photo she shows Cleo (a school flyer, a letter). Shrunk on the phone
+  // to keep the upload small; sent once with the next message.
+  const [photo, setPhoto] = useState<{ url: string; data: string; mediaType: string } | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const pickPhoto = async (file?: File | null) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    try { setPhoto(await shrinkPhoto(file)); } catch { toast.error("Couldn't read that photo."); }
+  };
 
-    const userMsg: Msg = { role: "user", content: msg };
+  const send = async (text?: string, opts: { modelText?: string; runId?: string } = {}) => {
+    const typed = (text || input).trim();
+    const sending = text ? null : photo;   // a tapped choice never carries the photo
+    const msg = typed || (sending ? "Here's a photo. Add anything with a date to my calendar." : "");
+    if (!msg || loading || !user?.uid) return;
+    if (sending) setPhoto(null);
+
+    const userMsg: Msg = { role: "user", content: sending ? `📷 ${msg}` : msg };
     setMsgs(p => [...p, userMsg]);
     setInput("");
     if (inputRef.current) inputRef.current.style.height = "auto";
@@ -344,12 +356,12 @@ export function CleoScreen() {
         let buf = "";
         const r = await askCleoTurn(
           user.uid, (profile || {}) as Record<string, unknown>, opts.modelText || msg, history,
-          { runId, onToken: (tok) => { buf += tok; updateLastAssistant(buf.split("TASKS_JSON:")[0]); } }
+          { runId, images: sending ? [{ mediaType: sending.mediaType, data: sending.data }] : undefined, onToken: (tok) => { buf += tok; updateLastAssistant(buf.split("TASKS_JSON:")[0]); } }
         );
         cleoText = r.text || buf;
         agent = r.agent;
       } else {
-        const r = await askCleoTurn(user.uid, (profile || {}) as Record<string, unknown>, opts.modelText || msg, history, { runId });
+        const r = await askCleoTurn(user.uid, (profile || {}) as Record<string, unknown>, opts.modelText || msg, history, { runId, images: sending ? [{ mediaType: sending.mediaType, data: sending.data }] : undefined });
         cleoText = r.text;
         agent = r.agent;
       }
@@ -568,6 +580,15 @@ export function CleoScreen() {
 
       {/* Input */}
       <div style={{ paddingTop:10, flexShrink:0 }}>
+        {photo && (
+          <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:8 }}>
+            <img src={photo.url} alt="Photo to send to Cleo" style={{ width:56, height:56, objectFit:"cover", borderRadius:12, border:`1px solid ${T.divider}` }} />
+            <span style={{ fontFamily:F.sans, fontSize:14, color:T.text2, flex:1 }}>Photo ready. Add a note or just send.</span>
+            <button onClick={()=>setPhoto(null)} aria-label="Remove photo"
+              style={{ minWidth:44, height:44, borderRadius:22, background:"transparent", border:"none", cursor:"pointer", color:T.text2, fontFamily:F.sans, fontSize:14 }}>Remove</button>
+          </div>
+        )}
+        <input ref={photoInput} type="file" accept="image/*" hidden onChange={e=>{ pickPhoto(e.target.files?.[0]); e.target.value=""; }} />
         <div style={{ display:"flex", gap:6, alignItems:"flex-end", background:T.frost, backdropFilter:"blur(22px) saturate(170%)", WebkitBackdropFilter:"blur(22px) saturate(170%)", border:`1px solid ${T.glass}`, borderRadius:28, padding:6, boxShadow:`0 1px 0 ${T.glassStrong} inset, ${SHADOWS.md}` }}>
           <textarea
             ref={inputRef}
@@ -580,16 +601,33 @@ export function CleoScreen() {
             disabled={loading}
             style={{ flex:1, background:"transparent", border:"none", padding:"10px 8px 10px 14px", fontFamily:F.sans, fontSize:16, color:T.text, outline:"none", resize:"none", lineHeight:1.5, minHeight:44, WebkitOverflowScrolling:"touch" as never }}
           />
+          <button onClick={()=>photoInput.current?.click()} disabled={loading} aria-label="Show Cleo a photo"
+            style={{ width:44, height:44, borderRadius:22, background:"transparent", border:"none", cursor:"pointer", flexShrink:0, touchAction:"manipulation", display:"grid", placeItems:"center" }}>
+            <CameraIcon size={22} color={T.text2} />
+          </button>
           <button onClick={startVoice} disabled={loading} aria-label={recording ? "Stop recording" : "Speak to Cleo"}
             style={{ width:44, height:44, borderRadius:22, background:recording?T.dangerBg:"transparent", border:"none", cursor:"pointer", flexShrink:0, touchAction:"manipulation", display:"grid", placeItems:"center" }}>
             {recording ? <StopIcon size={20} color={T.danger} filled /> : <MicIcon size={22} color={T.text2} />}
           </button>
-          <button onClick={()=>send()} disabled={!input.trim()||loading} aria-label="Send"
-            style={{ width:44, height:44, borderRadius:22, background:input.trim()?`linear-gradient(160deg, ${T.action}, ${T.actionPress})`:T.divider, border:"none", cursor:input.trim()?"pointer":"not-allowed", flexShrink:0, touchAction:"manipulation", display:"grid", placeItems:"center", boxShadow:input.trim()?SHADOWS.gold:"none", transition:"background .2s" }}>
-            {loading?<Spinner size={16} color={T.onAction}/>:<ArrowUpIcon size={20} color={input.trim()?T.onAction:T.text2} strokeWidth={2.4}/>}
+          <button onClick={()=>send()} disabled={(!input.trim()&&!photo)||loading} aria-label="Send"
+            style={{ width:44, height:44, borderRadius:22, background:(input.trim()||photo)?`linear-gradient(160deg, ${T.action}, ${T.actionPress})`:T.divider, border:"none", cursor:(input.trim()||photo)?"pointer":"not-allowed", flexShrink:0, touchAction:"manipulation", display:"grid", placeItems:"center", boxShadow:(input.trim()||photo)?SHADOWS.gold:"none", transition:"background .2s" }}>
+            {loading?<Spinner size={16} color={T.onAction}/>:<ArrowUpIcon size={20} color={(input.trim()||photo)?T.onAction:T.text2} strokeWidth={2.4}/>}
           </button>
         </div>
       </div>
     </div>
   );
+}
+
+// Longest side 1600px, JPEG: a phone photo of a flyer stays well under the
+// server's attachment limit and is still easy to read.
+async function shrinkPhoto(file: File): Promise<{ url: string; data: string; mediaType: string }> {
+  const src = await new Promise<string>((ok, err) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = err; r.readAsDataURL(file); });
+  const img = await new Promise<HTMLImageElement>((ok, err) => { const i = new Image(); i.onload = () => ok(i); i.onerror = err; i.src = src; });
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  const url = c.toDataURL("image/jpeg", 0.82);
+  return { url, data: url.split(",")[1], mediaType: "image/jpeg" };
 }

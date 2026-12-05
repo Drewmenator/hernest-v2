@@ -25,7 +25,24 @@ export const addTask: ToolDef = {
     },
     required: ["title"],
   },
-  preview: (i) => `Task: ${i.title}`,
+  // Asking another adult reaches another person, so it's a card she
+  // approves first; her own tasks are added straight away with Undo.
+  rungFor: (i) => (i.askPerson ? "propose" : "auto"),
+  async prepare(input) {
+    const askName = String(input.askPerson || "").trim();
+    if (!askName) return input;
+    const { findAdult } = await import("../../taskActions");
+    const adult = findAdult(askName);
+    if (!adult) {
+      return { status: "validation_failed", message: `${askName} isn't in her HerNest household, so Cleo can't send them a request. Offer to add it to her own list, or suggest she invites ${askName} from Your family.` };
+    }
+    return { ...input, askPerson: adult.name, askUid: adult.uid };
+  },
+  preview: (i) => (i.askPerson ? `Ask ${i.askPerson}: ${i.title}` : `Task: ${i.title}`),
+  details: (i) => [
+    ...(i.askPerson ? [`Sends ${i.askPerson} a request in HerNest. ${i.askPerson} accepts or declines.`] : []),
+    ...(i.dueDate ? [`Due ${i.dueDate}`] : []),
+  ],
   async execute(input, { uid }) {
     const title = String(input.title || "").trim();
     if (!title) return { status: "validation_failed", message: "No task description was given." };
@@ -47,17 +64,12 @@ export const addTask: ToolDef = {
     };
     const undo = { tool: "remove_task", input: { id: task.id } };
     // Cleo can ask another adult to take it, never accept on their behalf.
-    const askName = String(input.askPerson || "").trim();
-    if (askName) {
-      const { findAdult, proposeNewTask } = await import("../../taskActions");
-      const adult = findAdult(askName);
-      if (adult && adult.uid !== uid) {
-        await proposeNewTask({ ...task, userConfirmed: true }, adult);
-        return ok(`Asked ${adult.name} to take "${title}"${input.dueDate ? ` (due ${input.dueDate})` : ""}. It shows as "Waiting for ${adult.name}" in Plan until ${adult.name} accepts or declines.${reminder.remindAt ? ` If they accept, their phone reminds them ${formatRemindAt(reminder.remindAt)}.` : ""}`, { data: { taskId: task.id } });
-      }
-      await createItem(uid, "tasks", task);
-      await bus.publish("plan.task.created", task, { userId: uid, source: "cleo" }).catch(() => {});
-      return ok(`I added "${title}" to your own list. I couldn't ask ${askName}, because they aren't in your HerNest household yet (invite them from Your family).`, { undo, data: { taskId: task.id } });
+    if (input.askPerson && input.askUid) {
+      const { proposeNewTask } = await import("../../taskActions");
+      const adult = { uid: String(input.askUid), name: String(input.askPerson) };
+      const sent = await proposeNewTask({ ...task, userConfirmed: true }, adult);
+      if (!sent) return { status: "permission_required", message: "Not signed in, so the request couldn't be sent." };
+      return ok(`Asked ${adult.name} to take "${title}"${input.dueDate ? ` (due ${input.dueDate})` : ""}. It shows as "Waiting for ${adult.name}" in Plan until ${adult.name} accepts or declines.${reminder.remindAt ? ` If they accept, their phone reminds them ${formatRemindAt(reminder.remindAt)}.` : ""}`, { undo, data: { taskId: task.id } });
     }
     await createItem(uid, "tasks", task);
     await bus.publish("plan.task.created", task, { userId: uid, source: "cleo" }).catch(() => {});

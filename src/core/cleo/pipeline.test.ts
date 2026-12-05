@@ -24,6 +24,10 @@ vi.mock("../deviceCalendar", () => ({
   deviceCalendarConnected: async () => false,
 }));
 vi.mock("../connectorSync", () => ({ syncAllConnectors: vi.fn(async () => {}) }));
+vi.mock("../taskActions", () => ({
+  findAdult: vi.fn((n: string) => (/^sam$/i.test(n) ? { uid: "u_sam", name: "Sam" } : null)),
+  proposeNewTask: vi.fn(async (t: any) => t),
+}));
 
 import { runToolCall, approveProposal, declineProposal, retargetProposal, undoAction } from "./pipeline";
 import { newRun, _clearRunCache } from "./runs";
@@ -53,6 +57,39 @@ beforeEach(() => {
   vi.mocked(createItem).mockClear();
   vi.mocked(removeItem).mockClear();
   stubFetch(() => ({ status: "ok" }));
+});
+
+describe("pipeline: untrusted content (web results, photos)", () => {
+  it("after a web search, a normally automatic change becomes a card she approves", async () => {
+    const run = newRun("u1", "x", "t");
+    const r = await runToolCall(run, "u1", "add_task", { title: "Pay electric" }, { untrusted: "web" });
+    expect(r.outcome.status).toBe("ok");
+    expect(r.text).toMatch(/NOT done yet/);
+    expect(r.text).toMatch(/web results/);
+    expect(createItem).not.toHaveBeenCalled();
+    expect(run.done).toHaveLength(0);
+    const p = run.proposals[0];
+    expect(p.rung).toBe("propose");
+    expect(p.details.join(" ")).toMatch(/after reading a web page/);
+    const a = await approveProposal("u1", run.id, p.id);
+    expect(a.ok).toBe(true);
+    expect(createItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("a photo in the conversation does the same for the HerNest calendar", async () => {
+    store.calendar_choice = { cleoTarget: "hernest" };
+    const run = newRun("u1", "x", "t");
+    await runToolCall(run, "u1", "create_calendar_event", { title: "Concert", date: "2026-12-17", start: "18:00" }, { untrusted: "photo" });
+    expect(store.calendar?.events || []).toHaveLength(0);
+    expect(run.proposals[0].details.join(" ")).toMatch(/after reading a photo/);
+  });
+
+  it("read-only tools still run straight away", async () => {
+    const run = newRun("u1", "x", "t");
+    const r = await runToolCall(run, "u1", "get_events", { from: "2026-12-05" }, { untrusted: "web" });
+    expect(r.text).not.toMatch(/NOT done yet/);
+    expect(run.proposals).toHaveLength(0);
+  });
 });
 
 describe("pipeline: validation and auto tools", () => {
@@ -221,5 +258,79 @@ describe("pipeline: places → choice → proposal → approve", () => {
     await runToolCall(run, "u1", "create_calendar_event", { title: "Coffee", date: "2026-12-06", start: "09:00" });
     await declineProposal("u1", run.id, run.proposals[1].id);
     expect(run.proposals[1].state).toBe("declined");
+  });
+});
+
+describe("pipeline: move and cancel events (always confirm)", () => {
+  const gym = { id: "google_g9", title: "Gym class", date: "2026-12-07", time: "15:00", endTime: "16:00", source: "google", calendarId: "primary" };
+
+  it("moving a Google event is a card; Confirm sends an update; Undo moves it back", async () => {
+    integration.data = { accessToken: "x", canWrite: true };
+    store.calendar_synced = { events: [gym] };
+    stubFetch(() => ({ status: "ok", id: "g9" }));
+    const run = newRun("u1", "move gym", "t");
+    const r = await runToolCall(run, "u1", "change_calendar_event", { eventId: "google_g9", action: "move", date: "2026-12-08" });
+    expect(r.text).toMatch(/NOT done yet/);
+    expect(calls.filter(c => c.url.includes("calendar_write"))).toHaveLength(0);
+    const p = run.proposals[0];
+    expect(p.rung).toBe("confirm");
+    expect(p.details).toEqual(expect.arrayContaining([expect.stringMatching(/^From: Mon, Dec 7, 3:00pm–4:00pm/), expect.stringMatching(/^To: Tue, Dec 8, 3:00pm–4:00pm/)]));
+    const a = await approveProposal("u1", run.id, p.id);
+    expect(a.ok).toBe(true);
+    const sent = calls.find(c => c.url.includes("calendar_write"))!.body;
+    expect(sent).toMatchObject({ provider: "google", op: "update", id: "g9", calendarId: "primary", event: { title: "Gym class", date: "2026-12-08", start: "15:00", end: "16:00" } });
+    await undoAction("u1", run.id, run.done[0].id);
+    expect(calls.filter(c => c.url.includes("calendar_write")).slice(-1)[0].body).toMatchObject({ op: "update", id: "g9", event: { date: "2026-12-07", start: "15:00" } });
+  });
+
+  it("cancelling a HerNest event removes it on Confirm; Undo puts the same event back", async () => {
+    const mine = { id: "h1", title: "Swim", date: "2026-12-06", time: "09:00", endTime: "10:00", source: "manual", notes: "bring goggles" };
+    store.calendar = { events: [mine] };
+    const run = newRun("u1", "cancel swim", "t");
+    await runToolCall(run, "u1", "change_calendar_event", { eventId: "h1", action: "cancel" });
+    expect(store.calendar.events).toHaveLength(1);           // not until she confirms
+    await approveProposal("u1", run.id, run.proposals[0].id);
+    expect(store.calendar.events).toHaveLength(0);
+    await undoAction("u1", run.id, run.done[0].id);
+    expect(store.calendar.events).toEqual([mine]);
+  });
+
+  it("events from calendars HerNest only reads can't be changed", async () => {
+    store.calendar_synced = { events: [{ id: "outlook_o1", title: "Team call", date: "2026-12-07", time: "10:00", source: "outlook" }] };
+    const run = newRun("u1", "x", "t");
+    const r = await runToolCall(run, "u1", "change_calendar_event", { eventId: "outlook_o1", action: "cancel" });
+    expect(r.outcome.status).toBe("permission_required");
+    expect(r.text).toMatch(/Outlook/);
+    expect(run.proposals).toHaveLength(0);
+  });
+
+  it("an unknown eventId and a no-op move are refused", async () => {
+    store.calendar = { events: [{ id: "h1", title: "Swim", date: "2026-12-06", time: "09:00", endTime: "10:00" }] };
+    const run = newRun("u1", "x", "t");
+    expect((await runToolCall(run, "u1", "change_calendar_event", { eventId: "nope", action: "cancel" })).outcome.status).toBe("validation_failed");
+    expect((await runToolCall(run, "u1", "change_calendar_event", { eventId: "h1", action: "move", start: "09:00" })).outcome.status).toBe("validation_failed");
+  });
+});
+
+describe("pipeline: asking another adult is a card", () => {
+  it("asks Sam only after she approves; Undo withdraws it", async () => {
+    const { proposeNewTask } = await import("../taskActions");
+    vi.mocked(proposeNewTask).mockClear();
+    const run = newRun("u1", "ask sam", "t");
+    const r = await runToolCall(run, "u1", "add_task", { title: "Pick up Leo", dueDate: "2026-12-10", askPerson: "sam" });
+    expect(r.text).toMatch(/NOT done yet/);
+    expect(proposeNewTask).not.toHaveBeenCalled();
+    expect(run.proposals[0].details[0]).toMatch(/Sends Sam a request/);
+    await approveProposal("u1", run.id, run.proposals[0].id);
+    expect(vi.mocked(proposeNewTask).mock.calls[0][1]).toEqual({ uid: "u_sam", name: "Sam" });
+    expect(run.done[0].undo?.tool).toBe("remove_task");
+  });
+
+  it("someone not in the household can't be asked, and nothing is added silently", async () => {
+    const run = newRun("u1", "ask mom", "t");
+    const r = await runToolCall(run, "u1", "add_task", { title: "Take Leo", askPerson: "Mom" });
+    expect(r.outcome.status).toBe("validation_failed");
+    expect(r.text).toMatch(/isn't in her HerNest household/);
+    expect(createItem).not.toHaveBeenCalled();
   });
 });

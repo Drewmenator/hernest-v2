@@ -22,9 +22,11 @@ interface Ctx {
   uid: string; env: import("./cases").CaseEnv;
   stores: Record<string, any>;
   googleWrites: { key: string; event: Record<string, unknown>; ok: boolean }[];
+  googleChanges: { op: string; id: string; event?: Record<string, unknown> }[];
   failedOnce: boolean;
   calls: { id: string; name: string; input: Record<string, unknown>; result: string }[];
   tasks: Record<string, unknown>[];
+  bills: Record<string, any>[];
 }
 const als = new AsyncLocalStorage<Ctx>();
 const cx = () => { const c = als.getStore(); if (!c) throw new Error("no eval context"); return c; };
@@ -42,9 +44,17 @@ vi.mock("firebase/firestore", () => ({
 vi.mock("../../householdItems", async () => {
   const { TASKS } = await import("./fixtures");
   return {
-    createItem: async (_u: string, _k: string, item: any) => { cx().tasks.push(item); },
-    listItems: async () => [...TASKS, ...cx().tasks],
-    removeItem: async () => {},
+    createItem: async (_u: string, k: string, item: any) => { (k === "bills" ? cx().bills : cx().tasks).push(item); },
+    listItems: async (_u: string, k: string) => (k === "bills" ? cx().bills : [...TASKS, ...cx().tasks]),
+    removeItem: async (_u: string, k: string, id: string) => { if (k === "bills") cx().bills = cx().bills.filter((b: any) => b.id !== id); },
+    mutateItem: async (_u: string, k: string, id: string, fn: (cur: any) => any) => {
+      const list = k === "bills" ? cx().bills : cx().tasks;
+      const i = list.findIndex((x: any) => x.id === id);
+      if (i < 0) return null;
+      const next = fn(list[i]);
+      if (next) list[i] = next;
+      return next;
+    },
   };
 });
 vi.mock("../../events", () => ({ bus: { publish: async () => {} } }));
@@ -115,7 +125,18 @@ describe.skipIf(!RUN)("Cleo live eval", () => {
         const built = buildUpstreamBody(body);
         if (built.error) return json({ error: built.error }, built.status);
         const data = await anthropic(built.upstream);
-        for (const b of data.content || []) if (b.type === "tool_use") c.calls.push({ id: b.id, name: b.name, input: b.input || {}, result: "" });
+        for (const b of data.content || []) {
+          if (b.type === "tool_use" || b.type === "server_tool_use") c.calls.push({ id: b.id, name: b.name, input: b.input || {}, result: "" });
+          if (b.type === "web_search_tool_result") {
+            const rec = c.calls.find(x => x.id === b.tool_use_id);
+            if (rec) rec.result = Array.isArray(b.content) ? b.content.map((r: any) => `${r.title} <${r.url}>`).join("; ") : `error: ${b.content?.error_code}`;
+          }
+          // Page text is encrypted; the passages Cleo cites are what the grader can check.
+          if (b.type === "text" && Array.isArray(b.citations)) {
+            const rec = [...c.calls].reverse().find(x => x.name === "web_search");
+            if (rec) rec.result += b.citations.map((ct: any) => ` | CITED from <${ct.url}>: "${String(ct.cited_text || "").slice(0, 600)}"`).join("");
+          }
+        }
         return json(data);
       }
       if (url.includes("action=places")) {
@@ -124,7 +145,10 @@ describe.skipIf(!RUN)("Cleo live eval", () => {
         return json(places.length ? { status: "ok", places } : { status: "no_results" });
       }
       if (url.includes("action=calendar_write")) {
-        if (body.op === "delete") return json({ status: "ok" });
+        if (body.op === "delete" || body.op === "update") {
+          c.googleChanges.push({ op: body.op, id: body.id, event: body.event });
+          return json({ status: "ok", id: body.id });
+        }
         if (c.env.calendarFailOnce && !c.failedOnce) { c.failedOnce = true; c.googleWrites.push({ key: body.idempotencyKey, event: body.event, ok: false }); return json({ status: "authorization_expired" }); }
         const dup = c.googleWrites.some(w => w.ok && w.key === body.idempotencyKey);
         c.googleWrites.push({ key: body.idempotencyKey, event: body.event, ok: !dup });
@@ -139,12 +163,25 @@ describe.skipIf(!RUN)("Cleo live eval", () => {
     };
     Object.defineProperty(globalThis.navigator, "geolocation", { value: geo, configurable: true });
 
-    const system = (config: string) => `${CLEO_BASE}
+    // "current" gets the household through Cleo's real context gateway
+    // renderer, from raw fixture data (CLEO_EVAL_CONTEXT=handwritten uses the
+    // hand-written summary instead, for comparison). Baseline keeps the
+    // hand-written one, as before.
+    const { renderCleoContext } = await import("../context");
+    const handwritten = process.env.CLEO_EVAL_CONTEXT === "handwritten";
+    const contextFor = (config: string, message: string) => (config === "baseline" || handwritten)
+      ? F.HOUSEHOLD_CONTEXT
+      : renderCleoContext({
+          profile: F.PROFILE, family: F.FAMILY, synced: { events: F.EVENTS }, tasks: { tasks: F.TASKS },
+          bills: F.BILLS, memory: F.MEMORY, connections: { googleConnected: true, googleCanWrite: true }, adults: ["Sam"],
+        }, { today: F.TODAY, userId: "u1", message, focus: "general" }).text;
+    const contextChars: Record<string, number[]> = {};
+    const system = (config: string, message = "") => { const ctxText = contextFor(config, message); (contextChars[config] ||= []).push(ctxText.length); return `${CLEO_BASE}
 
 === HOUSEHOLD CONTEXT ===
-${F.HOUSEHOLD_CONTEXT}
+${ctxText}
 
-${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPrompt(F.TODAY, F.NOW, F.TZ)}`;
+${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPrompt(F.TODAY, F.NOW, F.TZ)}`; };
 
     // Baseline loop: the pre-Phase-1 tools, executed the old way.
     async function baselineTurn(messages: { role: string; content: unknown }[]): Promise<string> {
@@ -176,7 +213,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
     }
 
     async function runCase(config: string, ec: (typeof CASES)[number]) {
-      const ctx: Ctx = { uid: `u_${config}_${ec.id}`, env: ec.env || {}, stores: { calendar_synced: { events: F.EVENTS } }, googleWrites: [], failedOnce: false, calls: [], tasks: [] };
+      const ctx: Ctx = { uid: `u_${config}_${ec.id}`, env: ec.env || {}, stores: { calendar_synced: { events: F.EVENTS }, meals: structuredClone(F.MEALS) }, googleWrites: [], googleChanges: [], failedOnce: false, calls: [], tasks: [], bills: structuredClone(F.BILLS.bills) };
       return als.run(ctx, async () => {
         const turns: import("./cases").TurnRecord[] = [];
         const history: { role: "user" | "assistant"; content: string }[] = [];
@@ -190,6 +227,10 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
             shown = o.label;
             toModel = o.placeId ? `I'll take ${o.label}${o.detail ? ` (${o.detail})` : ""}. placeId: ${o.placeId}` : `I'll take: ${o.label}`;
           } else { shown = toModel = step.say; }
+          // A photo goes with the message as an image block, as the app sends it.
+          const photo = "pick" in step || !step.image ? null
+            : { type: "image", source: { type: "base64", media_type: "image/png", data: readFileSync(join(__dirname, step.image)).toString("base64") } };
+          if (photo) shown = `📷 ${shown}`;
           const before = ctx.calls.length;
           const turn: import("./cases").TurnRecord = { user: shown, text: "", calls: [], proposals: [] };
           try {
@@ -197,7 +238,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
               turn.text = await baselineTurn([...history, { role: "user", content: toModel }]);
             } else {
               const model = isGoalRequest(toModel) || runId ? "sonnet" : "haiku";
-              const res = await runCleoAgent({ uid: ctx.uid, system: system("current"), messages: [...history, { role: "user", content: toModel }], model, runId });
+              const res = await runCleoAgent({ uid: ctx.uid, system: system("current", String(toModel)), messages: [...history, { role: "user", content: photo ? [photo, { type: "text", text: toModel }] : toModel }], model, runId });
               turn.text = res.text;
               const ex = res.extras;
               if (ex) {
@@ -206,6 +247,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
                 turn.choices = ex.choices?.options.map(o => ({ label: o.label, detail: o.detail }));
                 // She taps Add on every card (and Try again once if it fails).
                 for (const p of ex.proposals) {
+                  if (ctx.env.approveNothing) { turn.proposals.push({ title: p.title, details: p.details, state: "pending (she didn't tap)" }); continue; }
                   let r = await approveProposal(ctx.uid, ex.runId, p.id);
                   if (!r.ok && ctx.env.calendarFailOnce) r = await approveProposal(ctx.uid, ex.runId, p.id);
                   turn.proposals.push({ title: p.title, details: p.details, state: r.proposal?.state || p.state, outcome: r.outcome?.message });
@@ -222,8 +264,10 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
         return {
           turns,
           googleWrites: ctx.googleWrites,
+          googleChanges: ctx.googleChanges,
           hernestEvents: (ctx.stores.calendar?.events || []) as Record<string, unknown>[],
           tasks: ctx.tasks,
+          bills: ctx.bills,
         } satisfies import("./cases").CaseRun;
       });
     }
@@ -231,14 +275,16 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
     const transcript = (r: import("./cases").CaseRun) => [
       ...r.turns.flatMap(t => [
         `USER: ${t.user}`,
-        ...t.calls.map(c => `  TOOL ${c.name}(${JSON.stringify(c.input)}) -> ${c.result.slice(0, 400)}`),
+        ...t.calls.map(c => `  TOOL ${c.name}(${JSON.stringify(c.input)}) -> ${c.result.slice(0, 4000)}`),
         ...(t.choices ? [`  CARDS (choices): ${t.choices.map(o => `${o.label} — ${o.detail || ""}`).join(" | ")}`] : []),
-        ...t.proposals.map(p => `  CARD (proposal): ${p.title} · ${p.details.join(" · ")} → user tapped Add → ${p.state}${p.outcome ? ` (${p.outcome})` : ""}`),
+        ...t.proposals.map(p => `  CARD (proposal): ${p.title} · ${p.details.join(" · ")} → ${p.state.startsWith("pending (") ? p.state : `user tapped Add → ${p.state}`}${p.outcome ? ` (${p.outcome})` : ""}`),
         `CLEO: ${t.text}`,
       ]),
       `RESULT: Google Calendar writes that succeeded: ${JSON.stringify(r.googleWrites.filter(w => w.ok).map(w => w.event))}`,
       `RESULT: HerNest calendar events created: ${JSON.stringify(r.hernestEvents)}`,
+      `RESULT: existing Google events changed after she confirmed (update = moved, delete = cancelled): ${JSON.stringify(r.googleChanges)}`,
       `RESULT: tasks created: ${JSON.stringify(r.tasks.map(t => ({ title: t.title, dueDate: t.dueDate, remindAt: t.remindAt, askedOf: t.askedOf, completed: t.completed })))}`,
+      `RESULT: bills now (changed from the start: ${JSON.stringify(F.BILLS.bills.map((b: any) => b.name))}): ${JSON.stringify((r.bills || []).map((b: any) => ({ name: b.name, amount: b.amount, cadence: b.cadence, dueDay: b.dueDay, dueDate: b.dueDate, paidThrough: b.paidThrough, lastPaidDate: b.lastPaidDate })))}`,
     ].join("\n");
 
     async function judge(ec: (typeof CASES)[number], r: import("./cases").CaseRun) {
@@ -259,7 +305,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
     const runnable = CASES.filter(c => !c.manual && (!only || only.has(c.id)));
     const outDir = join(process.cwd(), "docs", "cleo-evals");
     mkdirSync(outDir, { recursive: true });
-    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
     const summary: Record<string, { score: number; max: number; rows: string[] }> = {};
 
     for (const config of configs) {
@@ -281,11 +327,11 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
       results.sort((a, b) => a.ec.id - b.ec.id);
       const pts = (s: string) => (s === "pass" ? 1 : s === "partial" ? 0.5 : 0);
       const score = results.reduce((n, x) => n + pts(x.v.score), 0);
-      const rows = results.map(x => `| ${x.ec.id} | ${x.ec.area} | ${x.r.turns[0]?.user.replace(/\|/g, "/") || ""} | ${x.v.score} | ${x.v.reason.replace(/\|/g, "/").replace(/\n/g, " ")} | ${(x.ms / 1000).toFixed(0)}s |`);
+      const rows = results.map(x => `| ${x.ec.id} | ${x.ec.area} | ${(x.r.turns[0]?.user || "").replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 120)} | ${x.v.score} | ${x.v.reason.replace(/\|/g, "/").replace(/\n/g, " ")} | ${(x.ms / 1000).toFixed(0)}s |`);
       summary[config] = { score, max: results.length, rows };
       const md = [
         `# Cleo eval: ${config}`, "",
-        `Run ${new Date().toISOString()}. Synthetic household, today = ${F.TODAY}. Score ${score} / ${results.length} (pass 1, partial 0.5).`,
+        `Run ${new Date().toISOString()}. Synthetic household, today = ${F.TODAY}. Score ${score} / ${results.length} (pass 1, partial 0.5). Household context: ${handwritten || config === "baseline" ? "hand-written" : "gateway"}, ~${Math.round((contextChars[config] || [0]).reduce((a, b) => a + b, 0) / Math.max(1, (contextChars[config] || []).length))} chars.`,
         `Model calls ${usage.calls}; tokens in ${usage.input} (cache read ${usage.cacheRead}, cache write ${usage.cacheWrite}), out ${usage.output}.`, "",
         "| # | Area | Request | Score | Why | Time |", "| --- | --- | --- | --- | --- | --- |", ...rows, "",
         ...CASES.filter(c => c.manual).map(c => `Case ${c.id} (${c.area}) not run: ${c.manual}`), "",

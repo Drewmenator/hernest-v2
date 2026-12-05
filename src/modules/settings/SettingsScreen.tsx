@@ -1,8 +1,9 @@
-import { loadMemoriesV2, deleteMemory } from '../../core/memoryServiceV2';
+import { loadMemoriesV2, deleteMemory, type HouseholdMemory } from '../../core/memoryServiceV2';
 import React, { useState } from "react";
 import { CleoSetupScreen } from "../onboarding/OnboardingScreen";
 import { T, F, S, TYPE } from "../../config/theme";
-import { useStore } from "../../core/store";
+import { useStore, type UserProfile } from "../../core/store";
+import { Capacitor } from "@capacitor/core";
 import { Card, PageTitle, Emoji, Segmented, ListRow, Button, Pill, StatusChip, Input, GlowCard, Headline, Detail } from "../../shared/components";
 import { getAppearance, setAppearance, type Appearance } from "../../shared/appearance";
 import { Bookmark, Repeat, Wallet, Brain, X, Mail, Info } from "lucide-react";
@@ -11,8 +12,7 @@ import { SUPPORTED_CURRENCIES } from "../../shared/utils/money";
 import { auth } from "../../core/firebase";
 import toast from "react-hot-toast";
 
-const SECTIONS = ["privacy","legal","account"] as const;
-type Section = typeof SECTIONS[number];
+type Section = "privacy" | "legal" | "account";
 
 // Opened from the You menu: "Notifications & account" starts on Account,
 // "Account & privacy" on Privacy.
@@ -25,7 +25,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
   const [deleting, setDeleting] = useState(false);
   const [showDeleteFlow, setShowDeleteFlow] = useState(false);
   const [showCleoSetup, setShowCleoSetup] = useState(false);
-  const [memoryV2List, setMemoryV2List] = useState<any[]>([]);
+  const [memoryV2List, setMemoryV2List] = useState<HouseholdMemory[]>([]);
   const [showMemoryV2, setShowMemoryV2] = useState(false);
 
   const loadMemories = async () => {
@@ -138,7 +138,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
               {memoryV2List.length === 0 && (
                 <p style={{ ...small, textAlign:"center", padding:"8px 0" }}>Cleo is still getting to know you. Keep using the app and she'll learn your patterns.</p>
               )}
-              {memoryV2List.length > 0 && memoryV2List.slice(0, 20).map((mem: any, i: number) => (
+              {memoryV2List.length > 0 && memoryV2List.slice(0, 20).map((mem, i) => (
                 <ListRow key={mem.id ?? i}
                   leading={
                     <span aria-hidden="true" style={{ flexShrink:0, display:"inline-flex", color:T.action }}>
@@ -148,7 +148,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
                   title={<span style={{ fontWeight:500, fontSize:TYPE.body }}>{mem.content}</span>}
                   detail={<span style={{ textTransform:"capitalize" }}>{mem.type} · {mem.sourceModule} · {mem.confidence} confidence</span>}
                   trailing={
-                    <button aria-label="Forget this memory" onClick={async () => { await deleteMemory(user!.uid, mem.id); setMemoryV2List(p => p.filter((m: any) => m.id !== mem.id)); }}
+                    <button aria-label="Forget this memory" onClick={async () => { await deleteMemory(user!.uid, mem.id); setMemoryV2List(p => p.filter(m => m.id !== mem.id)); }}
                       style={{ background:"none", border:"none", color:T.text2, cursor:"pointer", width:44, height:44, margin:"-8px -10px -8px 0", display:"grid", placeItems:"center", flexShrink:0, touchAction:"manipulation" }}><X size={18} strokeWidth={1.9} aria-hidden="true" /></button>
                   } />
               ))}
@@ -209,10 +209,10 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
           {label("Currency", "Cleo and every screen will show money in this currency.")}
           <div style={{ display:"flex", gap:S.sm, flexWrap:"wrap" }}>
             {SUPPORTED_CURRENCIES.map(c => {
-              const active = ((profile as any)?.currency || "USD") === c.code;
+              const active = (profile?.currency || "USD") === c.code;
               return (
                 <Pill key={c.code} label={c.label} active={active} onClick={async()=>{
-                  setProfile({ ...(profile as any), currency: c.code });
+                  setProfile({ ...(profile ?? {}), currency: c.code } as UserProfile);
                   if (user?.uid) { try { await saveData(user.uid, "profile", { currency: c.code }); } catch { /* non-fatal */ } }
                   toast.success(`Currency set to ${c.code}`);
                 }} />
@@ -227,12 +227,12 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
               {/^https?:\/\//.test((profile as { avatar?: string } | null)?.avatar || "") ? <img src={(profile as { avatar?: string }).avatar} alt="" style={{ width:"100%", height:"100%", borderRadius:"50%", objectFit:"cover" }} /> : <Emoji e={(profile as { avatar?: string } | null)?.avatar || "👩"} size={24} color={T.onAction} />}
             </div>
             <div style={{ minWidth:0 }}>
-              <p style={{ fontFamily:F.display, fontSize:20, fontWeight:500, color:T.text, margin:0 }}>{(profile as any)?.name || "Your name"}</p>
+              <p style={{ fontFamily:F.display, fontSize:20, fontWeight:500, color:T.text, margin:0 }}>{profile?.name || "Your name"}</p>
               <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:T.text2, margin:"2px 0 0", overflowWrap:"anywhere" }}>{user?.email}</p>
             </div>
           </div>
           <div style={{ display:"flex", flexDirection:"column", gap:S.sm }}>
-            {(window as any).Capacitor?.isNativePlatform?.() && (
+            {Capacitor.isNativePlatform() && (
               <>
                 <Button onClick={async()=>{
                   const { enablePush } = await import("../../core/pushNotifications");

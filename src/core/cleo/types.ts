@@ -110,10 +110,14 @@ export interface Proposal {
   createdAt: number;
 }
 
+// A message she sends herself (Cleo never sends it).
+export interface MessageDraft { channel: "email" | "text"; to?: string; address?: string; subject?: string; body: string }
+
 export interface DoneAction {
   id: string;
   tool: string;
   summary: string;
+  draft?: MessageDraft;
   undo?: UndoSpec;
   undone?: boolean;
   link?: string;
