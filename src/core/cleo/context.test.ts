@@ -68,3 +68,16 @@ describe("renderCleoContext: the one context Cleo gets", () => {
     expect(privacyFilter([{ kind: "health" }, { kind: "people" }], "general")).toEqual([{ kind: "people" }]);
   });
 });
+
+describe("renderCleoContext: repeating HerNest events", () => {
+  const run = { id: "run", title: "School run", date: "2026-11-02", time: "08:15", source: "manual", repeat: { days: [1, 2, 3, 4, 5], exceptions: ["2026-12-08"] } };
+  const text = renderCleoContext({ ...data, calendar: { events: [run, { id: "one", title: "Haircut", date: TODAY, time: "11:00" }] } }, { today: TODAY, userId: "u1", message: "", focus: "general" }).text;
+
+  it("lists each day it falls on in the next 10 days, marked as repeating, and leaves out skipped days and weekends", () => {
+    const lines = text.split("\n").filter(l => l.includes("School run"));
+    expect(lines.map(l => l.slice(2, 12))).toEqual(["2026-12-04", "2026-12-07", "2026-12-09", "2026-12-10", "2026-12-11"]);   // Fri 4 Dec to Sun 13 Dec
+    expect(lines[0]).toBe("- 2026-12-04 08:15 School run (repeats)");
+    expect(text).toContain(`- ${TODAY} 11:00 Haircut`);
+    expect(text).not.toContain("Haircut (repeats)");
+  });
+});

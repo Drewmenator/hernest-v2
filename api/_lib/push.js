@@ -8,6 +8,7 @@ import { daysUntilDue, nextDueDate, billIsFor } from "./bills.js";
 import { readHouseholdItems } from "./householdItems.js";
 import { taskIsFor, asksAwaiting } from "./tasks.js";
 import { morningLine, eveningLine, weeklyLine } from "./pushMessages.js";
+import { expandEvents } from "./repeat.js";
 
 // Send one notification to every device registered under users/{uid}/devices.
 // Returns { sent, pruned }. Safe to call when the user has no devices.
@@ -101,15 +102,16 @@ export async function pushPrefs(uid) {
 }
 
 // Events she added in the app (calendar) plus synced ones (calendar_synced),
-// both household-scoped. The same event in both shows once.
-async function householdEvents(owner) {
+// both household-scoped. The same event in both shows once. A repeating
+// HerNest event shows on each day it falls on from `from` to `to`.
+async function householdEvents(owner, from, to) {
   const [manual, synced] = await Promise.all([
     docData(`users/${owner}/data/calendar`),
     docData(`users/${owner}/data/calendar_synced`),
   ]);
   const seen = new Set();
   const out = [];
-  for (const e of [...(manual.events || []), ...(synced.events || [])]) {
+  for (const e of [...expandEvents(manual.events || [], from, to), ...(synced.events || [])]) {
     if (!e || typeof e.date !== "string" || !e.title) continue;
     const date = e.date.slice(0, 10);
     const time = typeof e.time === "string" && /^\d{1,2}:\d{2}/.test(e.time) ? e.time.slice(0, 5).padStart(5, "0") : undefined;
@@ -148,7 +150,7 @@ export async function buildBriefingLine(uid, now = new Date()) {
   const day = { currency: "USD" };
   try { day.currency = (await pushPrefs(uid)).currency; } catch { /* default */ }
   try {
-    day.events = (await householdEvents(owner)).filter(e => e.date === today);
+    day.events = (await householdEvents(owner, today, today)).filter(e => e.date === today);
   } catch { /* skip */ }
   try {
     const tasks = await readHouseholdItems(adminDb, owner, "tasks");
@@ -201,7 +203,7 @@ export async function buildEveningLine(uid, now = new Date()) {
   const eve = { currency: "USD" };
   try { eve.currency = (await pushPrefs(uid)).currency; } catch { /* default */ }
   try {
-    eve.events = (await householdEvents(owner)).filter(e => e.date === tomorrow);
+    eve.events = (await householdEvents(owner, tomorrow, tomorrow)).filter(e => e.date === tomorrow);
   } catch { /* skip */ }
   try {
     const mine = (await readHouseholdItems(adminDb, owner, "tasks")).filter(t => !taskDone(t) && taskIsFor(t, uid));
@@ -251,7 +253,7 @@ export async function buildWeeklyLine(uid, now = new Date(), realNow = new Date(
     week.paidTotal = total;
   } catch { /* skip */ }
   try {
-    week.events = (await householdEvents(owner)).filter(e => e.date >= from && e.date <= today).length;
+    week.events = (await householdEvents(owner, from, today)).filter(e => e.date >= from && e.date <= today).length;
   } catch { /* skip */ }
   return weeklyLine(week);
 }

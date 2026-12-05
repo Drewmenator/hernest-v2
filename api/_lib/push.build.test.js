@@ -134,3 +134,58 @@ describe("birthday push", () => {
     expect(sent[0].notification.body).toContain("June turns 7 today");
   });
 });
+
+// A repeating HerNest event is one saved record; each push counts it on the
+// days it falls on (the same code as the app: _lib/repeat.js).
+describe("repeating HerNest events in the pushes", () => {
+  const REAL = new Date("2026-10-21T18:00:00Z");
+  // NOW is Wednesday 21 Oct 2026.
+  const run = { id: "run", title: "School run", date: plus(-30), time: "08:15", source: "manual", repeat: { days: [1, 2, 3, 4, 5] } };
+  const swim = { id: "swim", title: "Swimming", date: plus(-30), time: "16:00", source: "manual", repeat: { days: [4] } };   // Thursdays
+
+  it("morning: today's school run leads, Thursday's swimming is not today", async () => {
+    store["users/amy/data/calendar"] = { events: [run, swim] };
+    expect(await buildBriefingLine("amy", NOW)).toBe("School run at 8:15am.");
+  });
+
+  it("morning: a day she skipped, a moved day and a run that has ended are all respected", async () => {
+    store["users/amy/data/calendar"] = { events: [{ ...run, repeat: { days: [1, 2, 3, 4, 5], exceptions: [TODAY] } }] };
+    expect(await buildBriefingLine("amy", NOW)).not.toMatch(/School run/);
+    store["users/amy/data/calendar"] = { events: [{ ...run, repeat: { days: [1, 2, 3, 4, 5], overrides: { [TODAY]: { time: "09:30" } } } }] };
+    expect(await buildBriefingLine("amy", NOW)).toBe("School run at 9:30am.");
+    store["users/amy/data/calendar"] = { events: [{ ...swim, repeat: { days: [4], overrides: { [plus(1)]: { date: TODAY } } } }] };
+    expect(await buildBriefingLine("amy", NOW)).toBe("Swimming at 4pm.");
+    store["users/amy/data/calendar"] = { events: [{ ...run, repeat: { days: [1, 2, 3, 4, 5], until: plus(-1) } }] };
+    expect(await buildBriefingLine("amy", NOW)).not.toMatch(/School run/);
+  });
+
+  it("morning: the school run is skipped on a day the school calendar says there is no school", async () => {
+    const holidayRun = { ...run, repeat: { days: [1, 2, 3, 4, 5], skipSchoolHolidays: true } };
+    store["users/amy/data/calendar"] = { events: [holidayRun, { id: "s1", title: "No school, teacher workday", date: TODAY, source: "school", allDay: true }] };
+    expect(await buildBriefingLine("amy", NOW)).not.toMatch(/School run/);
+    store["users/amy/data/calendar"] = { events: [holidayRun, { id: "s1", title: "Picture day", date: TODAY, source: "school", allDay: true }] };
+    expect(await buildBriefingLine("amy", NOW)).toMatch(/^School run at 8:15am\./);
+  });
+
+  it("evening: tomorrow's days of both events", async () => {
+    store["users/amy/data/calendar"] = { events: [run, swim] };
+    expect(await buildEveningLine("amy", NOW)).toBe("Tomorrow starts with School run at 8:15am. Plus 1 more thing.");
+  });
+
+  it("evening on a Friday: no school run on Saturday, so nothing to say", async () => {
+    store["users/amy/data/calendar"] = { events: [run] };
+    expect(await buildEveningLine("amy", new Date(2026, 9, 23, 12, 0, 0))).toBeNull();
+  });
+
+  it("weekly recap: counts each day it happened in the last seven days", async () => {
+    store["users/amy/data/calendar"] = { events: [run, swim] };
+    store["users/amy/data/tasks"] = { tasks: [{ title: "A", status: "completed", completedAt: REAL.getTime() - 86400000 }] };
+    // Thu 15 to Wed 21: school run Thu, Fri, Mon, Tue, Wed = 5, swimming Thu = 1.
+    expect(await buildWeeklyLine("amy", NOW, REAL)).toMatch(/You also got through 6 events\./);
+  });
+
+  it("an old school run saved as separate events still counts the same", async () => {
+    store["users/amy/data/calendar"] = { events: [{ id: "o1", title: "School run", date: TODAY, time: "08:15", seriesId: "s" }, { id: "o2", title: "School run", date: plus(1), time: "08:15", seriesId: "s" }] };
+    expect(await buildBriefingLine("amy", NOW)).toBe("School run at 8:15am.");
+  });
+});

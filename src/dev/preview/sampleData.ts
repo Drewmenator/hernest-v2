@@ -55,7 +55,10 @@ export const sampleTasks = [
 
 export const sampleCalendar = {
   events: [
-    { id: "ev1", title: "School drop-off", date: day(0), time: "08:00" },
+    // One repeating event (core/repeat.ts): every weekday, skipping no-school days.
+    { id: "ev1", title: "School run", date: day(-21), time: "08:00", source: "manual", allDay: false, createdBy: "cleo", repeat: { days: [1, 2, 3, 4, 5], skipSchoolHolidays: true } },
+    { id: "ev_swim", title: "Swimming", date: day(-14), time: "16:00", endTime: "17:00", source: "manual", allDay: false, child: "Leo", repeat: { days: [2] } },
+    { id: "ev_hair", title: "Haircut", date: day(2), time: "11:00", source: "manual", allDay: false },
     { id: "ev2", title: "Team standup", date: day(0), time: "09:30" },
     { id: "ev3", title: "Leo's soccer practice", date: day(0), time: "16:30", child: "Leo" },
     { id: "ev4", title: "Family dinner at Grandma's", date: day(0), time: "18:30" },

@@ -10,6 +10,7 @@ import { summariseBills, type Bill } from "../bills";
 import { displayAge } from "../dateAwareness";
 import { isUsableInContext } from "../memoryRules";
 import { taskIsFor } from "../taskOwnership";
+import { expandEvents } from "../repeat";
 
 export type Doc = Record<string, unknown> | null | undefined;
 type AnyRec = Record<string, unknown>;
@@ -146,7 +147,8 @@ function peopleLines(profile: AnyRec, family: Doc, adults?: string[]): string[] 
 function calendarLines(d: CleoContextData, today: string): string[] {
   const end = addDays(today, 9);
   const seen = new Set<string>();
-  const events = [...list(d.calendar, "events"), ...list(d.synced, "events"), ...list(d.school, "events").map((e): AnyRec => ({ ...e, source: "school" }))]
+  // Repeating HerNest events appear once for each day they fall on.
+  const events = [...expandEvents(list(d.calendar, "events"), today, end), ...list(d.synced, "events"), ...list(d.school, "events").map((e): AnyRec => ({ ...e, source: "school" }))]
     .filter(e => typeof e.date === "string" && (e.date as string).slice(0, 10) >= today && (e.date as string).slice(0, 10) <= end)
     .filter(e => {
       const k = `${str(e.title).toLowerCase()}|${(e.date as string).slice(0, 10)}|${str(e.time)}`;
@@ -157,7 +159,7 @@ function calendarLines(d: CleoContextData, today: string): string[] {
   if (!events.length) return ["CALENDAR (next 10 days): nothing on it."];
   return ["CALENDAR (next 10 days):", ...events.map(e => {
     const t = e.allDay || !e.time ? "all day" : `${e.time}${e.endTime ? `-${e.endTime}` : ""}`;
-    return `- ${(e.date as string).slice(0, 10)} ${t} ${str(e.title)}${str(e.location) ? ` @ ${str(e.location)}` : ""}`;
+    return `- ${(e.date as string).slice(0, 10)} ${t} ${str(e.title)}${str(e.location) ? ` @ ${str(e.location)}` : ""}${e.repeats ? " (repeats)" : ""}`;
   })];
 }
 
