@@ -17,7 +17,17 @@
 
 import { saveData, loadData } from "./firebase";
 import { invalidateCache } from "./contextRetrieval";
-import type { MemoryFact } from "./memory";
+// Shape of a fact from the old (V1) memory store, still read once by
+// migrateV1MemoriesToV2.
+export interface MemoryFact {
+  id?: string;
+  statement: string;
+  type: "family" | "health" | "preference" | "goal" | "schedule" | "temporary";
+  source?: "conversation" | "user-stated" | "inferred";
+  confidence: number;
+  createdAt?: number;
+  expiresAt?: number;
+}
 import { todayLocal } from "./dateAwareness";
 import {
   isSensitiveState, initialStatusFor, initialConfirmationFor,
@@ -914,7 +924,7 @@ export function v1FactToCandidate(f: MemoryFact, origin: MemoryOrigin = "inferre
     // Still needs her OK unless origin says she typed it.
     confidence: f.confidence >= 0.8 ? "high" : "medium",
     sensitivity: "low",
-    evidenceDescription: `Migrated from V1 memory (${f.source})`,
+    evidenceDescription: f.source === "conversation" ? "From a conversation with Cleo" : `Migrated from V1 memory (${f.source || "unknown"})`,
     expiresAt: f.expiresAt ? new Date(f.expiresAt).toISOString() : undefined,
     origin,
   };
@@ -938,4 +948,51 @@ export async function migrateV1MemoriesToV2(userId: string): Promise<{ migrated:
     console.warn("[Memory] V1→V2 migration failed (non-fatal):", e);
     return { migrated: 0 };
   }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// EXTRACTION (was memory.ts, the V1 layer, removed in Cleo Phase 2)
+// After a conversation, pull out facts that stay true for months. They are
+// proposed through proposeMemory, so each waits for her yes.
+// ═══════════════════════════════════════════════════════════════════
+
+export async function extractMemoryCandidates(messages: Array<{ role: string; content: string }>): Promise<MemoryCandidate[]> {
+  const userText = messages.filter(m => m.role === "user").map(m => m.content).join("\n");
+  if (userText.trim().length < 20) return [];
+  const { ai } = await import("./ai");
+  const { s } = await import("./aiSchema");
+  const sys = `You are a fact extractor for an AI assistant.
+Extract atomic facts about the user from their messages.
+Only extract clear, specific facts that stay true for months (family, routines, preferences, goals).
+Never extract feelings, moods, stress, health, medical or body details, or anything about a hard day.
+Ignore vague statements.
+Maximum 5 facts per conversation. Return an empty facts list if nothing clear to extract.`;
+  const schema = s.object({
+    facts: s.array(s.object({
+      statement: s.string(),
+      type: s.enum(["family", "health", "preference", "goal", "schedule", "temporary"]),
+      confidence: s.number("0.0 to 1.0"),
+    })),
+  });
+  const result = await ai(sys, `Extract facts from: ${userText}`, "cleo_chat", [], { schema });
+  if (result.error) return [];
+  try {
+    const facts = JSON.parse(result.text).facts as MemoryFact[];
+    if (!Array.isArray(facts)) return [];
+    return facts
+      .filter(f => f?.statement && f.type && f.confidence > 0.6 && f.type !== "health" && f.type !== "temporary")
+      .map(f => v1FactToCandidate({ ...f, source: "conversation" }));
+  } catch {
+    return [];
+  }
+}
+
+// Once a day on app open: expire temporary memories and lower the
+// confidence of stale ones.
+export async function maintainMemory(userId: string): Promise<void> {
+  const key = `hn_memory_maintained_${userId}`;
+  const today = new Date().toISOString().slice(0, 10);
+  try { if (localStorage.getItem(key) === today) return; } catch { /* storage unavailable */ }
+  await decayAndExpireMemories(userId).catch(e => console.warn("[Memory] decay failed:", e));
+  try { localStorage.setItem(key, today); } catch { /* storage unavailable */ }
 }

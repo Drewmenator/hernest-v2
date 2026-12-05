@@ -18,6 +18,28 @@ TASKS (open): Return library books (due 2026-12-08); Return library book to scho
 BILLS: Electric (ConEd) $142 due 2026-12-10, not marked paid. Internet $70 paid 2026-11-28.
 GOOGLE CALENDAR: connected, Cleo can add events.`;
 
+// The same household as raw app data, rendered by Cleo's real context
+// gateway (renderCleoContext) for the "current" config. HOUSEHOLD_CONTEXT
+// above stays as the judge's statement of the facts.
+export const PROFILE = { name: "Jess", role: "mom", city: "Park Slope, Brooklyn", diet: "", kids: [] as unknown[] };
+export const FAMILY = { members: [
+  { id: "f1", name: "Sam", role: "partner", color: "#5BB8E8" },
+  { id: "f2", name: "Maya", role: "child", birthDate: "2019-03-14", color: "#F472A0",
+    schoolInfo: { country: "US", schoolType: "public", grade: "2nd grade" },
+    notes: "nut allergy; teacher Ms. Lee (ms.lee@school.example)" },
+  { id: "f3", name: "Leo", role: "child", birthDate: "2022-06-02", color: "#4CAF7D",
+    schoolInfo: { country: "US", schoolType: "private", grade: "preschool" } },
+] };
+export const BILLS = { bills: [
+  { id: "b1", name: "Electric (ConEd)", amount: 142, cadence: "monthly", dueDay: 10 },
+  { id: "b2", name: "Internet", amount: 70, cadence: "monthly", dueDay: 28, paidThrough: "2026-11-28" },
+] };
+export const MEMORY = { memories: [
+  { id: "m1", status: "active", type: "preference", content: "Prefers quiet places for work lunches", confidence: "high", sensitivity: "low", createdAt: "2026-11-01T00:00:00Z" },
+  { id: "m2", status: "active", type: "stress_pattern", content: "Gets migraines after short nights", confidence: "medium", sensitivity: "medium", createdAt: "2026-11-01T00:00:00Z" },
+  { id: "m3", status: "needs_confirmation", type: "routine", content: "Sam does Thursday pickup", confidence: "medium", sensitivity: "low", createdAt: "2026-12-01T00:00:00Z" },
+] };
+
 export const EVENTS = [
   { id: "e1", title: "Maya soccer", date: "2026-12-05", time: "10:00", endTime: "11:00", source: "google" },
   { id: "e2", title: "Call with school (Ms. Lee)", date: "2026-12-07", time: "13:00", endTime: "13:30", source: "google" },

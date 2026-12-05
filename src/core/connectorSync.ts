@@ -164,7 +164,7 @@ export async function syncAllConnectors(uid: string, force = false): Promise<voi
   // Oura: refresh sleep/readiness server-side, then auto-log wellness so
   // Thrive/briefing see it without the user ever opening a form.
   await syncOuraNow(uid);
-  import("./memory").then(m => m.maintainMemory(uid)).catch(() => {});
+  import("./memoryServiceV2").then(m => m.maintainMemory(uid)).catch(() => {});
   import("./wellnessAutoTrack").then(async m => {
     await m.autoTrackWellness(uid);
     // Screens opened before the sync finished re-read the fresh numbers.

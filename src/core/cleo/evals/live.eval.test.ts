@@ -139,12 +139,25 @@ describe.skipIf(!RUN)("Cleo live eval", () => {
     };
     Object.defineProperty(globalThis.navigator, "geolocation", { value: geo, configurable: true });
 
-    const system = (config: string) => `${CLEO_BASE}
+    // "current" gets the household through Cleo's real context gateway
+    // renderer, from raw fixture data (CLEO_EVAL_CONTEXT=handwritten uses the
+    // hand-written summary instead, for comparison). Baseline keeps the
+    // hand-written one, as before.
+    const { renderCleoContext } = await import("../context");
+    const handwritten = process.env.CLEO_EVAL_CONTEXT === "handwritten";
+    const contextFor = (config: string, message: string) => (config === "baseline" || handwritten)
+      ? F.HOUSEHOLD_CONTEXT
+      : renderCleoContext({
+          profile: F.PROFILE, family: F.FAMILY, synced: { events: F.EVENTS }, tasks: { tasks: F.TASKS },
+          bills: F.BILLS, memory: F.MEMORY, connections: { googleConnected: true, googleCanWrite: true },
+        }, { today: F.TODAY, userId: "u1", message, focus: "general" }).text;
+    const contextChars: Record<string, number[]> = {};
+    const system = (config: string, message = "") => { const ctxText = contextFor(config, message); (contextChars[config] ||= []).push(ctxText.length); return `${CLEO_BASE}
 
 === HOUSEHOLD CONTEXT ===
-${F.HOUSEHOLD_CONTEXT}
+${ctxText}
 
-${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPrompt(F.TODAY, F.NOW, F.TZ)}`;
+${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPrompt(F.TODAY, F.NOW, F.TZ)}`; };
 
     // Baseline loop: the pre-Phase-1 tools, executed the old way.
     async function baselineTurn(messages: { role: string; content: unknown }[]): Promise<string> {
@@ -197,7 +210,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
               turn.text = await baselineTurn([...history, { role: "user", content: toModel }]);
             } else {
               const model = isGoalRequest(toModel) || runId ? "sonnet" : "haiku";
-              const res = await runCleoAgent({ uid: ctx.uid, system: system("current"), messages: [...history, { role: "user", content: toModel }], model, runId });
+              const res = await runCleoAgent({ uid: ctx.uid, system: system("current", String(toModel)), messages: [...history, { role: "user", content: toModel }], model, runId });
               turn.text = res.text;
               const ex = res.extras;
               if (ex) {
@@ -285,7 +298,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
       summary[config] = { score, max: results.length, rows };
       const md = [
         `# Cleo eval: ${config}`, "",
-        `Run ${new Date().toISOString()}. Synthetic household, today = ${F.TODAY}. Score ${score} / ${results.length} (pass 1, partial 0.5).`,
+        `Run ${new Date().toISOString()}. Synthetic household, today = ${F.TODAY}. Score ${score} / ${results.length} (pass 1, partial 0.5). Household context: ${handwritten || config === "baseline" ? "hand-written" : "gateway"}, ~${Math.round((contextChars[config] || [0]).reduce((a, b) => a + b, 0) / Math.max(1, (contextChars[config] || []).length))} chars.`,
         `Model calls ${usage.calls}; tokens in ${usage.input} (cache read ${usage.cacheRead}, cache write ${usage.cacheWrite}), out ${usage.output}.`, "",
         "| # | Area | Request | Score | Why | Time |", "| --- | --- | --- | --- | --- | --- |", ...rows, "",
         ...CASES.filter(c => c.manual).map(c => `Case ${c.id} (${c.area}) not run: ${c.manual}`), "",
