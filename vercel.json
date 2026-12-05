@@ -21,6 +21,17 @@
       ],
       "destination": "/home",
       "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "hernest-v2.vercel.app"
+        }
+      ],
+      "destination": "https://app.gethernest.com/",
+      "permanent": false
     }
   ],
   "rewrites": [

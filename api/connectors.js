@@ -26,7 +26,7 @@ import { searchPlaces, travelTimes } from "./_lib/places.js";
 import { createGoogleEvent, updateGoogleEvent, deleteGoogleEvent } from "./_lib/calendarWrite.js";
 import { fetchGoogleEvents, listGoogleCalendars, pickedCalendars, chooseGoogleCalendars, isOwnGoogleCalendar, mapOutlookEvent, outlookHeaders, parseICSEvents, zoneOr, zonedMidnight, localDate } from "./_lib/calendarEvents.js";
 
-const APP_URL = process.env.APP_URL || "https://hernest-v2.vercel.app";
+import { APP_URL, API_URL } from "./_lib/urls.js";
 
 // ── Signed OAuth state — prevents binding a provider account to someone
 //    else's uid (previously state was a raw, unauthenticated uid).
@@ -84,7 +84,7 @@ async function handleAuth(req, res, provider) {
     if (!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({ error: "google_not_configured" });
     const params = new URLSearchParams({
       client_id: process.env.GOOGLE_CLIENT_ID,
-      redirect_uri: `${APP_URL}/api/auth/google/callback`,
+      redirect_uri: `${API_URL}/api/auth/google/callback`,
       response_type: "code",
       scope: OAUTH[provider].scopes.join(" "),
       access_type: "offline",
@@ -99,7 +99,7 @@ async function handleAuth(req, res, provider) {
     const tenant = process.env.OUTLOOK_TENANT_ID || "common";
     const params = new URLSearchParams({
       client_id: process.env.OUTLOOK_CLIENT_ID,
-      redirect_uri: `${APP_URL}/api/auth/outlook/callback`,
+      redirect_uri: `${API_URL}/api/auth/outlook/callback`,
       response_type: "code",
       scope: "https://graph.microsoft.com/Calendars.Read offline_access",
       state: signState("outlook", uid, native),
@@ -111,7 +111,7 @@ async function handleAuth(req, res, provider) {
     if (!process.env.OURA_CLIENT_ID) return res.status(503).json({ error: "oura_not_configured" });
     const params = new URLSearchParams({
       client_id: process.env.OURA_CLIENT_ID,
-      redirect_uri: `${APP_URL}/api/auth/oura/callback`,
+      redirect_uri: `${API_URL}/api/auth/oura/callback`,
       response_type: "code",
       scope: "daily personal",
       state: signState("oura", uid, native),
@@ -155,8 +155,8 @@ async function handleCallback(req, res) {
   // Native opened this in an in-app browser sheet → land on a static success
   // page that says "return to HerNest" instead of the SPA (which would show a
   // login screen). Web keeps returning to the SPA so its toast fires.
-  const okUrl = (name) => isNative ? `${APP_URL}/connected.html?provider=${name}` : `${APP_URL}?calendar_connected=${name}`;
-  const errUrl = (e) => isNative ? `${APP_URL}/connected.html?error=${e}` : `${APP_URL}?calendar_error=${e}`;
+  const okUrl = (name) => isNative ? `${API_URL}/connected.html?provider=${name}` : `${APP_URL}?calendar_connected=${name}`;
+  const errUrl = (e) => isNative ? `${API_URL}/connected.html?error=${e}` : `${APP_URL}?calendar_error=${e}`;
 
   if (!code || !parsed) return res.redirect(`${APP_URL}?calendar_error=missing_params`);
   const { provider, uid } = parsed;
@@ -170,7 +170,7 @@ async function handleCallback(req, res) {
           code,
           client_id: process.env.GOOGLE_CLIENT_ID,
           client_secret: process.env.GOOGLE_CLIENT_SECRET,
-          redirect_uri: `${APP_URL}/api/auth/google/callback`,
+          redirect_uri: `${API_URL}/api/auth/google/callback`,
           grant_type: "authorization_code",
         }).toString(),
       });
@@ -199,7 +199,7 @@ async function handleCallback(req, res) {
           code,
           client_id: process.env.OUTLOOK_CLIENT_ID,
           client_secret: process.env.OUTLOOK_CLIENT_SECRET,
-          redirect_uri: `${APP_URL}/api/auth/outlook/callback`,
+          redirect_uri: `${API_URL}/api/auth/outlook/callback`,
           grant_type: "authorization_code",
           scope: "https://graph.microsoft.com/Calendars.Read offline_access",
         }).toString(),
@@ -223,7 +223,7 @@ async function handleCallback(req, res) {
         body: new URLSearchParams({
           grant_type: "authorization_code",
           code,
-          redirect_uri: `${APP_URL}/api/auth/oura/callback`,
+          redirect_uri: `${API_URL}/api/auth/oura/callback`,
           client_id: process.env.OURA_CLIENT_ID,
           client_secret: process.env.OURA_CLIENT_SECRET,
         }).toString(),
@@ -628,7 +628,7 @@ export default async function handler(req, res) {
         await adminDb.doc(`health_tokens/${token}`).set({ uid, createdAt: Date.now() });
         await adminDb.doc(`users/${uid}/integrations/apple_health`).set({ token, connectedAt: Date.now() }, { merge: true });
       }
-      return res.json({ token, endpoint: `${APP_URL}/api/health-ingest` });
+      return res.json({ token, endpoint: `${API_URL}/api/health-ingest` });
     } catch (e) {
       console.error("[Connectors] health_token error:", e?.message);
       return res.status(500).json({ error: "token_failed" });
