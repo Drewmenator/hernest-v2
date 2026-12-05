@@ -1,15 +1,28 @@
 {
-  "name": "HerNest — Your AI Chief of Staff",
+  "name": "HerNest",
   "short_name": "HerNest",
-  "description": "Your AI chief of staff for modern mothers",
+  "description": "The family organizer with an assistant, Cleo, who knows your household.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#2A1F18",
-  "theme_color": "#2A1F18",
+  "background_color": "#F8F4F0",
+  "theme_color": "#F8F4F0",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
