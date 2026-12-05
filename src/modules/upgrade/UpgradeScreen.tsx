@@ -88,7 +88,7 @@ export function UpgradeScreen() {
       {/* Hero */}
       <div style={{ background:T.action, borderRadius:24, padding:"32px 24px", marginBottom:20, textAlign:"center" }}>
         <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color: alpha(T.onAction, 0.5), margin:"0 0 8px" }}>Hernest pro</p>
-        <p style={{ fontFamily:F.serif, letterSpacing: "-0.02em", fontSize:30, color:T.onAction, margin:"0 0 12px", fontWeight: 700 }}>Your household deserves a real chief of staff</p>
+        <p style={{ fontFamily:F.serif, letterSpacing: "-0.02em", fontSize:30, color:T.onAction, margin:"0 0 12px", fontWeight: 700 }}>Your household deserves real help</p>
         <p style={{ fontFamily:F.sans, fontSize:13, color: alpha(T.onAction, 0.7), margin:0, lineHeight:1.7 }}>
           Unlimited Cleo, her full memory, every connector, and shared briefings for your whole household.
         </p>

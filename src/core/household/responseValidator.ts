@@ -141,7 +141,6 @@ function adaptLength(
 ): { text: string; adjusted: boolean } {
   if (!householdState) return { text, adjusted: false };
 
-  const state = householdState.primary.state;
   const tone  = householdState.cleoTone;
 
   // Overloaded state: truncate long responses
@@ -170,7 +169,7 @@ function adaptLength(
 
 function repairJSON(raw: string): unknown | null {
   // Strip markdown fences
-  let cleaned = raw.replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
+  const cleaned = raw.replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
 
   // Extract first JSON object or array
   const objStart = cleaned.indexOf("{");
@@ -273,7 +272,7 @@ export function validateResponse(params: {
   fallbackText: string;
 }): ValidationResult {
   const {
-    rawText, rawParsed, intent, feature,
+    rawText, rawParsed, intent,
     requireJson, householdState, fallbackText,
   } = params;
 

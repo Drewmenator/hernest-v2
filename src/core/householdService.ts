@@ -89,6 +89,7 @@ export async function bootstrapHousehold(
 // Accept a partner invite (client-side, when ?invite=token is present and the user
 // is signed in). Delegates to the existing admin endpoint, which writes the
 // household_link that resolveHouseholdId() reads on the next bootstrap.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept so callers don't change
 export async function acceptInvite(token: string, _uid: string): Promise<boolean> {
   try {
     const { auth } = await import("./firebase");
