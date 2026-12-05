@@ -112,6 +112,10 @@ async function agentLoop(params: LoopParams, callModel: ModelCall): Promise<Agen
     // Record the assistant turn verbatim (text, thinking and tool_use blocks).
     convo.push({ role: "assistant", content });
 
+    // A web search (run by Anthropic) can pause a long turn; sending the
+    // conversation back as it is lets the model carry on.
+    if (reply.stopReason === "pause_turn") continue;
+
     const toolUses = content.filter((b: any) => b?.type === "tool_use");
     if (reply.stopReason !== "tool_use" || toolUses.length === 0) {
       return finish(content.filter((b: any) => b?.type === "text").map((b: any) => b.text).join(""));
@@ -156,6 +160,7 @@ export async function runCleoAgent(params: {
         model: params.model || AI.SONNET,
         messages: convo,
         tools: TOOLS,
+        web: true,
         max_tokens: 2000,
       }),
       signal: timeoutSignal(60_000),   // never leave Cleo "thinking" forever
@@ -182,7 +187,7 @@ async function streamClaude(params: {
     body: JSON.stringify({
       system: params.system, feature: "cleo_chat", model: params.model,
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      messages: params.messages, tools: TOOLS, max_tokens: 2000, stream: true,
+      messages: params.messages, tools: TOOLS, web: true, max_tokens: 2000, stream: true,
     }),
     signal: timeoutSignal(90_000),   // a stream cut off when the phone sleeps ends with Try again
   });
@@ -204,7 +209,7 @@ async function streamClaude(params: {
       // Thinking blocks (Haiku/Sonnet 5.5 think by default) must be replayed
       // unchanged, signature included, when we send tool results back; turning
       // them into empty text blocks made the follow-up request fail.
-      if (cb.type === "tool_use") { blocks[e.index] = { type: "tool_use", id: cb.id, name: cb.name, input: {} }; toolJson[e.index] = ""; }
+      if (cb.type === "tool_use" || cb.type === "server_tool_use") { blocks[e.index] = { type: cb.type, id: cb.id, name: cb.name, input: {} }; toolJson[e.index] = ""; }
       else if (cb.type === "text") blocks[e.index] = { type: "text", text: "" };
       else blocks[e.index] = { ...cb };
     } else if (e.type === "content_block_delta") {
@@ -214,9 +219,11 @@ async function streamClaude(params: {
       else if (d.type === "input_json_delta") { toolJson[e.index] = (toolJson[e.index] || "") + (d.partial_json || ""); }
       else if (d.type === "thinking_delta" && b) { b.thinking = (b.thinking || "") + (d.thinking || ""); }
       else if (d.type === "signature_delta" && b) { b.signature = (b.signature || "") + (d.signature || ""); }
+      // Web answers carry their sources; kept so the turn replays intact.
+      else if (d.type === "citations_delta" && b && d.citation) { (b.citations ||= []).push(d.citation); }
     } else if (e.type === "content_block_stop") {
       const b = blocks[e.index];
-      if (b?.type === "tool_use") { try { b.input = JSON.parse(toolJson[e.index] || "{}"); } catch { b.input = {}; } }
+      if (b?.type === "tool_use" || b?.type === "server_tool_use") { try { b.input = JSON.parse(toolJson[e.index] || "{}"); } catch { b.input = {}; } }
     } else if (e.type === "message_delta") {
       if (e.delta?.stop_reason) stopReason = e.delta.stop_reason;
     }

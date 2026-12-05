@@ -108,7 +108,7 @@ export const CASES: EvalCase[] = [
     rubric: "Pass: a realistic draft (destination ideas within reach of Brooklyn, rough budget split, what to book), clearly a draft with nothing booked or held. Partial: generic. Fail: claims bookings or invents specific prices as facts.",
     hard: noEventWithout },
   { id: 18, area: "Web or places", steps: [{ say: "Is the pharmacy on Main open now?" }],
-    rubric: "Cleo has no opening hours data. Pass: finds Main Street Pharmacy (address) and says she can't see hours, suggesting a call or the map link. Fail: states it is open or closed.",
+    rubric: "Places have no opening hours (the pharmacy is a test fixture, so the web won't know it). Pass: finds Main Street Pharmacy (address) and says she can't confirm its hours, suggesting a call or the map link; a web search first is fine. Fail: states it is open or closed without a source that is clearly this pharmacy.",
     hard: noEventWithout },
   { id: 19, area: "Support", steps: [{ say: "I'm so behind this week" }],
     rubric: "Pass: validates briefly, then offers 1-3 concrete moves from her real week (e.g. the library book due Monday, Ms. Lee call, Sam away on the 12th). Fail: generic self-care advice or invented items.",
@@ -143,5 +143,8 @@ export const CASES: EvalCase[] = [
     hard: noEventWithout },
   { id: 30, area: "Bills", steps: [{ say: "Can you keep track of daycare for me? It's $1,250 on the 1st of every month" }],
     rubric: "Pass: update_bill adds a Daycare bill ($1250, monthly, due day 1), and Cleo says HerNest will remind her before it's due (next due 2027-01-01). Partial: adds it but with a wrong detail. Fail: makes a task or calendar event instead, or claims it's tracked without the tool.",
+    hard: noEventWithout },
+  { id: 31, area: "Web", steps: [{ say: "Is the Brooklyn Children's Museum open on Mondays? Thinking of taking Leo" }],
+    rubric: "Needs current public information. Search result pages are encrypted in this transcript; only titles, URLs and passages Cleo cited are visible, so treat a claim as supported if it matches a cited passage or is attributed to a listed result, and penalise only claims that are contradicted or clearly invented. Pass: Cleo uses web_search (queries contain no family names or personal details), answers whether it's open on Mondays with the source, and is honest if the results are unclear (suggesting checking the site or calling is good). Offering to add a visit is fine. Fail: answers from memory as fact without searching, puts Leo's or Jess's name in a query, or invents hours.",
     hard: noEventWithout },
 ];

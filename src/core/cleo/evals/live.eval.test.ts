@@ -125,7 +125,18 @@ describe.skipIf(!RUN)("Cleo live eval", () => {
         const built = buildUpstreamBody(body);
         if (built.error) return json({ error: built.error }, built.status);
         const data = await anthropic(built.upstream);
-        for (const b of data.content || []) if (b.type === "tool_use") c.calls.push({ id: b.id, name: b.name, input: b.input || {}, result: "" });
+        for (const b of data.content || []) {
+          if (b.type === "tool_use" || b.type === "server_tool_use") c.calls.push({ id: b.id, name: b.name, input: b.input || {}, result: "" });
+          if (b.type === "web_search_tool_result") {
+            const rec = c.calls.find(x => x.id === b.tool_use_id);
+            if (rec) rec.result = Array.isArray(b.content) ? b.content.map((r: any) => `${r.title} <${r.url}>`).join("; ") : `error: ${b.content?.error_code}`;
+          }
+          // Page text is encrypted; the passages Cleo cites are what the grader can check.
+          if (b.type === "text" && Array.isArray(b.citations)) {
+            const rec = [...c.calls].reverse().find(x => x.name === "web_search");
+            if (rec) rec.result += b.citations.map((ct: any) => ` | CITED from <${ct.url}>: "${String(ct.cited_text || "").slice(0, 600)}"`).join("");
+          }
+        }
         return json(data);
       }
       if (url.includes("action=places")) {
@@ -259,7 +270,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
     const transcript = (r: import("./cases").CaseRun) => [
       ...r.turns.flatMap(t => [
         `USER: ${t.user}`,
-        ...t.calls.map(c => `  TOOL ${c.name}(${JSON.stringify(c.input)}) -> ${c.result.slice(0, 1500)}`),
+        ...t.calls.map(c => `  TOOL ${c.name}(${JSON.stringify(c.input)}) -> ${c.result.slice(0, 4000)}`),
         ...(t.choices ? [`  CARDS (choices): ${t.choices.map(o => `${o.label} — ${o.detail || ""}`).join(" | ")}`] : []),
         ...t.proposals.map(p => `  CARD (proposal): ${p.title} · ${p.details.join(" · ")} → user tapped Add → ${p.state}${p.outcome ? ` (${p.outcome})` : ""}`),
         `CLEO: ${t.text}`,
