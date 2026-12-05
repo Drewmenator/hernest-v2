@@ -153,7 +153,7 @@ describe.skipIf(!RUN)("Cleo live eval", () => {
       ? F.HOUSEHOLD_CONTEXT
       : renderCleoContext({
           profile: F.PROFILE, family: F.FAMILY, synced: { events: F.EVENTS }, tasks: { tasks: F.TASKS },
-          bills: F.BILLS, memory: F.MEMORY, connections: { googleConnected: true, googleCanWrite: true },
+          bills: F.BILLS, memory: F.MEMORY, connections: { googleConnected: true, googleCanWrite: true }, adults: ["Sam"],
         }, { today: F.TODAY, userId: "u1", message, focus: "general" }).text;
     const contextChars: Record<string, number[]> = {};
     const system = (config: string, message = "") => { const ctxText = contextFor(config, message); (contextChars[config] ||= []).push(ctxText.length); return `${CLEO_BASE}
@@ -278,7 +278,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
     const runnable = CASES.filter(c => !c.manual && (!only || only.has(c.id)));
     const outDir = join(process.cwd(), "docs", "cleo-evals");
     mkdirSync(outDir, { recursive: true });
-    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
     const summary: Record<string, { score: number; max: number; rows: string[] }> = {};
 
     for (const config of configs) {

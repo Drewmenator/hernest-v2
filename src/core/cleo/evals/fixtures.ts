@@ -16,7 +16,9 @@ CALENDAR (next 10 days):
 - 2026-12-12 all day Sam away (work trip)
 TASKS (open): Return library books (due 2026-12-08); Return library book to school (due 2026-12-07); Buy cake for Leo's party (due 2026-12-12)
 BILLS: Electric (ConEd) $142 due 2026-12-10, not marked paid. Internet $70 paid 2026-11-28.
-GOOGLE CALENDAR: connected, Cleo can add events.`;
+GOOGLE CALENDAR: connected, Cleo can add events.
+IN HER HERNEST HOUSEHOLD (can be sent requests): Sam. Her mom is not in HerNest.
+CLEO REMEMBERS (memories she confirmed): Prefers quiet places for work lunches.`;
 
 // The same household as raw app data, rendered by Cleo's real context
 // gateway (renderCleoContext) for the "current" config. HOUSEHOLD_CONTEXT

@@ -24,6 +24,10 @@ vi.mock("../deviceCalendar", () => ({
   deviceCalendarConnected: async () => false,
 }));
 vi.mock("../connectorSync", () => ({ syncAllConnectors: vi.fn(async () => {}) }));
+vi.mock("../taskActions", () => ({
+  findAdult: vi.fn((n: string) => (/^sam$/i.test(n) ? { uid: "u_sam", name: "Sam" } : null)),
+  proposeNewTask: vi.fn(async (t: any) => t),
+}));
 
 import { runToolCall, approveProposal, declineProposal, retargetProposal, undoAction } from "./pipeline";
 import { newRun, _clearRunCache } from "./runs";
@@ -272,5 +276,28 @@ describe("pipeline: move and cancel events (always confirm)", () => {
     const run = newRun("u1", "x", "t");
     expect((await runToolCall(run, "u1", "change_calendar_event", { eventId: "nope", action: "cancel" })).outcome.status).toBe("validation_failed");
     expect((await runToolCall(run, "u1", "change_calendar_event", { eventId: "h1", action: "move", start: "09:00" })).outcome.status).toBe("validation_failed");
+  });
+});
+
+describe("pipeline: asking another adult is a card", () => {
+  it("asks Sam only after she approves; Undo withdraws it", async () => {
+    const { proposeNewTask } = await import("../taskActions");
+    vi.mocked(proposeNewTask).mockClear();
+    const run = newRun("u1", "ask sam", "t");
+    const r = await runToolCall(run, "u1", "add_task", { title: "Pick up Leo", dueDate: "2026-12-10", askPerson: "sam" });
+    expect(r.text).toMatch(/NOT done yet/);
+    expect(proposeNewTask).not.toHaveBeenCalled();
+    expect(run.proposals[0].details[0]).toMatch(/Sends Sam a request/);
+    await approveProposal("u1", run.id, run.proposals[0].id);
+    expect(vi.mocked(proposeNewTask).mock.calls[0][1]).toEqual({ uid: "u_sam", name: "Sam" });
+    expect(run.done[0].undo?.tool).toBe("remove_task");
+  });
+
+  it("someone not in the household can't be asked, and nothing is added silently", async () => {
+    const run = newRun("u1", "ask mom", "t");
+    const r = await runToolCall(run, "u1", "add_task", { title: "Take Leo", askPerson: "Mom" });
+    expect(r.outcome.status).toBe("validation_failed");
+    expect(r.text).toMatch(/isn't in her HerNest household/);
+    expect(createItem).not.toHaveBeenCalled();
   });
 });

@@ -51,7 +51,9 @@ export async function getCleoContext(p: {
     })()),
   ]);
 
+  const adults = await import("../taskActions").then(m => m.otherAdults().map(a => a.name)).catch(() => undefined);
   const data: CleoContextData = {
+    adults,
     profile: p.profile, family, calendar, school, tasks, bills, memory, trips,
     wellness: wellness || undefined,
     connections: { googleConnected: !!google?.connected, googleCanWrite: !!google?.canWrite, iphone: !!iphone },

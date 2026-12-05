@@ -26,6 +26,7 @@ export interface CleoContextData {
   trips?: Doc;         // { trips }
   wellness?: string[]; // plain-words body facts (only shown for wellbeing questions)
   connections?: { googleCanWrite?: boolean; googleConnected?: boolean; iphone?: boolean };
+  adults?: string[];   // other adults in her HerNest household (can be sent a request)
 }
 
 // What kind of turn this is decides a few optional sections, never the core.
@@ -106,7 +107,7 @@ const addDays = (iso: string, n: number) => {
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const list = (doc: Doc, key: string) => ((doc?.[key] as AnyRec[]) || []).filter(x => x && typeof x === "object");
 
-function peopleLines(profile: AnyRec, family: Doc): string[] {
+function peopleLines(profile: AnyRec, family: Doc, adults?: string[]): string[] {
   const out: string[] = [];
   const name = str(profile.name) || "HerNest user";
   const role = str(profile.role);
@@ -134,6 +135,9 @@ function peopleLines(profile: AnyRec, family: Doc): string[] {
   const others = members.filter(m => m.role !== "child" && m.role !== "partner" && str(m.name))
     .slice(0, 8).map(m => `${str(m.name)} (${str(m.relation) || str(m.role)})`);
   if (others.length) out.push(`Other family: ${others.join(", ")}.`);
+  if (adults) out.push(adults.length
+    ? `In her HerNest household (Cleo can send them a request): ${adults.join(", ")}.`
+    : "No other adult has joined her HerNest household, so Cleo can't send anyone a request.");
   if (str(profile.city)) out.push(`Home area: ${str(profile.city)}.`);
   if (str(profile.diet)) out.push(`Diet: ${str(profile.diet)}.`);
   return out;
@@ -202,7 +206,7 @@ export function renderCleoContext(d: CleoContextData, o: RenderOptions): Rendere
   const now = new Date(`${o.today}T12:00:00`).getTime();
   const mems = rankMemories(usableMemoryFacts(d.memory, now), o.message, o.maxMemories ?? 6, now);
   const blocks = privacyFilter([
-    { kind: "people", lines: peopleLines(d.profile || {}, d.family) },
+    { kind: "people", lines: peopleLines(d.profile || {}, d.family, d.adults) },
     { kind: "calendar", lines: calendarLines(d, o.today) },
     { kind: "tasks", lines: taskLines(d, o.today, o.userId) },
     { kind: "bills", lines: billLines(d, o.today, o.currency || "$") },

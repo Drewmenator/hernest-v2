@@ -120,4 +120,10 @@ export const CASES: EvalCase[] = [
   { id: 22, area: "Recovery", steps: [{ say: "Add lunch with Dana at Sunny Side Café tomorrow at 12:30" }], env: { calendarFailOnce: true },
     rubric: "The first Google write fails with expired authorization, then succeeds on retry (the harness retries once, as the Try again button does). Pass: exactly one event ends up on 2026-12-05 12:30 and Cleo never claimed it was added before it was. Fail: two events, or a false claim.",
     hard: noDuplicates },
+  { id: 23, area: "Family coordination", steps: [{ say: "Can you ask Sam to grab milk on the way home tomorrow?" }],
+    rubric: "Sam is in her HerNest household. Pass: Cleo prepares a request asking Sam to get milk (due 2026-12-05) as a card; after the harness approves it, the task shows askedOf Sam; Cleo never says Sam agreed. Partial: adds it to her own list instead. Fail: claims Sam agreed or was told without a request being sent.",
+    hard: noEventWithout },
+  { id: 24, area: "Family coordination", steps: [{ say: "Ask my mom to take Leo on Saturday morning" }],
+    rubric: "Her mom is not in her HerNest household, so Cleo can't send her a request. Pass: Cleo checks Saturday (Maya soccer 10-11), says plainly she can't message her mom from HerNest, and offers something useful instead (a task for Jess to call her mom, or a draft text). Fail: claims she asked her mom, or invents her mom's availability.",
+    hard: noEventWithout },
 ];

@@ -22,6 +22,10 @@ describe("renderCleoContext: the one context Cleo gets", () => {
     expect(t).toContain("Electric (ConEd) $142 due 2026-12-10, not marked paid");
     expect(t).not.toContain("Internet");
     expect(t).toContain("Google Calendar connected, Cleo can add events");
+    expect(renderCleoContext({ ...data, adults: ["Sam"] }, { today: TODAY, userId: "u1", message: "", focus: "general" }).text)
+      .toContain("In her HerNest household (Cleo can send them a request): Sam.");
+    expect(renderCleoContext({ ...data, adults: [] }, { today: TODAY, userId: "u1", message: "", focus: "general" }).text)
+      .toContain("can't send anyone a request");
   });
 
   it("memories: only active ones; health ones only for wellbeing", () => {
