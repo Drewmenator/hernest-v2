@@ -42,6 +42,20 @@ export const MEMORY = { memories: [
   { id: "m3", status: "needs_confirmation", type: "routine", content: "Sam does Thursday pickup", confidence: "medium", sensitivity: "low", createdAt: "2026-12-01T00:00:00Z" },
 ] };
 
+// This week's dinners (Mon 30 Nov - Sun 6 Dec) and what's already on the list.
+export const MEALS = { mealPlan: { generatedAt: 0, days: [
+  { date: "2026-11-30", dayName: "Monday", dinner: "Chicken stir-fry" },
+  { date: "2026-12-01", dayName: "Tuesday", dinner: "Spaghetti bolognese" },
+  { date: "2026-12-02", dayName: "Wednesday", dinner: "Sheet-pan salmon and potatoes" },
+  { date: "2026-12-03", dayName: "Thursday", dinner: "Leftovers" },
+  { date: "2026-12-04", dayName: "Friday", dinner: "Homemade pizza" },
+  { date: "2026-12-05", dayName: "Saturday", dinner: "Beef tacos" },
+  { date: "2026-12-06", dayName: "Sunday", dinner: "Roast chicken and veg" },
+], shoppingList: [
+  { item: "Milk", quantity: "1 gallon", category: "dairy", checked: false },
+  { item: "Pizza dough", quantity: "2", category: "pantry", checked: true },
+] } };
+
 export const EVENTS = [
   { id: "google_e1", title: "Maya soccer", date: "2026-12-05", time: "10:00", endTime: "11:00", source: "google" },
   { id: "google_e2", title: "Call with school (Ms. Lee)", date: "2026-12-07", time: "13:00", endTime: "13:30", source: "google" },

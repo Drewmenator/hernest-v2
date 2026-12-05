@@ -40,6 +40,7 @@ export const ALLOWED_TOOLS = [
   "add_task", "complete_task",
   "get_events", "create_calendar_event", "change_calendar_event",
   "search_places", "present_choices",
+  "get_meal_plan", "plan_meals", "add_to_grocery_list",
   "add_calendar_event",
 ];
 

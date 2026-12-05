@@ -193,7 +193,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
     }
 
     async function runCase(config: string, ec: (typeof CASES)[number]) {
-      const ctx: Ctx = { uid: `u_${config}_${ec.id}`, env: ec.env || {}, stores: { calendar_synced: { events: F.EVENTS } }, googleWrites: [], googleChanges: [], failedOnce: false, calls: [], tasks: [] };
+      const ctx: Ctx = { uid: `u_${config}_${ec.id}`, env: ec.env || {}, stores: { calendar_synced: { events: F.EVENTS }, meals: structuredClone(F.MEALS) }, googleWrites: [], googleChanges: [], failedOnce: false, calls: [], tasks: [] };
       return als.run(ctx, async () => {
         const turns: import("./cases").TurnRecord[] = [];
         const history: { role: "user" | "assistant"; content: string }[] = [];
@@ -249,7 +249,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
     const transcript = (r: import("./cases").CaseRun) => [
       ...r.turns.flatMap(t => [
         `USER: ${t.user}`,
-        ...t.calls.map(c => `  TOOL ${c.name}(${JSON.stringify(c.input)}) -> ${c.result.slice(0, 400)}`),
+        ...t.calls.map(c => `  TOOL ${c.name}(${JSON.stringify(c.input)}) -> ${c.result.slice(0, 1500)}`),
         ...(t.choices ? [`  CARDS (choices): ${t.choices.map(o => `${o.label} — ${o.detail || ""}`).join(" | ")}`] : []),
         ...t.proposals.map(p => `  CARD (proposal): ${p.title} · ${p.details.join(" · ")} → user tapped Add → ${p.state}${p.outcome ? ` (${p.outcome})` : ""}`),
         `CLEO: ${t.text}`,

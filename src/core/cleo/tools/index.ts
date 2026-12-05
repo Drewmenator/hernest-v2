@@ -6,13 +6,15 @@ import type { ToolDef } from "../types";
 import { addTask, completeTask, removeTask, reopenTask } from "./tasks";
 import { getEvents, createCalendarEvent, deleteCalendarEvent, changeCalendarEvent, restoreCalendarEvent } from "./calendar";
 import { searchPlaces, presentChoices } from "./places";
+import { getMealPlan, planMeals, addToGroceryList, removeGroceryItems, restoreMealDays } from "./meals";
 
 export const REGISTRY: ToolDef[] = [
   addTask, completeTask,
   getEvents, createCalendarEvent, changeCalendarEvent,
   searchPlaces, presentChoices,
+  getMealPlan, planMeals, addToGroceryList,
   // undo handlers
-  removeTask, reopenTask, deleteCalendarEvent, restoreCalendarEvent,
+  removeTask, reopenTask, deleteCalendarEvent, restoreCalendarEvent, removeGroceryItems, restoreMealDays,
 ];
 
 const BY_NAME = new Map(REGISTRY.map(t => [t.name, t]));
