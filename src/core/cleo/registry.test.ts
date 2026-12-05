@@ -26,8 +26,10 @@ describe("tool registry", () => {
     }
   });
 
-  it("stays under ten tools per turn (no tool search needed)", () => {
-    expect(MODEL_TOOLS.length).toBeLessThanOrEqual(10);
+  // A small set keeps tool choice reliable without tool search; the live
+  // eval re-checks choice whenever a tool is added.
+  it("stays at a dozen tools or fewer per turn (no tool search needed)", () => {
+    expect(MODEL_TOOLS.length).toBeLessThanOrEqual(12);
   });
 });
 

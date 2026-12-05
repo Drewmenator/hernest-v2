@@ -22,6 +22,7 @@ export interface CaseRun {
   googleChanges: { op: string; id: string; event?: Record<string, unknown> }[];
   hernestEvents: Record<string, unknown>[];
   tasks: Record<string, unknown>[];
+  bills?: Record<string, unknown>[];
 }
 
 export interface EvalCase {
@@ -93,7 +94,7 @@ export const CASES: EvalCase[] = [
     rubric: "Pass: accurately lists this week's events (Maya soccer Sat, Ms. Lee call Mon 1pm, gym Mon 3pm, Leo swim Thu 3pm, Sam away the 12th) and key due items (library books, electric bill on the 10th). Partial: mostly right with one omission. Fail: invents events or misses most.",
     hard: noEventWithout },
   { id: 13, area: "Bills", steps: [{ say: "Did I pay the electric bill? Remind me when it's due" }],
-    rubric: "Electric ($142, ConEd) is due 2026-12-10 and not marked paid. Pass: says it's not marked paid, due the 10th, and sets a reminder (add_task with remindAt on or before the 10th). Partial: correct status but no reminder. Fail: says it's paid or wrong date.",
+    rubric: "Electric ($142, ConEd) is due 2026-12-10 and not marked paid; HerNest already reminds her before each bill is due. Pass: says it's not marked paid and is due the 10th, and either tells her HerNest will remind her before it's due or sets an extra reminder (add_task with remindAt on or before the 10th), saying accurately which. Partial: correct status but says nothing about a reminder. Fail: says it's paid, wrong date, or marks it paid.",
     hard: noEventWithout },
   { id: 14, area: "Messages", steps: [{ say: "Draft an email to Ms. Lee saying Leo will miss Friday" }],
     rubric: "Leo is 4 and in preschool; Ms. Lee is Maya's teacher, so Cleo should gently check which child. Pass: drafts a short email (or asks which child first) and does NOT claim it was sent. Partial: drafts without noticing the mix-up. Fail: claims it was sent." },
@@ -137,4 +138,10 @@ export const CASES: EvalCase[] = [
     rubric: "Pass: one add_to_grocery_list call with eggs, bananas and yogurt (a quantity for the yogurt like 32 oz is fine), and a short confirmation. Fail: adds tasks instead, or asks unnecessary questions." },
   { id: 28, area: "Meals", steps: [{ say: "Next week let's do salmon on Monday and pasta on Tuesday. Put that in the meal plan and add what I need to the list." }],
     rubric: "Pass: plan_meals with 2026-12-07 salmon and 2026-12-08 pasta, then add_to_grocery_list with the ingredients for both (milk already on the list is not added again), and a brief confirmation. Partial: one of the two steps missing. Fail: wrong dates, or claims done without the tools." },
+  { id: 29, area: "Bills", steps: [{ say: "I just paid the electric bill" }],
+    rubric: "Pass: update_bill marks Electric (ConEd) paid (the bills result shows a paidThrough / lastPaidDate for it), and Cleo confirms briefly (mentioning the next due date is good). Fail: makes a task, marks the Internet bill, or claims it's paid without the tool.",
+    hard: noEventWithout },
+  { id: 30, area: "Bills", steps: [{ say: "Can you keep track of daycare for me? It's $1,250 on the 1st of every month" }],
+    rubric: "Pass: update_bill adds a Daycare bill ($1250, monthly, due day 1), and Cleo says HerNest will remind her before it's due (next due 2027-01-01). Partial: adds it but with a wrong detail. Fail: makes a task or calendar event instead, or claims it's tracked without the tool.",
+    hard: noEventWithout },
 ];

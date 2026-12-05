@@ -26,6 +26,7 @@ interface Ctx {
   failedOnce: boolean;
   calls: { id: string; name: string; input: Record<string, unknown>; result: string }[];
   tasks: Record<string, unknown>[];
+  bills: Record<string, any>[];
 }
 const als = new AsyncLocalStorage<Ctx>();
 const cx = () => { const c = als.getStore(); if (!c) throw new Error("no eval context"); return c; };
@@ -43,9 +44,17 @@ vi.mock("firebase/firestore", () => ({
 vi.mock("../../householdItems", async () => {
   const { TASKS } = await import("./fixtures");
   return {
-    createItem: async (_u: string, _k: string, item: any) => { cx().tasks.push(item); },
-    listItems: async () => [...TASKS, ...cx().tasks],
-    removeItem: async () => {},
+    createItem: async (_u: string, k: string, item: any) => { (k === "bills" ? cx().bills : cx().tasks).push(item); },
+    listItems: async (_u: string, k: string) => (k === "bills" ? cx().bills : [...TASKS, ...cx().tasks]),
+    removeItem: async (_u: string, k: string, id: string) => { if (k === "bills") cx().bills = cx().bills.filter((b: any) => b.id !== id); },
+    mutateItem: async (_u: string, k: string, id: string, fn: (cur: any) => any) => {
+      const list = k === "bills" ? cx().bills : cx().tasks;
+      const i = list.findIndex((x: any) => x.id === id);
+      if (i < 0) return null;
+      const next = fn(list[i]);
+      if (next) list[i] = next;
+      return next;
+    },
   };
 });
 vi.mock("../../events", () => ({ bus: { publish: async () => {} } }));
@@ -193,7 +202,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
     }
 
     async function runCase(config: string, ec: (typeof CASES)[number]) {
-      const ctx: Ctx = { uid: `u_${config}_${ec.id}`, env: ec.env || {}, stores: { calendar_synced: { events: F.EVENTS }, meals: structuredClone(F.MEALS) }, googleWrites: [], googleChanges: [], failedOnce: false, calls: [], tasks: [] };
+      const ctx: Ctx = { uid: `u_${config}_${ec.id}`, env: ec.env || {}, stores: { calendar_synced: { events: F.EVENTS }, meals: structuredClone(F.MEALS) }, googleWrites: [], googleChanges: [], failedOnce: false, calls: [], tasks: [], bills: structuredClone(F.BILLS.bills) };
       return als.run(ctx, async () => {
         const turns: import("./cases").TurnRecord[] = [];
         const history: { role: "user" | "assistant"; content: string }[] = [];
@@ -242,6 +251,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
           googleChanges: ctx.googleChanges,
           hernestEvents: (ctx.stores.calendar?.events || []) as Record<string, unknown>[],
           tasks: ctx.tasks,
+          bills: ctx.bills,
         } satisfies import("./cases").CaseRun;
       });
     }
@@ -258,6 +268,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
       `RESULT: HerNest calendar events created: ${JSON.stringify(r.hernestEvents)}`,
       `RESULT: existing Google events changed after she confirmed (update = moved, delete = cancelled): ${JSON.stringify(r.googleChanges)}`,
       `RESULT: tasks created: ${JSON.stringify(r.tasks.map(t => ({ title: t.title, dueDate: t.dueDate, remindAt: t.remindAt, askedOf: t.askedOf, completed: t.completed })))}`,
+      `RESULT: bills now (changed from the start: ${JSON.stringify(F.BILLS.bills.map((b: any) => b.name))}): ${JSON.stringify((r.bills || []).map((b: any) => ({ name: b.name, amount: b.amount, cadence: b.cadence, dueDay: b.dueDay, dueDate: b.dueDate, paidThrough: b.paidThrough, lastPaidDate: b.lastPaidDate })))}`,
     ].join("\n");
 
     async function judge(ec: (typeof CASES)[number], r: import("./cases").CaseRun) {

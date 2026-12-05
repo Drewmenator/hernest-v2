@@ -41,6 +41,7 @@ export const ALLOWED_TOOLS = [
   "get_events", "create_calendar_event", "change_calendar_event",
   "search_places", "present_choices",
   "get_meal_plan", "plan_meals", "add_to_grocery_list",
+  "update_bill",
   "add_calendar_event",
 ];
 
