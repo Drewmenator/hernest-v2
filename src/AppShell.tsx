@@ -49,7 +49,11 @@ const EB = ({ name, children }: { name: string; children: React.ReactNode }) => 
 // Screens
 import { TodayScreen }      from "./modules/home/TodayScreen";
 import { lastMeSegment }    from "./modules/me/meSegment";
-import { CleoScreen }       from "./modules/cleo/CleoScreen";
+// Cleo is its own chunk (its agent, memory and context code are large) and
+// is fetched in the background right after startup, so the tab still opens
+// instantly without holding up the first paint.
+const loadCleo = () => import("./modules/cleo/CleoScreen");
+const CleoScreen = React.lazy(() => loadCleo().then(m => ({ default: m.CleoScreen })));
 const PlanScreen = React.lazy(() => import("./modules/plan/PlanScreen").then(m => ({ default: m.PlanScreen })));
 // The "budget" tab is now Bills (Oct 2026 redesign). The old Budget screens
 // were deleted in simplify phase 3; their saved data is untouched.
@@ -68,6 +72,10 @@ const SettingsScreen = React.lazy(() => import("./modules/settings/SettingsScree
 const UpgradeScreen = React.lazy(() => import("./modules/upgrade/UpgradeScreen").then(m => ({ default: m.UpgradeScreen })));
 
 export function AppShell() {
+  React.useEffect(() => {
+    const t = setTimeout(() => { loadCleo().catch(() => { /* retried when the tab opens */ }); }, 1500);
+    return () => clearTimeout(t);
+  }, []);
   const activeTab = useStore(s => s.activeTab);
   const setActiveTab = useStore(s => s.setActiveTab);
 
