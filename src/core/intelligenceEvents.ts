@@ -14,7 +14,10 @@
 
 import { bus } from "./events";
 import { invalidateCache, clearUserCache } from "./contextRetrieval";
-import { proposeMemory } from "./memoryServiceV2";
+import type { proposeMemory as ProposeMemory } from "./memoryServiceV2";
+
+// Loaded when first needed, so the memory service stays out of the start-up bundle.
+const proposeMemory: typeof ProposeMemory = (...args) => import("./memoryServiceV2").then(m => m.proposeMemory(...args));
 
 // ─── Main setup function ──────────────────────────────────────────
 export function connectIntelligenceLayer(userId: string): () => void {

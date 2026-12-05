@@ -7,7 +7,6 @@ import { loadData } from "./firebase";
 import { summariseBills, type Bill } from "./bills";
 import { currencySymbol } from "../shared/utils/money";
 import { daysUntilBirthday, todayLocal } from "./dateAwareness";
-import { buildMemoryContextV2 } from "./memoryServiceV2";
 import { buildHouseholdSnapshot } from "./household/householdSnapshot";
 import { readWearable, vsUsual, type WearableDay } from "./wellnessAutoTrack";
 import type { HouseholdSnapshot } from "./store";
@@ -227,7 +226,8 @@ export async function buildAppContext(
 
   console.log("[Context] data loaded:", { tasks: !!tasksData, thrive: !!thriveData });
 
-  const memoryCtx = await buildMemoryContextV2(userId, { maxResults: 10 }).catch(() => "");
+  // Loaded here, not at start-up: keeps the memory service out of the first bundle.
+  const memoryCtx = await import("./memoryServiceV2").then(m => m.buildMemoryContextV2(userId, { maxResults: 10 })).catch(() => "");
 
   // ── Tasks ───────────────────────────────────────────────────────
   const allTasks = (tasksData?.tasks as any[]) || [];
