@@ -60,6 +60,8 @@ const PlanScreen = React.lazy(() => import("./modules/plan/PlanScreen").then(m =
 // The "budget" tab is now Bills (Oct 2026 redesign). The old Budget screens
 // were deleted in simplify phase 3; their saved data is untouched.
 const BillsScreen = React.lazy(() => import("./modules/bills/BillsScreen").then(m => ({ default: m.BillsScreen })));
+// The week's recap: what got handled (opened from Today and the Sunday push).
+const HandledScreen = React.lazy(() => import("./modules/home/HandledScreen").then(m => ({ default: m.HandledScreen })));
 const BriefingScreen = React.lazy(() => import("./modules/briefing/BriefingScreen").then(m => ({ default: m.BriefingScreen })));
 // Me tab: Wellness (Thrive) and Style, shown as they are.
 const MeScreen = React.lazy(() => import("./modules/me/MeScreen").then(m => ({ default: m.MeScreen })));
@@ -104,6 +106,7 @@ export function AppShell() {
       case "style":    return <EB name="Me"><MeScreen segment="style" /></EB>;
       case "you":      return <EB name="Me"><MeScreen segment="you" /></EB>;
       case "briefing": return <EB name="Briefing"><BriefingScreen /></EB>;
+      case "handled":  return <EB name="Handled"><HandledScreen /></EB>;
       case "trips":    return <EB name="Trips"><TripsScreen /></EB>;
       case "circle":   return <EB name="Circle"><CircleScreen /></EB>;
       case "calendar": return <EB name="Calendar"><CalendarScreen /></EB>;

@@ -1,6 +1,6 @@
 // Screens that aren't tabs, and the tab they belong to.
 const PARENT: Record<string, string> = {
-  briefing: "home", trips: "home", upgrade: "home", circle: "home",
+  briefing: "home", handled: "home", trips: "home", upgrade: "home", circle: "home",
   calendar: "plan",
   // The Fridge Door (photos of family paper) is reached from Cleo.
   fridge: "cleo",
