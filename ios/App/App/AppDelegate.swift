@@ -1,6 +1,7 @@
 import UIKit
 import Capacitor
 import FirebaseCore
+import WebKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -40,7 +41,44 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
     }
 
+    // MARK: - Capture from anywhere (the Fridge Door)
+    //
+    // Long-press the app icon > "Snap a flyer" (UIApplicationShortcutItems in
+    // Info.plist), or open hernest://capture. Both tell the web app to open
+    // the Fridge Door's capture screen. iOS calls this for a cold launch too
+    // (after didFinishLaunching), so one handler covers both.
+    func application(_ application: UIApplication, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        let isCapture = shortcutItem.type.hasSuffix(".capture")
+        if isCapture { openCapture() }
+        completionHandler(isCapture)
+    }
+
+    // Leaves a note on `window` (read by the web app when it has loaded, see
+    // src/modules/capture/openFridge.ts) and fires an event (for when it is
+    // already open). On a cold launch the page isn't there yet, so this waits
+    // for it, checking a few times a second for up to about 15 seconds.
+    private func openCapture(askedAt: Date = Date(), attempt: Int = 0) {
+        guard let bridgeVC = window?.rootViewController as? CAPBridgeViewController,
+              let webView = bridgeVC.webView,
+              !webView.isLoading,
+              webView.url != nil else {
+            if attempt < 50 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    self?.openCapture(askedAt: askedAt, attempt: attempt + 1)
+                }
+            }
+            return
+        }
+        let at = Int(askedAt.timeIntervalSince1970 * 1000)
+        let js = "window.__hnQuickAction={type:'capture',at:\(at)};window.dispatchEvent(new Event('hernest:quickaction'));"
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        if url.scheme == "hernest", url.host == "capture" {
+            openCapture()
+            return true
+        }
         // Called when the app was launched with a url. Feel free to add additional processing here,
         // but if you want the App API to support tracking app url opens, make sure to keep this call
         return ApplicationDelegateProxy.shared.application(app, open: url, options: options)

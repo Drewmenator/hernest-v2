@@ -10,7 +10,7 @@ import { useStore } from "../../core/store";
 import { subscribeItems, createItem, updateItem, removeItem, mutateItem, changedFields } from "../../core/householdItems";
 import { Emoji, PageTitle, Card, SectionHeader, ListRow, StatusChip, Button, TextButton, EmptyState, Skeleton, SkeletonRows, GlowCard, HeroNumber, Headline, Detail, BarsChart, TipText } from "../../shared/components";
 import { showUndoToast } from "../../shared/components/undoToast";
-import { PlusIcon, CameraIcon, EditIcon, BudgetIcon } from "../../shared/components/Icons";
+import { PlusIcon, CameraIcon, EditIcon, BudgetIcon, CheckIcon } from "../../shared/components/Icons";
 import { formatMoney } from "../../shared/utils/money";
 import {
   type Bill, type BillGroup, groupOf, dueLabel, displayAmount,
@@ -26,10 +26,14 @@ import { BillImport } from "./BillImport";
 import { inputStyle } from "./billsStyle";
 import { BillIcon } from "./BillIcon";
 import { haptic } from "../../shared/haptics";
+import { prefersReducedMotion } from "../../shared/motion";
 import { loadData, saveData } from "../../core/firebase";
+import { takeBillPrefill } from "../capture/openFridge";
 import { pendingReceipts, withStatus, draftFromReceipt, receiptKey, type MailReceipt, type ReceiptStatus } from "./mailReceipts";
 
 const SETUP_DONE_KEY = "hn_bills_setup_seen";
+// How long the "paid" tick stays on the row before the bill moves on.
+const PAID_MOMENT_MS = 650;
 
 const GROUPS: { id: BillGroup; label: string }[] = [
   { id: "check",   label: "Did autopay go through?" },
@@ -44,7 +48,7 @@ type View =
   | { kind: "list" }
   | { kind: "setup" }
   | { kind: "import"; mode: "screenshot" | "text" }
-  | { kind: "edit"; bill: Bill | null; draft?: Partial<Bill>; fromReceipt?: string };
+  | { kind: "edit"; bill: Bill | null; draft?: Partial<Bill>; fromReceipt?: string; fromCapture?: string };
 
 // Bring a stored bill up to date: give older bills an addedOn (so their past
 // repeats never count as missed). Autopay is never ticked off here: it waits
@@ -79,6 +83,7 @@ export function BillsScreen() {
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState<View>({ kind: "list" });
   const [payingId, setPayingId] = useState<string | null>(null);
+  const [justPaidId, setJustPaidId] = useState<string | null>(null);   // the row showing its "paid" tick
   const [payAmount, setPayAmount] = useState("");
   const [showPaid, setShowPaid] = useState(false);
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -172,14 +177,22 @@ export function BillsScreen() {
     if (!uid) return;
     const amt = withAmount ? parseFloat(payAmount) : undefined;
     setPayingId(null);
+    // A small "paid" moment: the tick lands on the row first, then the bill
+    // is saved and moves on. Skipped for people who prefer less motion.
+    if (!prefersReducedMotion()) {
+      haptic("success");
+      setJustPaidId(b.id);
+      await new Promise(r => setTimeout(r, PAID_MOMENT_MS));
+    }
     try {
       const r = await payBill(uid, b, amt && amt > 0 ? amt : undefined);
+      setJustPaidId(null);
       if (r.status === "already") { toast(`${b.name} is already marked paid`); return; }
-      haptic("success");
+      if (prefersReducedMotion()) haptic("success");
       showUndoToast(`${b.name} marked as paid`, () => {
         undoBillPayment(uid, r.bill, r.due).catch(() => toast.error("Couldn't undo. Try again."));
       });
-    } catch { toast.error("Couldn't save. Try again."); }
+    } catch { setJustPaidId(null); toast.error("Couldn't save. Try again."); }
   };
 
   // ── Autopay checks ─────────────────────────────────────────────
@@ -218,6 +231,17 @@ export function BillsScreen() {
     handle();
     return onBillFocus(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
+
+  // ── Opened from the Fridge Door ────────────────────────────────
+  // Cleo read a bill off a photo: open the form filled in for her to check.
+  // Nothing is saved until she taps Add bill.
+  useEffect(() => {
+    if (!loaded) return;
+    const p = takeBillPrefill();
+    // Taken once from storage when the list is ready, so this can't loop.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (p) setView({ kind: "edit", bill: null, draft: { ...p.draft, captureId: p.captureId }, fromCapture: p.captureId });
   }, [loaded]);
 
   // ── Sub-views ──────────────────────────────────────────────────
@@ -262,10 +286,17 @@ export function BillsScreen() {
           // recorded meanwhile is kept.
           const before = view.bill && bills.some(x => x.id === b.id) ? view.bill : null;
           const exists = !!before;
+          // A bill read off a Fridge Door photo keeps a link to that photo.
+          const fromCapture = !before ? view.fromCapture : undefined;
+          if (fromCapture) b = { ...b, source: "screenshot", captureId: fromCapture };
           try {
             if (uid) await (before
               ? updateItem(uid, "bills", b.id, changedFields(before as never, b as never))
               : createItem(uid, "bills", b));
+            if (uid && fromCapture) {
+              const saved = b;
+              void import("../capture/captureStore").then(m => m.linkBill(uid, fromCapture, saved)).catch(() => {});
+            }
           } catch {
             toast.error("Couldn't save. This bill may have been removed on another phone.");
             setView({ kind: "list" });
@@ -327,6 +358,7 @@ export function BillsScreen() {
                 bill={b}
                 now={now}
                 paying={payingId === b.id}
+                justPaid={justPaidId === b.id}
                 highlight={highlightId === b.id}
                 payAmount={payAmount}
                 setPayAmount={setPayAmount}
@@ -457,8 +489,11 @@ function SummaryCard({ overdue, count, total, autopay, toCheck, next, now, days,
   );
 }
 
-function BillRow({ bill, now, first, paying, highlight, payAmount, setPayAmount, onOpen, onPay, onConfirm, onCancelPay, onConfirmAuto, onAutoFailed }: {
-  bill: Bill; now: Date; first: boolean; paying: boolean; highlight?: boolean; payAmount: string; setPayAmount: (v: string) => void;
+// One bill, kept quiet: its name and amount carry the row, and everything
+// else (when it's due, autopay, what's wrong) is one muted line underneath.
+// The section heading already says which group it is in, so no chips here.
+function BillRow({ bill, now, first, paying, justPaid, highlight, payAmount, setPayAmount, onOpen, onPay, onConfirm, onCancelPay, onConfirmAuto, onAutoFailed }: {
+  bill: Bill; now: Date; first: boolean; paying: boolean; justPaid?: boolean; highlight?: boolean; payAmount: string; setPayAmount: (v: string) => void;
   onOpen: () => void; onPay: () => void; onConfirm: (withAmount: boolean) => void; onCancelPay: () => void;
   onConfirmAuto: () => void; onAutoFailed: () => void;
 }) {
@@ -474,41 +509,42 @@ function BillRow({ bill, now, first, paying, highlight, payAmount, setPayAmount,
   const shortDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
   // Status in words. Autopay is "scheduled", never "paid", until confirmed.
-  const chip = group === "check" ? <StatusChip status="dueSoon">Not confirmed</StatusChip>
-    : group === "overdue" ? <StatusChip status="overdue">Overdue</StatusChip>
-    : group === "nodate" ? <StatusChip status="neutral">No date</StatusChip>
-    : bill.autopay ? <StatusChip status="autopay">{soon ? "Autopay scheduled" : "Autopay"}</StatusChip>
-    : soon ? <StatusChip status="unpaid">Unpaid</StatusChip>
-    : null;
+  const detail = justPaid ? "Paid. One less thing."
+    : group === "check"
+      ? (checkDates.length > 1 ? `Autopay was due ${shortDate(checkDates[0])} and ${checkDates.length - 1} more time${checkDates.length > 2 ? "s" : ""}` : `Autopay was due ${shortDate(checkDates[0])}`)
+    : ap === "failed" ? `${label} · autopay didn't go through`
+    : bill.autopay && group !== "nodate" ? `${label} · ${soon ? "autopay scheduled" : "autopay"}`
+    : label;
+  const detailColor = justPaid ? T.householdInk : group === "overdue" ? T.danger : undefined;
 
   return (
     <div id={`bill-${bill.id}`} style={{ borderRadius: 12, boxShadow: highlight ? `0 0 0 2px ${T.action}` : "none", transition: "box-shadow .4s ease" }}>
       <ListRow divider={!first}
-        onClick={paying ? undefined : onOpen}
+        onClick={paying || justPaid ? undefined : onOpen}
         ariaLabel={`Edit ${bill.name}`}
-        leading={<BillIcon name={bill.name} />}
-        title={bill.name}
-        detail={group === "check"
-          ? (checkDates.length > 1 ? `Autopay was due ${shortDate(checkDates[0])} and ${checkDates.length - 1} more time${checkDates.length > 2 ? "s" : ""}` : `Autopay was due ${shortDate(checkDates[0])}`)
-          : ap === "failed" ? `${label} · autopay didn't go through` : label}
-        trailing={
-          <div style={{ textAlign: "right", flexShrink: 0 }}>
-            {amount ? <div style={amountStyle}>{estimate ? "about " : ""}{formatMoney(amount)}</div> : null}
-            {chip && <div style={{ marginTop: 4 }}>{chip}</div>}
+        leading={justPaid ? <PaidTick /> : <BillIcon name={bill.name} />}
+        title={<span style={{ color: justPaid ? T.text2 : T.text, transition: "color .3s ease" }}>{bill.name}</span>}
+        detail={<span role={justPaid ? "status" : undefined} style={detailColor ? { color: detailColor, fontWeight: 600 } : undefined}>{detail}</span>}
+        trailing={amount ? (
+          <div style={{ ...amountStyle, color: justPaid ? T.text2 : T.text, flexShrink: 0, textAlign: "right" }}>
+            {estimate && <span style={{ fontSize: TYPE.support, fontWeight: 500, color: T.text2 }}>about </span>}{formatMoney(amount)}
           </div>
-        } />
-      {group === "check" && (
+        ) : undefined} />
+      {!justPaid && group === "check" && (
         <div style={{ display: "flex", justifyContent: "flex-end", gap: S.sm, margin: "-4px 0 12px", flexWrap: "wrap" }}>
           <Button size="sm" variant="secondary" onClick={onAutoFailed} style={{ width: "auto" }} ariaLabel={`${bill.name} autopay didn't go through`}>It didn't go through</Button>
           <Button size="sm" onClick={onConfirmAuto} style={{ width: "auto" }} ariaLabel={`Confirm ${bill.name} autopay was paid`}>Confirm paid</Button>
         </div>
       )}
-      {canPay && payByHand && !paying && (
-        <div style={{ display: "flex", justifyContent: "flex-end", margin: "-4px 0 12px" }}>
-          <Button size="sm" variant={soon ? "primary" : "secondary"} onClick={onPay} style={{ width: "auto" }} ariaLabel={`Mark ${bill.name} as paid`}>Mark as paid</Button>
+      {/* Only an overdue bill gets the loud button; the rest ask quietly. */}
+      {!justPaid && canPay && payByHand && !paying && (
+        <div style={{ display: "flex", justifyContent: "flex-end", margin: soon ? "-4px 0 12px" : "-10px 0 2px" }}>
+          {soon
+            ? <Button size="sm" variant={group === "overdue" ? "primary" : "gentle"} onClick={onPay} style={{ width: "auto" }} ariaLabel={`Mark ${bill.name} as paid`}>Mark as paid</Button>
+            : <button onClick={onPay} aria-label={`Mark ${bill.name} as paid`} style={{ background: "none", border: "none", padding: "0 2px", minHeight: 44, fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 600, color: T.action, cursor: "pointer", touchAction: "manipulation" }}>Mark as paid</button>}
         </div>
       )}
-      {group === "nodate" && (
+      {!justPaid && group === "nodate" && (
         <div style={{ display: "flex", justifyContent: "flex-end", margin: "-4px 0 12px" }}>
           <Button size="sm" variant="gentle" onClick={onOpen} style={{ width: "auto" }}>Add a due date</Button>
         </div>
@@ -527,6 +563,19 @@ function BillRow({ bill, now, first, paying, highlight, payAmount, setPayAmount,
         </div>
       )}
     </div>
+  );
+}
+
+// The tick that lands where the bill's icon was: a soft ring opens out and
+// the check pops in. With reduced motion it simply appears.
+function PaidTick({ size = 36 }: { size?: number }) {
+  return (
+    <span aria-hidden="true" style={{ position: "relative", width: size, height: size, flexShrink: 0, display: "inline-grid", placeItems: "center" }}>
+      <span style={{ position: "absolute", inset: 0, borderRadius: "50%", background: T.householdInk, animation: "hnPaidRing .6s ease-out both" }} />
+      <span style={{ position: "relative", width: size, height: size, borderRadius: "50%", background: T.householdInk, display: "grid", placeItems: "center", animation: "hnPaidPop .42s cubic-bezier(.2,.9,.3,1.2) both" }}>
+        <CheckIcon size={Math.round(size * 0.5)} color={T.onAction} strokeWidth={3} />
+      </span>
+    </span>
   );
 }
 

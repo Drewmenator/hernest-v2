@@ -105,6 +105,13 @@ service cloud.firestore {
                             && onlyAssigneeAnswers(col);
     }
 
+    // Fridge Door captures (a photo of a flyer, slip, invite or bill, and
+    // what it became): shared with the household like tasks and bills. The
+    // photo itself is in Storage under the same path (see storage.rules).
+    match /users/{ownerUid}/captures/{captureId} {
+      allow read, write: if isMember(ownerUid);
+    }
+
     // Task ownership: a task given to another adult can only be marked
     // accepted or declined by that person, so nobody else (and no assistant
     // acting for the asker) can make it look handled.

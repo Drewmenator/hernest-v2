@@ -1,10 +1,10 @@
 // ─── Non-component helpers for the Bills screens ───────────────────
 import type React from "react";
-import { T, F } from "../../config/theme";
+import { T, F, rem } from "../../config/theme";
 
 export const inputStyle: React.CSSProperties = {
   width: "100%", boxSizing: "border-box", background: T.sand, border: `1.5px solid ${T.linen}`,
-  borderRadius: 12, padding: "12px 14px", fontFamily: F.sans, fontSize: 16, color: T.esp,
+  borderRadius: 12, padding: "12px 14px", fontFamily: F.sans, fontSize: rem(16), color: T.esp,
   outline: "none", marginBottom: 10,
 };
 

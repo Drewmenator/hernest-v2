@@ -26,4 +26,14 @@ export async function mutateItem(_u: string, k: Kind, id: string, fn: (cur: Any)
   if (next) { lists[k] = lists[k].map(x => x.id === id ? next : x); emit(k); }
   return next;
 }
+export async function mutateItems(_u: string, k: Kind, ids: string[], fn: (cur: Any) => Any) {
+  const out: Any[] = [];
+  lists[k] = lists[k].map(x => {
+    const next = ids.includes(x.id) ? fn(x) : null;
+    if (next) out.push(next);
+    return next || x;
+  });
+  if (out.length) emit(k);
+  return out;
+}
 export const clearItemsCache = () => {};

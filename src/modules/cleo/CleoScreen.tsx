@@ -1,10 +1,10 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { trackEvent } from "../../core/analytics";
-import { T, F, TYPE, ATMOS, ATMOS_TEXT2, SHADOWS, alpha } from "../../config/theme";
+import { T, F, TYPE, ATMOS, ATMOS_TEXT2, SHADOWS, alpha, rem } from "../../config/theme";
 import { useStore, type HouseholdSnapshot } from "../../core/store";
 import { todayLocal } from "../../core/dateAwareness";
 import { Spinner, CleoActionCard, GlowCard, Headline, Detail } from "../../shared/components";
-import { Target, HeartHandshake, Wallet, CalendarDays, MessageCircleHeart, SquarePen, ThumbsUp, ThumbsDown } from "lucide-react";
+import { Target, HeartHandshake, Wallet, CalendarDays, MessageCircleHeart, SquarePen, ThumbsUp, ThumbsDown, Moon, Receipt, Cake, Plane, Sofa, RotateCw, Refrigerator, type LucideIcon } from "lucide-react";
 import { SparkleIcon, MicIcon, ArrowUpIcon, StopIcon, CameraIcon } from "../../shared/components/Icons";
 import { askCleoTurn } from "../../core/aiOrchestrator";
 import type { AgentTurnExtras } from "../../core/cleo/types";
@@ -15,13 +15,19 @@ import { saveData, loadData } from "../../core/firebase";
 import { buildHouseholdSnapshot } from "../../core/household/householdSnapshot";
 import toast from "react-hot-toast";
 import { CLEO_PREFILL_KEY } from "../../shared/utils/openCleo";
+import { openFridge } from "../capture/openFridge";
 import { MemorySuggestionCard } from "./MemorySuggestionCard";
 import type { HouseholdMemory } from "../../core/memoryServiceV2";
-
-interface Msg { role: "user"|"assistant"; content: string; type?: "text"|"task-suggestion"|"crisis"; tasks?: ExtractedTask[]; agent?: AgentTurnExtras; }
-interface ExtractedTask { id: string; title: string; category: string; dueDate?: string; confidence: number; }
-
 import { crisisReply } from "../../core/crisis";
+import { withTimeout } from "../../core/timeout";
+import { loadUpcomingEvents } from "../../core/upcomingEvents";
+import type { Bill } from "../../core/bills";
+import { CleoSteps } from "./CleoSteps";
+import { applyStep, settleSteps, changedSomething, type ChatStep } from "./steps";
+import { type Msg, type ExtractedTask, sessionKey, legacySessionKey, serializeSession, readSavedSession, historyFor, isBlank } from "./chatSession";
+import { errorKind, errorLine } from "./chatErrors";
+import { pickStarters, billsToMention, birthdaysToMention, type StarterIcon } from "./starters";
+import { initialVoiceKind, detectVoice, startListening, voiceProblemLine, type VoiceKind, type VoiceSession } from "./voice";
 
 function getTimeOfDay() {
   const h = new Date().getHours();
@@ -31,13 +37,10 @@ function getTimeOfDay() {
   return "night";
 }
 
-const QUICK_REPLIES = [
-  { text: "What should I focus on today?", Icon: Target },
-  { text: "I'm feeling overwhelmed", Icon: HeartHandshake },
-  { text: "Are we on track financially?", Icon: Wallet },
-  { text: "Help me plan my week", Icon: CalendarDays },
-  { text: "I need to vent", Icon: MessageCircleHeart },
-];
+const STARTER_ICONS: Record<StarterIcon, LucideIcon> = {
+  today: Target, tomorrow: Moon, bill: Receipt, birthday: Cake, trip: Plane,
+  evening: Sofa, week: CalendarDays, heart: HeartHandshake, vent: MessageCircleHeart, money: Wallet,
+};
 
 // The household snapshot (trip countdown, calendar load) is reused for 10
 // minutes on the same local day, then rebuilt.
@@ -49,16 +52,15 @@ function snapshotIsFresh(snap: HouseholdSnapshot, now: Date = new Date()): boole
   return age >= 0 && age < SNAPSHOT_MAX_AGE_MS && todayLocal(built) === todayLocal(now);
 }
 
-// The chat kept for this app session, tagged with the local day it was saved.
-// Older saves were a plain list of messages with no day, so they count as stale.
-interface SavedSession { date: string; msgs: Msg[] }
-function readSavedSession(raw: string | null, today: string = todayLocal()): Msg[] | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as SavedSession | Msg[] | null;
-    if (!parsed || Array.isArray(parsed)) return null;
-    return parsed.date === today && Array.isArray(parsed.msgs) && parsed.msgs.length ? parsed.msgs : null;
-  } catch { return null; }
+// One turn sent to Cleo: her words, what the model is told, and the chat
+// before it.
+interface Turn {
+  msg: string;
+  modelText?: string;
+  runId?: string;
+  image?: { mediaType: string; data: string } | null;
+  prior: Msg[];
+  userMsg: Msg;
 }
 
 // Cleo's mark: the sparkle inside a soft halo of light. Large in the
@@ -75,12 +77,46 @@ function CleoMark({ size = 32 }: { size?: number }) {
   );
 }
 
+// One speech bubble. Bold (**like this**) is the only formatting she uses.
+function Bubble({ text, mine = false, crisis = false }: { text: string; mine?: boolean; crisis?: boolean }) {
+  return (
+    <div style={{
+      background: mine ? T.action : crisis ? T.personalBg : T.surface,
+      border: mine ? "none" : `1px solid ${crisis ? alpha(T.personalInk, 0.2) : T.hairline}`,
+      borderRadius: mine ? "22px 22px 8px 22px" : "8px 22px 22px 22px",
+      padding: "12px 16px",
+      boxShadow: mine ? `0 6px 16px -8px ${alpha(T.action, 0.6)}` : SHADOWS.sm,
+    }}>
+      {text.split("\n").filter(l=>l.trim()).map((line,j,arr)=>{
+        const parts = line.split(/\*\*(.*?)\*\*/g);
+        return (
+          <p key={j} style={{ fontFamily:F.sans, fontSize:TYPE.body, color:mine?T.onAction:T.text, margin:j===arr.length-1?0:"0 0 8px", lineHeight:1.5 }}>
+            {parts.map((part,pi) => pi%2===1 ? <strong key={pi}>{part}</strong> : part)}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+const chip: React.CSSProperties = {
+  display:"inline-flex", alignItems:"center", gap:6, maxWidth:"100%", minHeight:32, padding:"4px 12px", borderRadius:99,
+  border:`1px solid ${T.glass}`, background:T.cleoBg, fontFamily:F.sans, fontSize:rem(13), fontWeight:600, color:T.text,
+  cursor:"pointer", touchAction:"manipulation", textAlign:"left",
+};
+
 export function CleoScreen() {
-  const { user, profile, householdSnapshot, setHouseholdSnapshot } = useStore();
+  const { user, profile, familyMembers, householdSnapshot, setHouseholdSnapshot } = useStore();
   const [msgs, setMsgs]       = useState<Msg[]>([]);
   const [input, setInput]     = useState("");
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
+  // What she's waiting on: Cleo's steps so far and her words as they arrive.
+  // Kept apart from the messages, so an empty bubble is never drawn.
+  const [live, setLive] = useState<{ text: string; steps: ChatStep[] } | null>(null);
+  // The photo sent with the last message. Held in memory only, so Try again
+  // can send it again; it is never saved with the chat.
+  const [lastPhoto, setLastPhoto] = useState<{ mediaType: string; data: string } | null>(null);
   const [pendingTasks, setPendingTasks] = useState<ExtractedTask[]>([]);
   const [feedback, setFeedback] = useState<Record<number, "up"|"down">>({});
   const [householdCtxStr, setHouseholdCtxStr] = useState<string>("");
@@ -88,6 +124,11 @@ export function CleoScreen() {
   const [memSuggestions, setMemSuggestions] = useState<HouseholdMemory[]>([]);
   const memSuggestionsRef = useRef<HouseholdMemory[]>([]);
   const chatStartedAt = useRef(new Date().toISOString());
+  // The day this chat belongs to. It is saved under that day, so a chat left
+  // open past midnight still starts fresh on the next visit.
+  const chatDay = useRef(todayLocal());
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef  = useRef<HTMLTextAreaElement>(null);
 
@@ -149,17 +190,22 @@ export function CleoScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per signed-in user; freshSnapshot is re-created every render.
   }, [user?.uid]);
 
-  // ── Session restore ───────────────────────────────────────────────
-  // Only today's chat comes back; yesterday's (and its "Good morning") is dropped.
+  // ── Today's chat ──────────────────────────────────────────────────
+  // Kept on this device for the day (see chatSession), so it's still here
+  // after a tab switch or reopening the app. Yesterday's (and its "Good
+  // morning") is dropped.
   useEffect(() => {
-    const key = `cleo_session_${user?.uid}`;
+    const key = sessionKey(user?.uid || "");
     let saved: string | null = null;
-    try { saved = sessionStorage.getItem(key); } catch { /* private mode */ }
+    try {
+      saved = localStorage.getItem(key);
+      sessionStorage.removeItem(legacySessionKey(user?.uid || ""));   // where it lived before
+    } catch { /* private mode */ }
     const restored = readSavedSession(saved);
     // Restored once per user from storage, so this can't loop.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (restored) { setMsgs(restored); return; }
-    if (saved) { try { sessionStorage.removeItem(key); } catch { /* private mode */ } }
+    if (saved) { try { localStorage.removeItem(key); } catch { /* private mode */ } }
     // Build proactive opening based on household state
     const buildProactiveOpening = async () => {
       try {
@@ -224,6 +270,21 @@ export function CleoScreen() {
     });
   }, [user?.uid]);
 
+  // A small "Saved: ..." chip under her latest reply, linking to What Cleo knows.
+  const noteSaved = (text: string) => {
+    if (!text) return;
+    setMsgs(p => {
+      for (let i = p.length - 1; i >= 0; i--) {
+        if (p[i].role === "assistant" && !p[i].error) {
+          const copy = p.slice();
+          copy[i] = { ...p[i], saved: [...(p[i].saved || []), text] };
+          return copy;
+        }
+      }
+      return p;
+    });
+  };
+
   const answerMemory = async (m: HouseholdMemory, remember: boolean) => {
     if (!user?.uid) return;
     setMemSuggestions(p => p.filter(x => x.id !== m.id));
@@ -231,7 +292,7 @@ export function CleoScreen() {
       const { confirmMemory, rejectMemory } = await import("../../core/memoryServiceV2");
       if (remember) {
         await confirmMemory(user.uid, m.id);
-        toast.success("Got it. I'll remember that.");
+        noteSaved(String(m.content ?? "").trim());
       } else {
         await rejectMemory(user.uid, m.id);
       }
@@ -246,33 +307,67 @@ export function CleoScreen() {
     if (msgs.length <= 1 && !loading) return;
     const log = bottomRef.current?.parentElement;
     if (log) log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
-  }, [msgs, loading, memSuggestions.length]);
+  }, [msgs, loading, live, memSuggestions.length]);
 
   useEffect(() => {
     if (user?.uid && msgs.length > 1) {
-      try {
-        sessionStorage.setItem(`cleo_session_${user.uid}`, JSON.stringify({ date: todayLocal(), msgs } satisfies SavedSession));
-      } catch { /* private mode or full */ }
+      try { localStorage.setItem(sessionKey(user.uid), serializeSession(msgs, chatDay.current)); } catch { /* private mode or full */ }
     }
   }, [msgs, user?.uid]);
 
-  const startVoice = () => {
-    type Recognition = { continuous: boolean; interimResults: boolean; lang: string; onstart: () => void; onend: () => void; onerror: () => void; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void };
-    const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-    const SpeechRecognition = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SpeechRecognition) { toast.error("Voice not supported on this browser"); return; }
-    const recognition = new SpeechRecognition();
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.lang = "en-US";
-    recognition.onstart  = () => setRecording(true);
-    recognition.onend    = () => setRecording(false);
-    recognition.onerror  = () => setRecording(false);
-    recognition.onresult = (e) => {
-      const transcript = e.results[0][0].transcript;
-      if (transcript.trim()) send(transcript.trim());
-    };
-    recognition.start();
+  // ── Opening chips ────────────────────────────────────────────────
+  // Picked from the time of day and what's coming up (see starters). The
+  // time and defaults show at once; a bill due or a free evening joins when
+  // the household has loaded.
+  const [hour] = useState(() => new Date().getHours());
+  const [home, setHome] = useState<{ bills?: { name: string; days: number }[]; eventsToday?: { time?: string }[] }>({});
+  useEffect(() => {
+    if (!user?.uid) return;
+    const uid = user.uid;
+    let on = true;
+    Promise.all([
+      withTimeout(loadData(uid, "bills"), 4000, null),
+      withTimeout(loadUpcomingEvents(uid, 1), 4000, null),
+    ]).then(([billsDoc, events]) => {
+      if (!on) return;
+      setHome({
+        ...(billsDoc ? { bills: billsToMention(((billsDoc.bills as Bill[]) || []).filter(b => b && b.name), uid) } : {}),
+        ...(events ? { eventsToday: events.map(e => ({ time: e.time })) } : {}),
+      });
+    }).catch(() => { /* the defaults are already showing */ });
+    return () => { on = false; };
+  }, [user?.uid]);
+  const starters = useMemo(() => pickStarters({
+    hour,
+    bills: home.bills,
+    eventsToday: home.eventsToday,
+    birthdays: birthdaysToMention(familyMembers || []),
+    trip: householdSnapshot?.upcomingTrip,
+    stress: householdSnapshot?.householdStressLevel,
+  }), [hour, home, familyMembers, householdSnapshot]);
+
+  // ── Voice ────────────────────────────────────────────────────────
+  // The phone's own speech recognition in the app, the browser's on the web;
+  // the mic is hidden where there is neither (see voice).
+  const [voice, setVoice] = useState<VoiceKind>(initialVoiceKind);
+  const voiceSession = useRef<VoiceSession | null>(null);
+  const sendRef = useRef<(text?: string) => void>(() => {});
+  useEffect(() => {
+    let on = true;
+    detectVoice().then(k => { if (on) setVoice(k); }).catch(() => {});
+    // Leaving the screen mid-sentence sends nothing.
+    return () => { on = false; voiceSession.current?.cancel(); };
+  }, []);
+
+  const toggleVoice = async () => {
+    if (recording) { voiceSession.current?.stop(); return; }
+    voiceSession.current = await startListening(voice, {
+      onStart:   () => setRecording(true),
+      onPartial: (text) => setInput(text),
+      onEnd:     () => setRecording(false),
+      onFinal:   (text) => { setInput(""); sendRef.current(text); },
+      onError:   (problem) => { setRecording(false); toast.error(voiceProblemLine(problem, voice)); },
+    });
   };
 
   const saveFeedback = async (index: number, type: "up"|"down", content: string) => {
@@ -311,6 +406,116 @@ export function CleoScreen() {
     if (!file || !file.type.startsWith("image/")) return;
     try { setPhoto(await shrinkPhoto(file)); } catch { toast.error("Couldn't read that photo."); }
   };
+  // "File it": hand the photo to the Fridge Door, where Cleo works out what
+  // it is, offers to file it and keeps the photo with whatever it becomes.
+  const filePhoto = () => {
+    if (!photo) return;
+    trackEvent("cleo_photo_filed");
+    openFridge({ photo: photo.url, source: "cleo" });
+    setPhoto(null);
+  };
+
+  // One turn with Cleo. While it runs, `live` shows her steps and the words
+  // as they arrive; the finished reply (or a line saying it didn't arrive)
+  // is added to the chat only at the end.
+  const runTurn = async (t: Turn) => {
+    if (!user?.uid) return;
+    const uid = user.uid;
+    setLoading(true);
+    setLive({ text: "", steps: [] });
+    let steps: ChatStep[] = [];
+
+    // Add Cleo's line to the chat. If she left the tab while Cleo was still
+    // working, the screen is gone, so the chat is saved directly and the
+    // reply is there when she comes back.
+    const keep = (line: Msg) => {
+      setMsgs(p => [...p, line]);
+      if (mounted.current) return;
+      try { localStorage.setItem(sessionKey(uid), serializeSession([...t.prior, t.userMsg, line], chatDay.current)); } catch { /* private mode or full */ }
+    };
+
+    // The reply didn't arrive: say so in Cleo's voice, with Try again when
+    // sending it again can help.
+    const failed = (code?: string) => {
+      steps = settleSteps(steps);
+      const kind = errorKind(code, { online: typeof navigator === "undefined" || navigator.onLine !== false, changed: changedSomething(steps) });
+      const { text, canRetry } = errorLine(kind);
+      trackEvent("cleo_reply_failed", { kind });
+      const errMsg: Msg = {
+        role: "assistant", content: text,
+        ...(steps.length ? { steps } : {}),
+        error: {
+          code: code || "error",
+          ...(canRetry ? { retry: { text: t.msg, ...(t.modelText ? { modelText: t.modelText } : {}), ...(t.runId ? { runId: t.runId } : {}), ...(t.image ? { hadPhoto: true } : {}) } } : {}),
+        },
+      };
+      keep(errMsg);
+    };
+
+    try {
+      // The orchestrator builds the prompt and context, routes the model and
+      // writes memories back; this screen sends the turn and shows the result.
+      const streaming = FLAGS.CLEO_STREAMING;
+      let buf = "";
+      const r = await askCleoTurn(uid, (profile || {}) as Record<string, unknown>, t.modelText || t.msg, historyFor(t.prior), {
+        runId: t.runId,
+        images: t.image ? [t.image] : undefined,
+        onStep: (ev) => {
+          steps = applyStep(steps, ev);
+          const now = steps;
+          setLive(l => (l ? { ...l, steps: now } : l));
+        },
+        // Never show raw TASKS_JSON while the words flow in.
+        ...(streaming ? { onToken: (tok: string) => { buf += tok; const text = buf.split("TASKS_JSON:")[0]; setLive(l => (l ? { ...l, text } : l)); } } : {}),
+      });
+      steps = settleSteps(steps);
+
+      if (r.error) { failed(r.error); return; }
+      const cleoText = r.text || buf;
+      if (!cleoText.trim()) { failed("empty_response"); return; }
+      const agent = r.agent;
+
+      // ── Parse task extraction ────────────────────────────────────
+      // Strip TASKS_JSON whatever this screen guessed the intent was (the
+      // orchestrator classifies on its own, so the two can disagree).
+      let responseText = cleoText;
+      let extracted: ExtractedTask[] = [];
+      if (cleoText.includes("TASKS_JSON:")) {
+        const parts = cleoText.split("TASKS_JSON:");
+        responseText = parts[0].trim();
+        try {
+          const rawTasks = JSON.parse(parts[1].trim());
+          extracted = (rawTasks as Omit<ExtractedTask, "id">[]).map(x => ({ ...x, id: crypto.randomUUID() }));
+        } catch (e) { console.warn("[Cleo] task list in the reply couldn't be read:", e); }
+      }
+
+      const assistantMsg: Msg = {
+        role: "assistant",
+        type: extracted.length > 0 ? "task-suggestion" : "text",
+        content: extracted.length > 0
+          ? `${responseText}\n\nI found ${extracted.length} task${extracted.length>1?"s":""} in that:\n${extracted.map((x,i)=>`${i+1}. ${x.title}${x.dueDate?` (by ${x.dueDate})`:""}${x.category?` · ${x.category}`:""}`).join("\n")}\n\nShall I add ${extracted.length>1?"these":"this"} to your plan?`
+          : responseText,
+        tasks: extracted.length > 0 ? extracted : undefined,
+        ...(agent ? { agent } : {}),
+        ...(steps.length ? { steps } : {}),
+      };
+      if (isBlank(assistantMsg)) { failed("empty_response"); return; }
+
+      keep(assistantMsg);
+      if (extracted.length > 0) setPendingTasks(extracted);
+
+      // Memory writeback happens in the orchestrator (V2 governance). This
+      // only tells the rest of the app the exchange happened; it never holds
+      // up or breaks the reply.
+      bus.publish("cleo.conversation.ended", { messages: [...t.prior, t.userMsg, assistantMsg] }, { userId: uid, source: "cleo" })
+        .catch((e: unknown) => console.warn("[Cleo] post-message hook failed:", e));
+    } catch {
+      failed();
+    } finally {
+      setLive(null);
+      setLoading(false);
+    }
+  };
 
   const send = async (text?: string, opts: { modelText?: string; runId?: string } = {}) => {
     const typed = (text || input).trim();
@@ -323,122 +528,38 @@ export function CleoScreen() {
     setMsgs(p => [...p, userMsg]);
     setInput("");
     if (inputRef.current) inputRef.current.style.height = "auto";
-    setLoading(true);
 
-    try {
-      // ── Crisis check: helplines instead of the AI (core/crisis.ts) ──
-      const crisisText = crisisReply(msg);
-      if (crisisText) {
-        const crisisResp: Msg = {
-          role: "assistant",
-          type: "crisis",
-          content: crisisText,
-        };
-        setMsgs(p => [...p, crisisResp]);
-        trackEvent("cleo_crisis_detected");
-        await bus.publish("cleo.crisis.detected", { message: msg }, { userId: user!.uid, source: "cleo" });
-        setLoading(false);
-        return;
-      }
-
-      // NOTE: this screen used to hand-build a large system prompt here, but it
-      // was never passed to askCleo — the orchestrator builds the real prompt
-      // (see aiOrchestrator buildSystemPrompt, where the useful pieces now live).
-      const history = msgs.slice(-16).map(m => ({ role: m.role as "user" | "assistant", content: m.content }));
-
-      // ── Orchestrator handles context, model routing, memory writeback ──
-      // Mutate the most recent assistant message in place (used while streaming).
-      const updateLastAssistant = (content: string) => setMsgs(p => {
-        const copy = p.slice();
-        for (let i = copy.length - 1; i >= 0; i--) {
-          if (copy[i].role === "assistant") { copy[i] = { ...copy[i], content }; break; }
-        }
-        return copy;
-      });
-
-      const streaming = FLAGS.CLEO_STREAMING;
-      const runId = opts.runId || openRunId();
-      let cleoText = "";
-      let agent: AgentTurnExtras | undefined;
-      if (streaming) {
-        // Live placeholder the tokens flow into; never show raw TASKS_JSON.
-        setMsgs(p => [...p, { role: "assistant", type: "text", content: "" }]);
-        let buf = "";
-        const r = await askCleoTurn(
-          user.uid, (profile || {}) as Record<string, unknown>, opts.modelText || msg, history,
-          { runId, images: sending ? [{ mediaType: sending.mediaType, data: sending.data }] : undefined, onToken: (tok) => { buf += tok; updateLastAssistant(buf.split("TASKS_JSON:")[0]); } }
-        );
-        cleoText = r.text || buf;
-        agent = r.agent;
-      } else {
-        const r = await askCleoTurn(user.uid, (profile || {}) as Record<string, unknown>, opts.modelText || msg, history, { runId, images: sending ? [{ mediaType: sending.mediaType, data: sending.data }] : undefined });
-        cleoText = r.text;
-        agent = r.agent;
-      }
-      const result = { text: cleoText, error: null };
-
-      if (!cleoText) throw new Error("empty response");
-
-      // ── Parse task extraction (unchanged) ────────────────────────
-      let responseText = result.text;
-      let extracted: ExtractedTask[] = [];
-
-      // Strip TASKS_JSON whatever this screen guessed the intent was (the
-      // orchestrator classifies on its own, so the two can disagree).
-      if (result.text.includes("TASKS_JSON:")) {
-        const parts = result.text.split("TASKS_JSON:");
-        responseText = parts[0].trim();
-        try {
-          const rawTasks = JSON.parse(parts[1].trim());
-          extracted = (rawTasks as Omit<ExtractedTask, "id">[]).map(t => ({ ...t, id: crypto.randomUUID() }));
-        } catch (e) { console.warn("[Cleo] post-message hook failed:", e); }
-      }
-
-      const assistantMsg: Msg = {
-        role: "assistant",
-        type: extracted.length > 0 ? "task-suggestion" : "text",
-        content: extracted.length > 0
-          ? `${responseText}\n\nI found ${extracted.length} task${extracted.length>1?"s":""} in that:\n${extracted.map((t,i)=>`${i+1}. ${t.title}${t.dueDate?` (by ${t.dueDate})`:""}${t.category?` · ${t.category}`:""}`).join("\n")}\n\nShall I add ${extracted.length>1?"these":"this"} to your plan?`
-          : responseText,
-        tasks: extracted.length > 0 ? extracted : undefined,
-        ...(agent ? { agent } : {}),
-      };
-
-      // When streaming, swap the live placeholder for the finalized message
-      // (adds task-suggestion formatting / strips the raw TASKS_JSON); else append.
-      if (streaming) {
-        setMsgs(p => {
-          const copy = p.slice();
-          for (let i = copy.length - 1; i >= 0; i--) {
-            if (copy[i].role === "assistant") { copy[i] = assistantMsg; break; }
-          }
-          return copy;
-        });
-      } else {
-        setMsgs(p => [...p, assistantMsg]);
-      }
-      if (extracted.length > 0) setPendingTasks(extracted);
-
-      // ── Background fact extraction (unchanged) ───────────────────
-      const allMsgs = [...msgs, userMsg, assistantMsg];
-      if (user?.uid) {
-        // Memory writeback happens in the orchestrator (V2 governance) —
-        // the V1 extraction that used to run here double-wrote every fact.
-        await bus.publish("cleo.conversation.ended", { messages: allMsgs }, { userId: user.uid, source: "cleo" });
-      }
-
-    } catch {
-      // Replace an empty streaming placeholder if present; otherwise append.
-      setMsgs(p => {
-        const errMsg: Msg = { role: "assistant", content: "I'm having a moment — please try again." };
-        const last = p[p.length - 1];
-        if (last && last.role === "assistant" && !last.content) {
-          const copy = p.slice(); copy[copy.length - 1] = errMsg; return copy;
-        }
-        return [...p, errMsg];
-      });
+    // ── Crisis check: helplines instead of the AI (core/crisis.ts) ──
+    const crisisText = crisisReply(msg);
+    if (crisisText) {
+      setMsgs(p => [...p, { role: "assistant", type: "crisis", content: crisisText }]);
+      trackEvent("cleo_crisis_detected");
+      bus.publish("cleo.crisis.detected", { message: msg }, { userId: user.uid, source: "cleo" }).catch(() => {});
+      return;
     }
-    setLoading(false);
+
+    const image = sending ? { mediaType: sending.mediaType, data: sending.data } : null;
+    setLastPhoto(image);
+    await runTurn({ msg, modelText: opts.modelText, runId: opts.runId || openRunId(), image, prior: msgs, userMsg });
+  };
+  useEffect(() => { sendRef.current = (text) => { void send(text); }; });
+
+  // Try again: the line that said it failed goes, and the same message is
+  // sent once more (her bubble stays where it is).
+  const retry = async (index: number) => {
+    const again = msgs[index]?.error?.retry;
+    if (!again || loading || index !== msgs.length - 1) return;
+    const kept = msgs.slice(0, index);
+    const hers = kept[kept.length - 1];
+    const lastIsHers = hers?.role === "user";
+    setMsgs(kept);
+    trackEvent("cleo_reply_retried");
+    await runTurn({
+      msg: again.text, modelText: again.modelText, runId: again.runId,
+      image: again.hadPhoto ? lastPhoto : null,
+      prior: lastIsHers ? kept.slice(0, -1) : kept,
+      userMsg: lastIsHers ? hers : { role: "user", content: again.text },
+    });
   };
 
   const confirmTasks = async () => {
@@ -461,14 +582,18 @@ export function CleoScreen() {
 
   const dismissTasks = () => {
     setPendingTasks([]);
-    setMsgs(p => [...p, { role:"assistant", content:"No worries — I'll keep this in mind though." }]);
+    setMsgs(p => [...p, { role:"assistant", content:"No worries. I'll keep this in mind though." }]);
   };
 
   // The opening: Cleo's greeting as a hero until the conversation starts.
   const opening = msgs.length <= 1 && !loading && msgs.every(m => m.role === "assistant");
   const openingText = msgs[0]?.content || `Good ${getTimeOfDay()}, ${name}.\n\nWhat's on your mind today?`;
   const [openLine, ...openRest] = openingText.split("\n").filter(l => l.trim());
-  const newChat = () => { setMsgs([]); setMemSuggestions([]); sessionStorage.removeItem(`cleo_session_${user?.uid}`); };
+  const newChat = () => {
+    setMsgs([]); setMemSuggestions([]); setLastPhoto(null);
+    chatDay.current = todayLocal();
+    try { localStorage.removeItem(sessionKey(user?.uid || "")); } catch { /* private mode */ }
+  };
 
   return (
     <div style={{ display:"flex", flexDirection:"column", height:"calc(100svh - 152px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))", animation:"fadeUp .3s ease both" }}>
@@ -477,14 +602,18 @@ export function CleoScreen() {
       <header style={{ display:"flex", alignItems:"center", gap:12, marginBottom:14, flexShrink:0 }}>
         <CleoMark size={40} />
         <div style={{ flex:1, minWidth:0 }}>
-          <h1 style={{ fontFamily:F.display, fontSize:26, fontWeight:500, letterSpacing:"-0.015em", color:T.text, margin:0, lineHeight:1.1 }}>Cleo</h1>
-          <p style={{ fontFamily:F.sans, fontSize:TYPE.meta + 1, color:T.text2, margin:"2px 0 0" }}>
+          <h1 style={{ fontFamily:F.display, fontSize:rem(26), fontWeight:500, letterSpacing:"-0.015em", color:T.text, margin:0, lineHeight:1.1 }}>Cleo</h1>
+          <p style={{ fontFamily:F.sans, fontSize:rem(13), color:T.text2, margin:"2px 0 0" }}>
             {householdCtxStr ? "Knows your household" : "Your assistant"}
           </p>
         </div>
+        <button onClick={() => openFridge()} aria-label="Fridge Door: your photos of family paper"
+          style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding: opening ? "0 14px" : "0 11px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.frost, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", fontFamily:F.sans, fontSize:rem(14), fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm, flexShrink:0 }}>
+          <Refrigerator size={16} strokeWidth={1.9} aria-hidden="true" />{opening && " Fridge Door"}
+        </button>
         {!opening && (
           <button onClick={newChat}
-            style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding:"0 14px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.frost, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm }}>
+            style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding:"0 14px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.frost, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", fontFamily:F.sans, fontSize:rem(14), fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm }}>
             <SquarePen size={16} strokeWidth={1.9} aria-hidden="true" /> New chat
           </button>
         )}
@@ -499,39 +628,45 @@ export function CleoScreen() {
             {openRest.map((l, i) => <Detail key={i} style={{ fontSize:TYPE.body, marginTop:8 }}>{l}</Detail>)}
             <p style={{ fontFamily:F.sans, fontSize:TYPE.support, fontWeight:600, color:ATMOS_TEXT2, margin:"20px 0 10px" }}>Try asking</p>
             <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
-              {QUICK_REPLIES.map(({ text, Icon })=>(
-                <button key={text} onClick={()=>send(text)}
-                  style={{ display:"inline-flex", alignItems:"center", gap:8, padding:"0 14px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.glassStrong, fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", minHeight:44 }}>
-                  <Icon size={16} color={ATMOS.cleo.ink} strokeWidth={1.9} aria-hidden="true" />{text}
+              {starters.map(({ id, text, icon })=>{
+                const Icon = STARTER_ICONS[icon];
+                return (
+                <button key={id} onClick={()=>{ trackEvent("cleo_starter_tapped", { id }); send(text); }}
+                  style={{ display:"inline-flex", alignItems:"center", gap:8, padding:"8px 14px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.glassStrong, fontFamily:F.sans, fontSize:rem(14), fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", minHeight:44, textAlign:"left" }}>
+                  <Icon size={16} color={ATMOS.cleo.ink} strokeWidth={1.9} aria-hidden="true" style={{ flexShrink:0 }} />{text}
                 </button>
-              ))}
+                );
+              })}
             </div>
           </GlowCard>
         ) : msgs.map((m,i)=>{
+          // Nothing to show (an old save could hold an empty reply): draw nothing.
+          if (isBlank(m)) return null;
           const mine = m.role==="user";
           const crisis = m.type==="crisis";
+          const last = i === msgs.length-1;
           // Cleo's mark sits beside the first of her messages in a row.
           const firstOfRun = !mine && (i === 0 || msgs[i-1].role !== "assistant");
+          const again = m.error?.retry;
+          // A photo is only held while the app stays open; without it, she sends it again herself.
+          const canRetry = !!again && last && !loading && (!again.hadPhoto || !!lastPhoto);
           return (
           <div key={i} style={{ display:"flex", justifyContent:mine?"flex-end":"flex-start", alignItems:"flex-end", gap:8, marginBottom:12 }}>
             {!mine && <span style={{ width:28, flexShrink:0, alignSelf:"flex-start", marginTop:2 }}>{firstOfRun && <CleoMark size={28} />}</span>}
-            <div style={{ maxWidth:"84%", display:"flex", flexDirection:"column", gap:6, alignItems:mine?"flex-end":"flex-start" }}>
-              <div style={{
-                background: mine ? T.action : crisis ? T.personalBg : T.surface,
-                border: mine ? "none" : `1px solid ${crisis ? alpha(T.personalInk, 0.2) : T.hairline}`,
-                borderRadius: mine ? "22px 22px 8px 22px" : "8px 22px 22px 22px",
-                padding: "12px 16px",
-                boxShadow: mine ? `0 6px 16px -8px ${alpha(T.action, 0.6)}` : SHADOWS.sm,
-              }}>
-                {m.content.split("\n").filter(l=>l.trim()).map((line,j,arr)=>{
-                  const parts = line.split(/\*\*(.*?)\*\*/g);
-                  return (
-                    <p key={j} style={{ fontFamily:F.sans, fontSize:TYPE.body, color:mine?T.onAction:T.text, margin:j===arr.length-1?0:"0 0 8px", lineHeight:1.5 }}>
-                      {parts.map((part,pi) => pi%2===1 ? <strong key={pi}>{part}</strong> : part)}
-                    </p>
-                  );
-                })}
-              </div>
+            <div style={{ maxWidth:"84%", minWidth:0, display:"flex", flexDirection:"column", gap:6, alignItems:mine?"flex-end":"flex-start" }}>
+              {m.steps && m.steps.length > 0 && <CleoSteps steps={m.steps} />}
+
+              {m.content.trim() && <Bubble text={m.content} mine={mine} crisis={crisis} />}
+
+              {canRetry && (
+                <button onClick={()=>retry(i)}
+                  style={{ display:"inline-flex", alignItems:"center", gap:8, minHeight:44, padding:"0 16px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.glassStrong, fontFamily:F.sans, fontSize:rem(14), fontWeight:700, color:T.action, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm }}>
+                  <RotateCw size={15} strokeWidth={2.2} aria-hidden="true" /> Try again
+                </button>
+              )}
+              {again?.hadPhoto && last && !loading && !lastPhoto && (
+                <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:T.text2, margin:0 }}>Send the photo again when you're ready.</p>
+              )}
 
               {m.agent && user?.uid && (
                 <CleoAgentCards uid={user.uid} extras={m.agent} disabled={loading}
@@ -544,14 +679,22 @@ export function CleoScreen() {
                   })} />
               )}
 
-              {m.role==="assistant" && !crisis && i < msgs.length-1 && (
+              {m.saved?.map((text, k) => (
+                <button key={k} onClick={()=>useStore.getState().setActiveTab("memory")}
+                  aria-label={`Saved: ${text}. Open What Cleo knows`} style={chip}>
+                  <SparkleIcon size={13} color={ATMOS.cleo.ink} filled />
+                  <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", minWidth:0 }}>Saved: {text}</span>
+                </button>
+              ))}
+
+              {m.role==="assistant" && !crisis && !m.error && i < msgs.length-1 && (
                 <div style={{ display:"flex", gap:4 }}>
                   {(["up","down"] as const).map(kind=>{
                     const on = feedback[i]===kind;
                     const Icon = kind==="up" ? ThumbsUp : ThumbsDown;
                     return (
                       <button key={kind} onClick={()=>saveFeedback(i,kind,m.content)} aria-pressed={on}
-                        style={{ display:"inline-flex", alignItems:"center", gap:5, background:on?T.cleoBg:"none", border:"none", borderRadius:99, padding:"4px 10px", minHeight:32, fontFamily:F.sans, fontSize:12, fontWeight:600, color:on?T.action:T.text2, cursor:"pointer" }}>
+                        style={{ display:"inline-flex", alignItems:"center", gap:5, background:on?T.cleoBg:"none", border:"none", borderRadius:99, padding:"4px 10px", minHeight:32, fontFamily:F.sans, fontSize:rem(12), fontWeight:600, color:on?T.action:T.text2, cursor:"pointer" }}>
                         <Icon size={13} strokeWidth={2} aria-hidden="true" />{kind==="up" ? "Helpful" : "Not helpful"}
                       </button>
                     );
@@ -574,13 +717,25 @@ export function CleoScreen() {
 
         {!loading && <MemorySuggestionCard suggestions={memSuggestions} onAnswer={answerMemory} />}
 
+        {/* While Cleo works: her steps, then her words as they arrive. Until
+            there are words, three quiet dots; never an empty bubble. */}
         {loading && (
-          <div role="status" aria-label="Cleo is thinking" style={{ display:"flex", alignItems:"center", gap:8, marginBottom:12 }}>
-            <CleoMark size={28} />
-            <div style={{ background:T.surface, border:`1px solid ${T.hairline}`, borderRadius:"8px 22px 22px 22px", padding:"14px 18px", boxShadow:SHADOWS.sm }}>
-              <div style={{ display:"flex", gap:6 }}>
-                {[0,1,2].map(i=><div key={i} style={{ width:8, height:8, borderRadius:"50%", background:ATMOS.cleo.chart, opacity:0.75, animation:`breathe 1.4s ease-in-out ${i*0.22}s infinite` }}/>)}
-              </div>
+          <div style={{ display:"flex", alignItems:"flex-start", gap:8, marginBottom:12 }}>
+            <span style={{ width:28, flexShrink:0, marginTop:2 }}>
+              {(msgs.length === 0 || msgs[msgs.length-1].role !== "assistant") && <CleoMark size={28} />}
+            </span>
+            <div style={{ maxWidth:"84%", minWidth:0, display:"flex", flexDirection:"column", gap:6, alignItems:"flex-start" }}>
+              {live && live.steps.length > 0 && <CleoSteps steps={live.steps} live />}
+              {live && live.text.trim()
+                ? <Bubble text={live.text} />
+                : (
+                  <div role="status" aria-label={live && live.steps.length ? "Cleo is working on it" : "Cleo is thinking"}
+                    style={{ background:T.surface, border:`1px solid ${T.hairline}`, borderRadius:"8px 22px 22px 22px", padding:"14px 18px", boxShadow:SHADOWS.sm }}>
+                    <div style={{ display:"flex", gap:6 }}>
+                      {[0,1,2].map(i=><div key={i} style={{ width:8, height:8, borderRadius:"50%", background:ATMOS.cleo.chart, opacity:0.75, animation:`breathe 1.4s ease-in-out ${i*0.22}s infinite` }}/>)}
+                    </div>
+                  </div>
+                )}
             </div>
           </div>
         )}
@@ -593,9 +748,11 @@ export function CleoScreen() {
         {photo && (
           <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:8 }}>
             <img src={photo.url} alt="Photo to send to Cleo" style={{ width:56, height:56, objectFit:"cover", borderRadius:12, border:`1px solid ${T.divider}` }} />
-            <span style={{ fontFamily:F.sans, fontSize:14, color:T.text2, flex:1 }}>Photo ready. Add a note or just send.</span>
+            <span style={{ fontFamily:F.sans, fontSize:rem(14), color:T.text2, flex:1, minWidth:0 }}>Send it with a note, or let Cleo file it.</span>
+            <button onClick={filePhoto} disabled={loading} aria-label="File it: Cleo works out what it is and keeps the photo"
+              style={{ minHeight:44, padding:"0 14px", borderRadius:22, background:T.cleoBg, border:`1px solid ${T.glass}`, cursor:"pointer", color:T.action, fontFamily:F.sans, fontSize:rem(14), fontWeight:700, flexShrink:0, touchAction:"manipulation" }}>File it</button>
             <button onClick={()=>setPhoto(null)} aria-label="Remove photo"
-              style={{ minWidth:44, height:44, borderRadius:22, background:"transparent", border:"none", cursor:"pointer", color:T.text2, fontFamily:F.sans, fontSize:14 }}>Remove</button>
+              style={{ minWidth:44, height:44, borderRadius:22, background:"transparent", border:"none", cursor:"pointer", color:T.text2, fontFamily:F.sans, fontSize:rem(14) }}>Remove</button>
           </div>
         )}
         <input ref={photoInput} type="file" accept="image/*" hidden onChange={e=>{ pickPhoto(e.target.files?.[0]); e.target.value=""; }} />
@@ -605,20 +762,22 @@ export function CleoScreen() {
             value={input}
             onChange={e=>{ setInput(e.target.value); e.target.style.height="auto"; e.target.style.height=Math.min(e.target.scrollHeight,120)+"px"; }}
             onKeyDown={e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); send(); } }}
-            placeholder="Message Cleo"
+            placeholder={recording ? "Listening…" : "Message Cleo"}
             aria-label="Message Cleo"
             rows={1}
             disabled={loading}
-            style={{ flex:1, background:"transparent", border:"none", padding:"10px 8px 10px 14px", fontFamily:F.sans, fontSize:16, color:T.text, outline:"none", resize:"none", lineHeight:1.5, minHeight:44, WebkitOverflowScrolling:"touch" as never }}
+            style={{ flex:1, background:"transparent", border:"none", padding:"10px 8px 10px 14px", fontFamily:F.sans, fontSize:rem(16), color:T.text, outline:"none", resize:"none", lineHeight:1.5, minHeight:44, WebkitOverflowScrolling:"touch" as never }}
           />
           <button onClick={()=>photoInput.current?.click()} disabled={loading} aria-label="Show Cleo a photo"
             style={{ width:44, height:44, borderRadius:22, background:"transparent", border:"none", cursor:"pointer", flexShrink:0, touchAction:"manipulation", display:"grid", placeItems:"center" }}>
             <CameraIcon size={22} color={T.text2} />
           </button>
-          <button onClick={startVoice} disabled={loading} aria-label={recording ? "Stop recording" : "Speak to Cleo"}
-            style={{ width:44, height:44, borderRadius:22, background:recording?T.dangerBg:"transparent", border:"none", cursor:"pointer", flexShrink:0, touchAction:"manipulation", display:"grid", placeItems:"center" }}>
-            {recording ? <StopIcon size={20} color={T.danger} filled /> : <MicIcon size={22} color={T.text2} />}
-          </button>
+          {voice !== "none" && (
+            <button onClick={toggleVoice} disabled={loading} aria-label={recording ? "Stop listening" : "Speak to Cleo"} aria-pressed={recording}
+              style={{ width:44, height:44, borderRadius:22, background:recording?T.dangerBg:"transparent", border:"none", cursor:"pointer", flexShrink:0, touchAction:"manipulation", display:"grid", placeItems:"center" }}>
+              {recording ? <StopIcon size={20} color={T.danger} filled /> : <MicIcon size={22} color={T.text2} />}
+            </button>
+          )}
           <button onClick={()=>send()} disabled={(!input.trim()&&!photo)||loading} aria-label="Send"
             style={{ width:44, height:44, borderRadius:22, background:(input.trim()||photo)?`linear-gradient(160deg, ${T.action}, ${T.actionPress})`:T.divider, border:"none", cursor:(input.trim()||photo)?"pointer":"not-allowed", flexShrink:0, touchAction:"manipulation", display:"grid", placeItems:"center", boxShadow:(input.trim()||photo)?SHADOWS.gold:"none", transition:"background .2s" }}>
             {loading?<Spinner size={16} color={T.onAction}/>:<ArrowUpIcon size={20} color={(input.trim()||photo)?T.onAction:T.text2} strokeWidth={2.4}/>}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildNeedsYou, billsThisWeek, eventsTodayTomorrow, nextTrip, alreadyHandled, dayHeadline, NEEDS_MAX } from "./todayData";
+import { buildNeedsYou, billsThisWeek, eventsTodayTomorrow, nextTrip, alreadyHandled, youAsked, dayHeadline, NEEDS_MAX } from "./todayData";
 import type { Bill } from "../../core/bills";
 
 const NOW = new Date(2026, 9, 21, 8); // Wed 2026-10-21, 8am local
@@ -112,28 +112,88 @@ describe("buildNeedsYou with task ownership", () => {
     expect(items).toEqual([expect.objectContaining({ taskId: "t1", label: "Alex asked you: Pick up dry cleaning" })]);
   });
 
-  it("shows the asker nothing while it's fresh, then Not accepted yet after 2 days", () => {
+  it("shows the asker nothing while it's fresh, then No answer yet after 2 days", () => {
     expect(buildNeedsYou({ tasks: [ask] }, { tripsOn: false, now: NOW, viewerUid: "alex" })).toEqual([]);
     const late = buildNeedsYou({ tasks: [{ ...ask, proposedAt: ago(3) }] }, { tripsOn: false, now: NOW, viewerUid: "alex" });
-    expect(late[0]).toMatchObject({ label: "Not accepted yet: Pick up dry cleaning" });
+    expect(late[0]).toMatchObject({ label: "No answer yet: Pick up dry cleaning" });
     expect(late[0].taskId).toBeUndefined();
   });
 
   it("tells the asker when it was declined", () => {
     const items = buildNeedsYou({ tasks: [{ ...ask, state: "declined" as const }] }, { tripsOn: false, now: NOW, viewerUid: "alex" });
-    expect(items[0].label).toBe("Sam declined: Pick up dry cleaning");
+    expect(items[0].label).toBe("Sam can't do it: Pick up dry cleaning");
   });
 
   it("an overdue task Sam accepted is Sam's, not Alex's", () => {
     const t = { ...ask, state: "accepted" as const, dueDate: "2026-10-19" };
     expect(buildNeedsYou({ tasks: [t] }, { tripsOn: false, now: NOW, viewerUid: "alex" })).toEqual([]);
-    expect(buildNeedsYou({ tasks: [t] }, { tripsOn: false, now: NOW, viewerUid: "sam" })[0].label).toContain("is overdue");
+    // Sam sees it as Alex's ask (with Done right there), marked overdue, once.
+    const sams = buildNeedsYou({ tasks: [t] }, { tripsOn: false, now: NOW, viewerUid: "sam" });
+    expect(sams).toHaveLength(1);
+    expect(sams[0]).toMatchObject({ label: "Alex asked you: Pick up dry cleaning", askState: "onIt", taskId: "t1", urgent: true });
+    expect(sams[0].detail).toMatch(/^Overdue/);
+  });
+
+  it("an ask Sam said yes to stays on Sam's Today until it's done", () => {
+    const t = { ...ask, state: "accepted" as const, acceptedAt: ago(0.05) };
+    expect(buildNeedsYou({ tasks: [t] }, { tripsOn: false, now: NOW, viewerUid: "sam" })[0]).toMatchObject({ askState: "onIt", urgent: false });
+    expect(buildNeedsYou({ tasks: [{ ...t, state: "done" as const, status: "completed" }] }, { tripsOn: false, now: NOW, viewerUid: "sam" })).toEqual([]);
+  });
+
+  it("a hand-off is one line for the partner, however many tasks are in it", () => {
+    const h = { ...ask, handoffId: "h1", handoffTitle: "Leo's dentist" };
+    const tasks = [
+      { ...h, id: "a", title: "Leo's dentist", handoffLead: true, handoffEvent: { title: "Leo's dentist", date: "2026-10-22", time: "15:00" } },
+      { ...h, id: "b", title: "Bring the forms" },
+      { ...h, id: "c", title: "Pick Leo up at 2" },
+    ];
+    const sams = buildNeedsYou({ tasks }, { tripsOn: false, now: NOW, viewerUid: "sam" });
+    expect(sams).toHaveLength(1);
+    expect(sams[0]).toMatchObject({ label: "Alex handed you: Leo's dentist", askState: "waiting", urgent: true });
+    expect(sams[0].handoffKey).toBeTruthy();
+    expect(sams[0].taskId).toBeUndefined();
+    expect(sams[0].detail).toContain("3 things");
+    expect(buildNeedsYou({ tasks }, { tripsOn: false, now: NOW, viewerUid: "alex" })).toEqual([]);
+    // Sam passed: Alex gets one follow-up line with Sam's note.
+    const back = tasks.map((t, i) => ({ ...t, state: "declined" as const, declinedAt: ago(0.01), ...(i === 0 ? { declineNote: "Away Thursday" } : {}) }));
+    expect(buildNeedsYou({ tasks: back }, { tripsOn: false, now: NOW, viewerUid: "alex" })).toEqual([
+      expect.objectContaining({ label: "Sam can't take: Leo's dentist", detail: '"Away Thursday"' }),
+    ]);
   });
 
   it("a bill set to the other person stays off your Today", () => {
     const bills = [bill("Rent", "2026-10-21", { payer: "sam" })];
     expect(buildNeedsYou({ bills }, { tripsOn: false, now: NOW, viewerUid: "alex" })).toEqual([]);
     expect(buildNeedsYou({ bills }, { tripsOn: false, now: NOW, viewerUid: "sam" })).toHaveLength(1);
+  });
+});
+
+describe("youAsked", () => {
+  const ago = (h: number) => NOW.getTime() - h * 3600000;
+  const base = { status: "pending", createdBy: "alex", createdByName: "Alex", assigneeUid: "sam", assigneeName: "Sam Lee" };
+  it("shows what the viewer asked with its status: done first, then on it, then waiting", () => {
+    const out = youAsked([
+      { id: "w", title: "Book the plumber", state: "proposed", proposedAt: ago(1), ...base },
+      { id: "o", title: "School pickup", state: "accepted", acceptedAt: ago(2), ...base },
+      { id: "d", title: "Pick up the kids", state: "done", ...base, status: "completed", completedAt: ago(3), completedBy: "sam", completedByName: "Sam" },
+    ], "alex", NOW);
+    expect(out.map(x => x.id)).toEqual(["d", "o", "w"]);
+    expect(out[0]).toMatchObject({ label: "Asked Sam: Pick up the kids", done: true });
+    expect(out[0].status.label).toMatch(/^Done today at /);
+    expect(out[1].status.label).toBe("Sam is on it");
+    expect(out[2].status.label).toBe("Waiting for Sam");
+  });
+  it("drops a finished ask after two days, and leaves declined or stale ones to Needs you", () => {
+    expect(youAsked([
+      { id: "old", title: "x", state: "done", ...base, status: "completed", completedAt: ago(49) },
+      { id: "no", title: "x", state: "declined", declinedAt: ago(1), ...base },
+      { id: "stale", title: "x", state: "proposed", proposedAt: ago(72), ...base },
+    ], "alex", NOW)).toEqual([]);
+  });
+  it("shows nothing to the person who was asked, or without a viewer", () => {
+    const t = [{ id: "o", title: "x", state: "accepted" as const, ...base }];
+    expect(youAsked(t, "sam", NOW)).toEqual([]);
+    expect(youAsked(t)).toEqual([]);
   });
 });
 

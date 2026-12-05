@@ -13,6 +13,9 @@ import type { Person } from "../../core/familyPeople";
 export interface CalEvent {
   id: string; title: string; date: string; time?: string;
   source: string; child?: string; color?: string; allDay?: boolean; location?: string; notes?: string;
+  createdAt?: number;   // ms, stamped on events added in HerNest (by hand or by Cleo)
+  createdBy?: string;   // uid of who added it, or "cleo"
+  captureId?: string;   // the Fridge Door photo it was read from
 }
 
 const onDevice = deviceCalendarSupported();

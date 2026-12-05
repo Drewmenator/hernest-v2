@@ -1,7 +1,7 @@
 import { loadMemoriesV2, deleteMemory, type HouseholdMemory } from '../../core/memoryServiceV2';
 import React, { useState } from "react";
 import { CleoSetupScreen } from "../onboarding/OnboardingScreen";
-import { T, F, S, TYPE } from "../../config/theme";
+import { T, F, S, TYPE, rem } from "../../config/theme";
 import { useStore, type UserProfile } from "../../core/store";
 import { Capacitor } from "@capacitor/core";
 import { Card, PageTitle, Emoji, Segmented, ListRow, Button, Pill, Input, GlowCard, Headline, Detail } from "../../shared/components";
@@ -188,7 +188,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
         {/* Was in the old Partner tab; the partner invite moved to Your family. */}
         <GlowCard tint="cleo" style={{ marginBottom: S.md }}>
           <ListRow divider={false}
-            title={<span style={{ fontFamily:F.display, fontSize:20, fontWeight:500 }}>Set up with Cleo</span>}
+            title={<span style={{ fontFamily:F.display, fontSize:rem(20), fontWeight:500 }}>Set up with Cleo</span>}
             detail="Update your household info in a conversation with Cleo"
             trailing={<Button size="sm" onClick={() => setShowCleoSetup(true)} style={{ width:"auto", flexShrink:0 }}>Start</Button>} />
         </GlowCard>
@@ -214,7 +214,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
               {/^https?:\/\//.test((profile as { avatar?: string } | null)?.avatar || "") ? <img src={(profile as { avatar?: string }).avatar} alt="" style={{ width:"100%", height:"100%", borderRadius:"50%", objectFit:"cover" }} /> : <Emoji e={(profile as { avatar?: string } | null)?.avatar || "👩"} size={24} color={T.onAction} />}
             </div>
             <div style={{ minWidth:0 }}>
-              <p style={{ fontFamily:F.display, fontSize:20, fontWeight:500, color:T.text, margin:0 }}>{profile?.name || "Your name"}</p>
+              <p style={{ fontFamily:F.display, fontSize:rem(20), fontWeight:500, color:T.text, margin:0 }}>{profile?.name || "Your name"}</p>
               <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:T.text2, margin:"2px 0 0", overflowWrap:"anywhere" }}>{user?.email}</p>
             </div>
           </div>
@@ -252,19 +252,37 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
               real but did nothing; per-type on/off can come back once the
               server reads a preference.) */}
           {[
-            { label:"Morning briefing", desc:"Around 7am your time" },
+            { label:"Morning briefing", desc:"Between 7 and 10am your time" },
             { label:"Bill reminders",   desc:"Before each bill is due. Change them on each bill in the Bills tab" },
             { label:"Birthdays",        desc:"On the day" },
           ].map((n, idx)=>(
             <ListRow key={n.label} divider={idx>0} title={n.label} detail={n.desc} />
           ))}
+          {/* The two the server reads a preference for (api/_lib/push.js
+              pushPrefs): saved on the profile, evening off until chosen. */}
+          {([
+            { key:"eveningPush",     label:"Tomorrow, sorted", desc:"Around 7pm: tomorrow in short, plus anything still open today", fallback:false },
+            { key:"weeklyRecapPush", label:"Weekly recap",     desc:"Sunday evening: what got handled this week", fallback:true },
+          ] as const).map(n => {
+            const on = ((profile as Record<string, unknown> | null)?.[n.key] ?? n.fallback) === true;
+            return (
+              <ListRow key={n.key} title={n.label} detail={n.desc} trailing={
+                <button role="switch" aria-checked={on} aria-label={n.label} onClick={async()=>{
+                  setProfile({ ...(profile ?? {}), [n.key]: !on } as UserProfile);
+                  if (user?.uid) { try { await saveData(user.uid, "profile", { [n.key]: !on }); } catch { toast.error("Couldn't save that. Try again."); } }
+                }} style={{ width:48, height:28, borderRadius:28, border:"none", padding:3, cursor:"pointer", background: on ? T.sage : T.linen, transition:"background .2s", flexShrink:0 }}>
+                  <span style={{ display:"block", width:22, height:22, borderRadius:"50%", background:T.surface, transform: on ? "translateX(20px)" : "none", transition:"transform .2s", boxShadow:"0 1px 3px rgba(0,0,0,.2)" }} />
+                </button>
+              } />
+            );
+          })}
           <p style={small}>To turn notifications off, go to iPhone Settings, then Notifications, then HerNest.</p>
         </Card>
 
         <Card>
           {label("Support", "We're here to help.")}
           <a
-            href={`mailto:support@gethernest.com?subject=${encodeURIComponent("HerNest feedback")}&body=${encodeURIComponent(`What happened:\n\nWhat I expected:\n\n—\nBuild: 2.0.0 · ${typeof __BUILD_SHA__ !== "undefined" ? __BUILD_SHA__ : "dev"}\nScreen: ${window.innerWidth}×${window.innerHeight}\nDevice: ${navigator.userAgent}`)}`}
+            href={`mailto:support@gethernest.com?subject=${encodeURIComponent("HerNest feedback")}&body=${encodeURIComponent(`What happened:\n\nWhat I expected:\n\n---\nBuild: 2.0.0 · ${typeof __BUILD_SHA__ !== "undefined" ? __BUILD_SHA__ : "dev"}\nScreen: ${window.innerWidth}×${window.innerHeight}\nDevice: ${navigator.userAgent}`)}`}
             style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:6, background:T.action, color:T.onAction, borderRadius:12, padding:"0 20px", fontFamily:F.sans, fontSize:TYPE.body, fontWeight:600, textDecoration:"none", marginBottom:S.xs, minHeight:50, boxSizing:"border-box" }}>
             <Emoji e="✦" size={16} color={T.onAction} /> Send feedback
           </a>
@@ -282,7 +300,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
             <span style={{ color:T.danger }}>Delete</span> account
           </p>
           <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:T.text2, margin:`0 0 ${S.lg}px`, lineHeight:1.6 }}>
-            This will permanently delete your account and all data — profile, tasks, budget, memories, everything. This cannot be undone.
+            This permanently deletes your account and everything in it: your profile and family details, tasks, bills, calendar and school dates, meal plans, trips, wellness and style notes, your chats with Cleo and what she remembers. Your connected accounts are disconnected and any subscription is cancelled. This cannot be undone.
           </p>
           {!showDeleteFlow ? (
             <Button variant="secondary" onClick={()=>setShowDeleteFlow(true)} style={{ color:T.danger, border:`1.5px solid ${T.danger}`, background:"transparent" }}>

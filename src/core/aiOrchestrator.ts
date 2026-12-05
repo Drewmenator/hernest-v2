@@ -14,7 +14,7 @@
 
 import { ai, aiJSON, type Feature } from "./ai";
 import type { JsonSchema } from "./aiSchema";
-import { runCleoAgent, runCleoAgentStreaming } from "./cleoAgent";
+import { runCleoAgent, runCleoAgentStreaming, type OnStep } from "./cleoAgent";
 import type { AgentTurnExtras } from "./cleo/types";
 import { CLEO_BASE, isGoalRequest, agentActionsPrompt, dayList } from "./cleo/prompt";
 export { isGoalRequest };
@@ -71,6 +71,7 @@ export interface OrchestratorRequest {
     onToken?: (t: string) => void;    // when set, Cleo's reply streams token-by-token
     runId?: string;                   // continue an assistant run (a choice she tapped, a follow-up)
     images?: { mediaType: string; data: string }[];  // a photo she showed Cleo (base64, no data: prefix)
+    onStep?: OnStep;                  // each tool call as it starts and ends, for the chat's step lines
   };
 }
 
@@ -84,7 +85,7 @@ export interface OrchestratorResponse {
   contextModules: string[];   // which modules were included
   assumptions: string[];      // stated when data was missing
   fallbackUsed: boolean;
-  error?: string;
+  error?: string;             // why the reply is a fallback: "timeout", "network_error", "daily_limit_reached", "http_500", ...
   agent?: AgentTurnExtras;    // cards for this turn: choices, proposals, done actions
 }
 
@@ -336,18 +337,18 @@ async function triggerMemoryWriteback(
 // ═══════════════════════════════════════════════════════════════════
 
 const FALLBACKS: Record<AIIntent, string> = {
-  emotional_support:  "I'm here with you. Something went quiet on my end — try again in a moment.",
+  emotional_support:  "I'm here with you. Something went quiet on my end. Try again in a moment.",
   financial_analysis: "I couldn't complete that analysis right now. Your saved information is still safe. Please try again.",
-  decision_support:   "I wasn't able to run that scenario. Please try again — your data is safe.",
-  planning:           "I had trouble loading your plan context. Try again in a moment.",
+  decision_support:   "I wasn't able to run that scenario. Please try again. Your data is safe.",
+  planning:           "I had trouble loading your plan. Try again in a moment.",
   task_creation:      "I couldn't extract tasks right now. Try again shortly.",
-  calendar_help:      "I couldn't access your calendar context. Please try again.",
+  calendar_help:      "I couldn't see your calendar just then. Please try again.",
   spending_review:    "I wasn't able to analyze spending right now. Your data is safe.",
   debt_strategy:      "I couldn't run the debt analysis. Please try again.",
   goal_planning:      "I had trouble with goal analysis. Please try again.",
   household_summary:  "I couldn't generate a household summary right now.",
-  wellness_check:     "I'm here for you. Something went quiet — try again in a moment.",
-  unknown:            "I'm here. Something went quiet on my end — try again in a moment.",
+  wellness_check:     "I'm here for you. Something went quiet. Try again in a moment.",
+  unknown:            "I'm here. Something went quiet on my end. Try again in a moment.",
 };
 
 // ═══════════════════════════════════════════════════════════════════
@@ -441,6 +442,7 @@ ${stateAddendum}${viaAgent ? "" : `\n\n${dayList(todayLocal())}`}`;
   let text = "";
   let parsed: unknown = undefined;
   let fallbackUsed = false;
+  let failCode: string | undefined;
   let agentExtras: AgentTurnExtras | undefined;
 
   // Single-shot chat call, used directly and as the agent's fallback.
@@ -452,6 +454,7 @@ ${stateAddendum}${viaAgent ? "" : `\n\n${dayList(todayLocal())}`}`;
       text = crisisResponse();
     } else if (result.error) {
       fallbackUsed = true;
+      failCode = result.code || "error";
       text = FALLBACKS[classification.intent];
     } else {
       text = result.text;
@@ -485,8 +488,8 @@ ${agentActionsPrompt(todayStr, nowStr, Intl.DateTimeFormat().resolvedOptions().t
       const cleoModel = heavy ? AI.SONNET : AI.HAIKU;
       try {
         const agentRes = (onToken && FLAGS.CLEO_STREAMING)
-          ? await runCleoAgentStreaming({ uid: userId, system: agentSystem, messages: agentMessages, model: cleoModel, onToken, runId: req.options?.runId })
-          : await runCleoAgent({ uid: userId, system: agentSystem, messages: agentMessages, model: cleoModel, runId: req.options?.runId });
+          ? await runCleoAgentStreaming({ uid: userId, system: agentSystem, messages: agentMessages, model: cleoModel, onToken, runId: req.options?.runId, onStep: req.options?.onStep })
+          : await runCleoAgent({ uid: userId, system: agentSystem, messages: agentMessages, model: cleoModel, runId: req.options?.runId, onStep: req.options?.onStep });
         agentExtras = agentRes.extras;
         if (agentRes.text) text = agentRes.text;
         else if (agentExtras && (agentExtras.choices || agentExtras.proposals.length || agentExtras.done.length)) text = agentExtras.choices?.prompt || "Here's what I've got.";
@@ -501,6 +504,7 @@ ${agentActionsPrompt(todayStr, nowStr, Intl.DateTimeFormat().resolvedOptions().t
   } catch (e) {
     console.error("[Orchestrator] AI call failed:", e);
     fallbackUsed = true;
+    failCode = "error";
     text = FALLBACKS[classification.intent];
   }
 
@@ -553,6 +557,7 @@ ${agentActionsPrompt(todayStr, nowStr, Intl.DateTimeFormat().resolvedOptions().t
     contextModules: modules,
     assumptions,
     fallbackUsed,
+    ...(failCode ? { error: failCode } : {}),
   };
 }
 
@@ -607,15 +612,16 @@ export async function askCleoTurn(
   profile: Record<string, unknown>,
   message: string,
   history: { role: "user" | "assistant"; content: string }[],
-  opts: { onToken?: (t: string) => void; runId?: string; images?: { mediaType: string; data: string }[] } = {}
-): Promise<{ text: string; agent?: AgentTurnExtras }> {
+  opts: { onToken?: (t: string) => void; runId?: string; images?: { mediaType: string; data: string }[]; onStep?: OnStep } = {}
+): Promise<{ text: string; agent?: AgentTurnExtras; error?: string }> {
   const result = await orchestrate({
     userId,
     profile,
     sourceModule: "cleo",
     userMessage: message,
     conversationHistory: history,
-    options: { allowMemoryWriteback: true, contextDepth: "full", onToken: opts.onToken, runId: opts.runId, images: opts.images },
+    options: { allowMemoryWriteback: true, contextDepth: "full", onToken: opts.onToken, runId: opts.runId, images: opts.images, onStep: opts.onStep },
   });
-  return { text: result.text, agent: result.agent };
+  // error is set only when the reply is a stand-in because the request failed.
+  return { text: result.text, agent: result.agent, ...(result.error ? { error: result.error } : {}) };
 }

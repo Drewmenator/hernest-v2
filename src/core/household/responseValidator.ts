@@ -150,7 +150,7 @@ function adaptLength(
     if (paragraphs.length > 3) {
       const shortened = paragraphs.slice(0, 3).join("\n\n");
       return {
-        text: shortened + "\n\n_I've kept this short — you have a lot on right now._",
+        text: shortened + "\n\n_I've kept this short. You have a lot on right now._",
         adjusted: true,
       };
     }
@@ -253,7 +253,7 @@ function checkSafety(text: string): {
 // ═══════════════════════════════════════════════════════════════════
 
 const VALIDATION_FALLBACKS: Partial<Record<AIIntent, string>> = {
-  financial_analysis: "I want to give you accurate financial guidance — let me try that again with better data.",
+  financial_analysis: "I want to give you accurate financial guidance. Let me try that again.",
   emotional_support:  "I'm here with you. Let me try that again.",
   decision_support:   "I wasn't able to complete that analysis safely. Please try again.",
 };

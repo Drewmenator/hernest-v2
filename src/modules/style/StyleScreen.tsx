@@ -11,7 +11,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { trackEvent } from "../../core/analytics";
-import { T, F, alpha } from "../../config/theme";
+import { T, F, alpha, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
 import { Card, PageTitle, Input, Spinner, Emoji } from "../../shared/components";
 import { loadData, saveData } from "../../core/firebase";
@@ -45,33 +45,33 @@ const OUTFIT_SCHEMA = s.object({
   backup: s.nullable(s.string("a second, simpler outfit in one line")),
 });
 
-const label: React.CSSProperties = { fontFamily: F.sans, fontSize: 14, fontWeight: 600, color: T.taupe, margin: "0 0 10px" };
-const linkBtn: React.CSSProperties = { background: "none", border: "none", padding: "6px 0", fontFamily: F.sans, fontSize: 12, fontWeight: 600, color: T.goldText, cursor: "pointer", minHeight: 32 };
+const label: React.CSSProperties = { fontFamily: F.sans, fontSize: rem(14), fontWeight: 600, color: T.taupe, margin: "0 0 10px" };
+const linkBtn: React.CSSProperties = { background: "none", border: "none", padding: "6px 0", fontFamily: F.sans, fontSize: rem(12), fontWeight: 600, color: T.goldText, cursor: "pointer", minHeight: 32 };
 const chip = (on: boolean): React.CSSProperties => ({
   padding: "8px 13px", borderRadius: 20, border: `1.5px solid ${on ? T.esp : T.linen}`, background: on ? T.esp : T.surface,
-  color: on ? T.onAction : T.bark, fontFamily: F.sans, fontSize: 13, cursor: "pointer", touchAction: "manipulation", minHeight: 38,
+  color: on ? T.onAction : T.bark, fontFamily: F.sans, fontSize: rem(13), cursor: "pointer", touchAction: "manipulation", minHeight: 38,
 });
 const actionBtn = (primary: boolean): React.CSSProperties => ({
   flex: 1, padding: "11px 8px", borderRadius: 12, border: primary ? "none" : `1.5px solid ${T.linen}`,
   background: primary ? T.action : T.surface, color: primary ? T.onAction : T.esp,
-  fontFamily: F.sans, fontSize: 13, fontWeight: 700, cursor: "pointer", minHeight: 44, touchAction: "manipulation",
+  fontFamily: F.sans, fontSize: rem(13), fontWeight: 700, cursor: "pointer", minHeight: 44, touchAction: "manipulation",
 });
-const smallBtn: React.CSSProperties = { ...actionBtn(false), fontSize: 12, fontWeight: 600, padding: "9px 6px", minHeight: 40 };
+const smallBtn: React.CSSProperties = { ...actionBtn(false), fontSize: rem(12), fontWeight: 600, padding: "9px 6px", minHeight: 40 };
 
 function OutfitView({ outfit, showBackup = false }: { outfit: Outfit; showBackup?: boolean }) {
   return (
     <>
-      <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontSize: 20, fontWeight: 600, color: T.esp, margin: "0 0 10px", lineHeight: 1.3 }}>{outfit.headline}</p>
+      <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontSize: rem(20), fontWeight: 600, color: T.esp, margin: "0 0 10px", lineHeight: 1.3 }}>{outfit.headline}</p>
       <ul style={{ listStyle: "none", padding: 0, margin: "0 0 10px" }}>
         {outfit.pieces.map((p, i) => (
-          <li key={i} style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, padding: "5px 0", borderTop: i ? `1px solid ${T.linen}` : "none" }}>
+          <li key={i} style={{ fontFamily: F.sans, fontSize: rem(13), color: T.esp, padding: "5px 0", borderTop: i ? `1px solid ${T.linen}` : "none" }}>
             <strong style={{ fontWeight: 600 }}>{p.item}</strong>{p.note ? <span style={{ color: T.taupe }}> · {p.note}</span> : null}
           </li>
         ))}
       </ul>
-      {outfit.why && <p style={{ fontFamily: F.sans, fontSize: 13, color: T.bark, margin: "0 0 6px", lineHeight: 1.5 }}>{outfit.why}</p>}
-      {outfit.tip && <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: 0, fontStyle: "italic" }}>Tip: {outfit.tip}</p>}
-      {showBackup && outfit.backup && <p style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, margin: "8px 0 0" }}><strong style={{ fontWeight: 600 }}>Or keep it simple:</strong> {outfit.backup}</p>}
+      {outfit.why && <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.bark, margin: "0 0 6px", lineHeight: 1.5 }}>{outfit.why}</p>}
+      {outfit.tip && <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: 0, fontStyle: "italic" }}>Tip: {outfit.tip}</p>}
+      {showBackup && outfit.backup && <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.esp, margin: "8px 0 0" }}><strong style={{ fontWeight: 600 }}>Or keep it simple:</strong> {outfit.backup}</p>}
     </>
   );
 }
@@ -80,7 +80,7 @@ function OutfitView({ outfit, showBackup = false }: { outfit: Outfit; showBackup
 function NotOwnedPicker({ outfit, onPick, onCancel }: { outfit: Outfit; onPick: (item: string) => void; onCancel: () => void }) {
   return (
     <div style={{ marginTop: 12 }}>
-      <p style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, margin: "0 0 8px" }}>Which one don't you have? Cleo won't suggest it again.</p>
+      <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.esp, margin: "0 0 8px" }}>Which one don't you have? Cleo won't suggest it again.</p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         {outfit.pieces.map(p => <button key={p.item} onClick={() => onPick(p.item)} style={chip(false)}>{p.item}</button>)}
         <button onClick={onCancel} style={linkBtn}>Cancel</button>
@@ -261,19 +261,19 @@ export function StyleScreen() {
       {/* 1. Today's look */}
       <Card>
         <p style={label}>{shown?.occasion ? `Today's look · ${occasionLabel(shown.occasion)}` : "Today's look"}</p>
-        {ctxLoaded && <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "-4px 0 12px", lineHeight: 1.5 }}>{weather && <><Emoji e={weather.icon} size={14} /> </>}{context}</p>}
+        {ctxLoaded && <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "-4px 0 12px", lineHeight: 1.5 }}>{weather && <><Emoji e={weather.icon} size={14} /> </>}{context}</p>}
 
         {loading || (!shown && !error) ? (
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "18px 0" }}>
             <Spinner size={18} />
-            <span style={{ fontFamily: F.sans, fontSize: 13, color: T.taupe }}>{ctxLoaded ? "Putting a look together..." : "Checking the weather and your day..."}</span>
+            <span style={{ fontFamily: F.sans, fontSize: rem(13), color: T.taupe }}>{ctxLoaded ? "Putting a look together..." : "Checking the weather and your day..."}</span>
           </div>
         ) : error && !shown ? (
-          <p style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, margin: "0 0 12px" }}>{error}</p>
+          <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.esp, margin: "0 0 12px" }}>{error}</p>
         ) : shown ? (
           <OutfitView outfit={shown.outfit} />
         ) : null}
-        {error && shown && <p style={{ fontFamily: F.sans, fontSize: 12, color: T.red, margin: "8px 0 0" }}>{error}</p>}
+        {error && shown && <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.red, margin: "8px 0 0" }}>{error}</p>}
 
         {!loading && error && !shown && (
           <button onClick={() => showToday(ctx, autoOccasion)} style={{ ...actionBtn(true), width: "100%", marginTop: 8 }}>Try again</button>
@@ -305,7 +305,7 @@ export function StyleScreen() {
         </div>
         {upcoming.length > 0 && (
           <>
-            <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "12px 0 6px" }}>Or from your calendar</p>
+            <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "12px 0 6px" }}>Or from your calendar</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {upcoming.map(e => (
                 <button key={e.id} onClick={() => dressForEvent(e)} aria-pressed={dress?.key === e.id} style={chip(dress?.key === e.id)}>
@@ -318,10 +318,10 @@ export function StyleScreen() {
         {dress && (
           <div style={{ padding: "14px 0 0" }}>
             {dress.loading ? (
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}><Spinner size={16} /><span style={{ fontFamily: F.sans, fontSize: 13, color: T.taupe }}>Dressing you for {dress.title}...</span></div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}><Spinner size={16} /><span style={{ fontFamily: F.sans, fontSize: rem(13), color: T.taupe }}>Dressing you for {dress.title}...</span></div>
             ) : dress.outfit ? (
               <>
-                <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "0 0 6px" }}>For {dress.title}</p>
+                <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "0 0 6px" }}>For {dress.title}</p>
                 <OutfitView outfit={dress.outfit} showBackup />
                 <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                   <button onClick={dressAnother} style={smallBtn}>Another idea</button>
@@ -342,22 +342,22 @@ export function StyleScreen() {
         </div>
         {!profileOpen ? (
           <>
-            <p style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, margin: 0 }}>{profileLine(profile, n => formatMoney(n))}</p>
+            <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.esp, margin: 0 }}>{profileLine(profile, n => formatMoney(n))}</p>
             {memory.notOwned.length > 0 && (
               <div style={{ marginTop: 10 }}>
-                <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "0 0 6px" }}>Cleo won't suggest (tap to undo)</p>
+                <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "0 0 6px" }}>Cleo won't suggest (tap to undo)</p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {memory.notOwned.map(i => <button key={i} onClick={() => forget(i)} aria-label={`Suggest ${i} again`} style={{ ...chip(false), fontSize: 12, padding: "6px 10px", minHeight: 32 }}>{i} ×</button>)}
+                  {memory.notOwned.map(i => <button key={i} onClick={() => forget(i)} aria-label={`Suggest ${i} again`} style={{ ...chip(false), fontSize: rem(12), padding: "6px 10px", minHeight: 32 }}>{i} ×</button>)}
                 </div>
               </div>
             )}
           </>
         ) : (
           <>
-            <p style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, margin: "0 0 12px" }}>Three quick things. After that, Cleo learns from what you wear and skip.</p>
+            <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.esp, margin: "0 0 12px" }}>Three quick things. After that, Cleo learns from what you wear and skip.</p>
             <p style={{ ...label, margin: "0 0 8px" }}>Size (US)</p>
             {isOldSize(draft.size) && (
-              <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "0 0 8px" }}>You saved "{draft.size}" before. Pick your US size so ideas fit.</p>
+              <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "0 0 8px" }}>You saved "{draft.size}" before. Pick your US size so ideas fit.</p>
             )}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
               {US_SIZES.map(sz => <button key={sz} onClick={() => setDraft(d => ({ ...d, size: d.size === sz ? "" : sz }))} style={chip(draft.size === sz)}>{sz}</button>)}

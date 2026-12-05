@@ -4,7 +4,7 @@
 // and props; new screens should prefer the Wisteria pieces below them
 // (SectionHeader, ListRow, StatusChip, TintCard, QuickAction, ...).
 import React from "react";
-import { T, F, R, S, TYPE, SHADOWS, alpha, ATMOS, ATMOS_TEXT2 } from "../../config/theme";
+import { T, F, R, S, TYPE, SHADOWS, alpha, ATMOS, ATMOS_TEXT2, rem } from "../../config/theme";
 import { SparkleIcon, CheckIcon } from "./Icons";
 import { useReveal } from "../motion";
 import { haptic } from "../haptics";
@@ -103,7 +103,7 @@ export function HeroCard({
       {eyebrow && (
         <p style={{ fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 600, color: T.action, margin: "0 0 6px" }}>{eyebrow}</p>
       )}
-      <h2 style={{ fontFamily: F.sans, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: T.text, margin: 0, lineHeight: 1.2 }}>{title}</h2>
+      <h2 style={{ fontFamily: F.sans, fontSize: rem(24), fontWeight: 700, letterSpacing: "-0.02em", color: T.text, margin: 0, lineHeight: 1.2 }}>{title}</h2>
       {subtitle && <p style={{ fontFamily: F.sans, fontSize: TYPE.support, color: T.text2, margin: "6px 0 0" }}>{subtitle}</p>}
       {children}
     </div>
@@ -122,7 +122,7 @@ export function PageTitle({ eyebrow, title, subtitle, right, collapse }: { eyebr
         {eyebrow && (
           <p style={{ fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 600, color: T.text2, margin: "0 0 4px" }}>{eyebrow}</p>
         )}
-        <h1 style={{ fontFamily: F.display, fontSize: TYPE.screen + 4, fontWeight: 500, letterSpacing: "-0.02em", color: T.text, margin: 0, lineHeight: 1.1 }}>{title}</h1>
+        <h1 style={{ fontFamily: F.display, fontSize: rem(32), fontWeight: 500, letterSpacing: "-0.02em", color: T.text, margin: 0, lineHeight: 1.1 }}>{title}</h1>
         {subtitle && <p style={{ fontFamily: F.sans, fontSize: TYPE.body, color: T.text2, margin: "4px 0 0" }}>{subtitle}</p>}
       </div>
       {right}
@@ -134,9 +134,9 @@ export function PageTitle({ eyebrow, title, subtitle, right, collapse }: { eyebr
 // Section heading (22 serif) with an optional text action on the right.
 export function SectionHeader({ title, action, onAction, style }: { title: string; action?: string; onAction?: () => void; style?: React.CSSProperties }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: S.md, margin: `${S.xxl}px 0 ${S.sm}px`, ...style }}>
-      <h2 style={{ fontFamily: F.display, fontSize: TYPE.section + 3, fontWeight: 500, letterSpacing: "-0.012em", color: T.text, margin: 0 }}>{title}</h2>
-      {action && onAction && <TextButton onClick={onAction}>{action}</TextButton>}
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: S.md, margin: `${S.xxl}px 0 ${S.sm}px`, ...style }}>
+      <h2 style={{ fontFamily: F.display, fontSize: rem(22), fontWeight: 500, letterSpacing: "-0.012em", color: T.text, margin: 0, minWidth: 0, overflowWrap: "anywhere" }}>{title}</h2>
+      {action && onAction && <TextButton onClick={onAction} style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{action}</TextButton>}
     </div>
   );
 }
@@ -144,7 +144,7 @@ export function SectionHeader({ title, action, onAction, style }: { title: strin
 // ── TextButton ────────────────────────────────────────────────────
 export function TextButton({ children, onClick, color = T.action, style }: { children: React.ReactNode; onClick: () => void; color?: string; style?: React.CSSProperties }) {
   return (
-    <button onClick={onClick} style={{ background: "none", border: "none", padding: "0 2px", minHeight: 44, display: "inline-flex", alignItems: "center", gap: 4, fontFamily: F.sans, fontSize: 15, fontWeight: 600, color, cursor: "pointer", touchAction: "manipulation", ...style }}>
+    <button onClick={onClick} style={{ background: "none", border: "none", padding: "0 2px", minHeight: 44, display: "inline-flex", alignItems: "center", gap: 4, fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, color, cursor: "pointer", touchAction: "manipulation", ...style }}>
       {children}
     </button>
   );
@@ -203,7 +203,7 @@ const STATUS: Record<Status, { bg: string; fg: string }> = {
 export function StatusChip({ status, children }: { status: Status; children: React.ReactNode }) {
   const c = STATUS[status];
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: c.bg, color: c.fg, borderRadius: R.chip, padding: "4px 10px", fontFamily: F.sans, fontSize: 13, fontWeight: 600, whiteSpace: "nowrap" }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: c.bg, color: c.fg, borderRadius: R.chip, padding: "4px 10px", fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, whiteSpace: "nowrap" }}>
       {(status === "paid" || status === "handled") && <CheckIcon size={13} color={c.fg} strokeWidth={2.6} />}
       {status === "overdue" && <span aria-hidden="true" style={{ fontWeight: 800 }}>!</span>}
       {children}
@@ -215,7 +215,7 @@ export function StatusChip({ status, children }: { status: Status; children: Rea
 export function QuickAction({ label, icon, tint, onClick }: { label: string; icon?: React.ReactNode; tint: Tint; onClick: () => void }) {
   const c = TINT[tint];
   return (
-    <button onClick={onClick} style={{ flex: 1, minWidth: 0, minHeight: 52, borderRadius: R.button + 2, border: "none", background: c.bg, color: c.ink, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "0 8px", fontFamily: F.sans, fontSize: 15, fontWeight: 600, cursor: "pointer", touchAction: "manipulation" }}>
+    <button onClick={onClick} style={{ flex: 1, minWidth: 0, minHeight: 52, borderRadius: R.button + 2, border: "none", background: c.bg, color: c.ink, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "6px 8px", fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, cursor: "pointer", touchAction: "manipulation" }}>
       {icon}{label}
     </button>
   );
@@ -258,7 +258,7 @@ export function Pill({
         padding: "8px 14px",
         minHeight: 36,
         fontFamily: F.sans,
-        fontSize: 14,
+        fontSize: rem(14),
         fontWeight: active ? 600 : 500,
         cursor: "pointer",
         transition: "background .15s, color .15s",
@@ -309,7 +309,7 @@ export function AIBadge({ label = "Generated by Cleo" }: { label?: string }) {
       background: T.cleoBg, borderRadius: R.chip, padding: "4px 10px",
     }}>
       <SparkleIcon size={13} color={T.action} filled />
-      <span style={{ fontFamily: F.sans, fontSize: 12, fontWeight: 600, color: T.action }}>{label}</span>
+      <span style={{ fontFamily: F.sans, fontSize: rem(12), fontWeight: 600, color: T.action }}>{label}</span>
     </div>
   );
 }
@@ -353,13 +353,13 @@ export function CleoActionCard({
       background: done ? ATMOS.household.base : ATMOS.cleo.base, boxShadow: done ? ATMOS.household.shadow : ATMOS.cleo.shadow,
       border: `1px solid ${T.glass}`, borderRadius: R.card + 4, padding: "14px 16px", marginBottom: S.sm,
     }}>
-      <p style={{ display: "inline-flex", alignItems: "center", gap: 6, fontFamily: F.sans, fontSize: 13, fontWeight: 700, color: done ? ATMOS.household.ink : ATMOS.cleo.ink, margin: 0, background: T.glassStrong, borderRadius: 99, padding: "4px 10px" }}>
+      <p style={{ display: "inline-flex", alignItems: "center", gap: 6, fontFamily: F.sans, fontSize: rem(13), fontWeight: 700, color: done ? ATMOS.household.ink : ATMOS.cleo.ink, margin: 0, background: T.glassStrong, borderRadius: 99, padding: "4px 10px" }}>
         {state === "preparing" && <Spinner size={13} />}
         {state === "waiting" && <SparkleIcon size={14} color={ATMOS.cleo.ink} filled />}
         {done && <CheckIcon size={14} color={ATMOS.household.ink} strokeWidth={2.6} />}
         {label}
       </p>
-      <div style={{ fontFamily: F.display, fontSize: 19, fontWeight: 500, letterSpacing: "-0.01em", color: T.text, marginTop: 10, lineHeight: 1.3 }}>{title}</div>
+      <div style={{ fontFamily: F.display, fontSize: rem(19), fontWeight: 500, letterSpacing: "-0.01em", color: T.text, marginTop: 10, lineHeight: 1.3 }}>{title}</div>
       {detail && <div style={{ fontFamily: F.sans, fontSize: TYPE.support, color: ATMOS_TEXT2, marginTop: 4 }}>{detail}</div>}
       {state === "waiting" && (onConfirm || onDecline) && (
         <div style={{ display: "flex", gap: S.sm, marginTop: S.md }}>
@@ -412,7 +412,7 @@ export function Input({
         padding: "12px 14px",
         minHeight: 48,
         fontFamily: F.sans,
-        fontSize: 16, // 16px prevents iOS zoom on focus
+        fontSize: rem(16), // 16px prevents iOS zoom on focus
         color: T.text,
         outline: "none",
         boxSizing: "border-box",
@@ -473,7 +473,7 @@ export function Button({
         padding: sm ? "0 14px" : "0 20px",
         minHeight: sm ? 40 : 50,
         fontFamily: F.sans,
-        fontSize: sm ? 14 : 16,
+        fontSize: rem(sm ? 14 : 16),
         fontWeight: 600,
         display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
         cursor: disabled ? "not-allowed" : "pointer",
@@ -568,7 +568,7 @@ export function EmptyState({
         {icon ?? <SparkleIcon size={26} color={c.ink} filled />}
       </div>
       <p style={{ fontFamily: F.sans, fontSize: TYPE.section, fontWeight: 700, color: T.text, margin: "0 0 6px" }}>{title}</p>
-      <p style={{ fontFamily: F.sans, fontSize: 15, color: T.text2, margin: "0 auto 18px", lineHeight: 1.5, maxWidth: 300 }}>{body}</p>
+      <p style={{ fontFamily: F.sans, fontSize: rem(15), color: T.text2, margin: "0 auto 18px", lineHeight: 1.5, maxWidth: 300 }}>{body}</p>
       {actionLabel && onAction && (
         <Button onClick={onAction} style={{ width: "auto" }}>{actionLabel}</Button>
       )}
@@ -592,7 +592,8 @@ export function Segmented<V extends string>({ options, value, onChange, label }:
           <button key={o.id} role="tab" aria-selected={on} onClick={() => onChange(o.id)}
             style={{ flex: 1, minWidth: 0, minHeight: 40, borderRadius: 11, border: "none", cursor: "pointer", touchAction: "manipulation",
               background: on ? T.surface : "transparent", boxShadow: on ? SHADOWS.sm : "none",
-              fontFamily: F.sans, fontSize: 14, fontWeight: on ? 700 : 500, color: on ? T.text : T.text2,
+              // Up to four labels share one row, so they grow a little and stop.
+              fontFamily: F.sans, fontSize: "min(0.875rem, 16.5px)", fontWeight: on ? 700 : 500, color: on ? T.text : T.text2,
               display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "0 6px", whiteSpace: "nowrap" }}>
             {o.label}
             {!!o.badge && <span aria-label={`${o.badge} need attention`} style={{ minWidth: 18, height: 18, borderRadius: 9, background: T.action, color: T.onAction, fontSize: 12, fontWeight: 700, display: "inline-grid", placeItems: "center", padding: "0 5px" }}>{o.badge}</span>}

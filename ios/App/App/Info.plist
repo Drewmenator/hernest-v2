@@ -14,10 +14,14 @@
 	<string>HerNest does not write or change any Apple Health data. It only reads sleep, steps, heart rate, exercise, workouts and mindful minutes to fill in Wellness.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>HerNest uses your location to show your local weather and suggest what to wear. It is only used while you have the app open.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>HerNest uses the microphone when you tap the mic to talk to Cleo instead of typing. It only listens while you are speaking to her.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>HerNest turns what you say into text when you tap the mic, so you can talk to Cleo instead of typing.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>HerNest uses the camera when you choose to photograph a bill or school calendar so Cleo can read it.</string>
+	<string>HerNest uses the camera when you choose to photograph a flyer, a bill or other family paper so Cleo can read it.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>HerNest opens your photos when you choose a screenshot of a bill or school calendar so Cleo can read it.</string>
+	<string>HerNest opens your photos when you choose a photo of a flyer, a bill or other family paper so Cleo can read it.</string>
 	<key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
@@ -44,11 +48,32 @@
 				<string>com.googleusercontent.apps.910407116452-16ge2hm2gr4ojlhjhvnj28v5guljdk0n</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>hernest</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).capture</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Snap a flyer</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Cleo files it for you</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>camera.viewfinder</string>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

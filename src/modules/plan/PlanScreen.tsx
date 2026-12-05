@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { trackEvent } from "../../core/analytics";
-import { T, F, S, TYPE, ATMOS, ATMOS_TEXT2, alpha } from "../../config/theme";
+import { T, F, S, TYPE, ATMOS, ATMOS_TEXT2, alpha, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
 import { Card, PageTitle, Pill, Button, Input, AIBadge, Emoji, GlowCard, Headline, ProgressRing, EmptyState, Segmented, CheckBox, StatusChip, SectionHeader, ListRow, TextButton } from "../../shared/components";
 import { PlusIcon, SparkleIcon } from "../../shared/components/Icons";
 import { todayLocal } from "../../core/dateAwareness";
 import { saveData, loadData } from "../../core/firebase";
 import { subscribeItems, createItem, updateItem, removeItem } from "../../core/householdItems";
-import { ownershipView, awaitsAnswerFrom, type OwnedTask } from "../../core/taskOwnership";
-import { otherAdults, currentWho, proposeNewTask, answerTask, setTaskDone, takeBack, askAgainTask } from "../../core/taskActions";
+import { ownershipView, type OwnedTask } from "../../core/taskOwnership";
+import { otherAdults, currentWho, proposeNewTask, answerTask, setTaskDone, takeBack, askAgainTask, answerHandoff, takeBackHandoff, askAgainHandoff } from "../../core/taskActions";
+import { askedOfMe, askedByMe, partnerLine, askerLine, askerStatus, loopDetail, type LoopItem, type HandoffLead } from "../../core/partnerLoop";
+import { AskActions } from "./AskActions";
+import { HandoffSheet } from "./HandoffSheet";
 import { normalizeName } from "../../core/familyPeople";
 import { formatRemindAt, parseRemindAt, remindAtDate, toRemindAt } from "../../core/taskReminders";
 import { ai } from "../../core/ai";
@@ -19,10 +22,11 @@ import toast from "react-hot-toast";
 import { onEnterSpace } from "../../shared/utils/a11y";
 import { WeekView } from "./WeekView";
 import { SchoolCalendarUpload } from "./SchoolCalendarUpload";
-import { DAYS_OF_WEEK, PLAN_TAB_KEY, weekDates, choresToTasks, choreIdOf, familyDinnersToPlan, type Chore, type FamilyDinner } from "./planHelpers";
+import { DAYS_OF_WEEK, PLAN_TAB_KEY, weekDates, choresToTasks, choreIdOf, familyDinnersToPlan, doneTodayCount, planProgress, type Chore, type FamilyDinner } from "./planHelpers";
 import type { Person } from "../../core/familyPeople";
 import { ensurePeopleMerged } from "../../core/familyPeopleSync";
 import type { CalEvent } from "./useCalendarEvents";
+import { FromPhoto } from "../capture/FromPhoto";
 
 // ── Types per blueprint ────────────────────────────────────────────
 interface Task extends OwnedTask {
@@ -38,6 +42,7 @@ interface Task extends OwnedTask {
   createdAt: number;
   who?: string;         // chores: who does it
   isChore?: boolean;    // a chore record (users/{owner}/chores), not a task
+  captureId?: string;   // the Fridge Door photo this task was read from
 }
 
 interface SchoolEvent {
@@ -82,7 +87,10 @@ function scoreTask(t: Task, energyPattern: string): number {
 const R_CARD = 18;
 const OWNERSHIP_STATUS: Record<string, "dueSoon" | "neutral" | "overdue" | "handled"> = { ask: "dueSoon", waiting: "neutral", warn: "overdue", ok: "handled", done: "handled" };
 
-const REMIND_INPUT: React.CSSProperties = { minHeight:36, padding:"6px 12px", borderRadius:99, border:`1px solid ${T.divider}`, background:T.surface, fontFamily:F.sans, fontSize:16, color:T.text, outline:"none" };
+const ASK_CHIP = { waiting: "neutral", warn: "overdue", ok: "handled", done: "handled" } as const;
+const INVITE_HINT_KEY = "hn_handoff_invite_hint";
+
+const REMIND_INPUT: React.CSSProperties = { minHeight:36, padding:"6px 12px", borderRadius:99, border:`1px solid ${T.divider}`, background:T.surface, fontFamily:F.sans, fontSize:rem(16), color:T.text, outline:"none" };
 
 export function PlanScreen() {
   const { user, profile } = useStore();
@@ -115,6 +123,10 @@ export function PlanScreen() {
   const [showDone, setShowDone] = useState(false);
   const [remindAt, setRemindAt] = useState("");     // "" = no reminder
   const [remindEdit, setRemindEdit] = useState<{ id: string; value: string } | null>(null);
+  // Hand off: the event or task being passed to another adult (null = closed).
+  const [handoffLead, setHandoffLead] = useState<HandoffLead | null>(null);
+  const [loopBusy, setLoopBusy] = useState<string | null>(null);
+  const [inviteHint, setInviteHint] = useState(() => { try { return localStorage.getItem(INVITE_HINT_KEY) !== "off"; } catch { return true; } });
 
   // School
   const [schoolEvents, setSchoolEvents] = useState<SchoolEvent[]>([]);
@@ -130,8 +142,6 @@ export function PlanScreen() {
   const today = todayLocal();
   // Chores show alongside tasks, with who does them.
   const allTasks = useMemo(() => [...tasks, ...(choresToTasks(chores) as Task[])], [tasks, chores]);
-  const done = allTasks.filter(t=>t.status==="completed").length;
-  const total = allTasks.length;
   const pending = allTasks.filter(t=>t.status==="pending");
   // Who can do it: me, other adults with HerNest (asked first), everyone, then
   // family people (kids etc.) who aren't one of those adults.
@@ -145,6 +155,8 @@ export function PlanScreen() {
         .map(m => ({ value: m.name, label: m.name })),
     ];
   }, [adults, people]);
+  // Everyone's names, so "Leo" in two titles isn't taken to mean they belong together.
+  const familyNames = useMemo(() => [...people.map(p => p.name), ...householdMembers.map(m => m.displayName), ...((profile?.kids as { name?: string }[] | undefined) || []).map(k => k?.name || "")].filter(Boolean), [people, householdMembers, profile?.kids]);
   const energyPattern = profile?.energyPattern || "morning";
 
   // Tasks and chores are live: an add, tick or delete on either phone shows on both.
@@ -287,16 +299,37 @@ export function PlanScreen() {
     if (!t) return;
     const completing = t.status !== "completed";
     const r = await setTaskDone(t, completing).catch(saveFailed);
-    if (r && completing) toast.success("Task complete");
+    // Something another adult asked for: they hear that it's done.
+    const asker = t.assigneeUid === uid && t.createdBy && t.createdBy !== uid ? (t.createdByName || "").split(" ")[0] : "";
+    if (r && completing) toast.success(asker ? `Done. ${asker} will see it.` : "Task complete");
   };
 
   // ── Task ownership: answer, or follow up on an unanswered ask ──────
-  const answer = async (t: Task, yes: boolean) => {
-    const r = await answerTask(t, yes).catch(saveFailed);
-    if (r) toast.success(yes ? "Accepted. It's yours now." : `Declined. ${t.createdByName || "They"} will see it's back with them.`);
+  // One ask or a whole hand-off: finish it, take it, or pass with a note.
+  const respond = async (it: LoopItem, what: "done" | "yes" | "no", note = "") => {
+    if (loopBusy) return;
+    setLoopBusy(it.key);
+    try {
+      if (what === "done") {
+        if (await setTaskDone(it.tasks[0], true)) toast.success(`Done. ${it.fromName} will see it.`);
+      } else {
+        const ok = it.handoffId
+          ? (await answerHandoff(it.tasks, what === "yes", note)).length > 0
+          : !!(await answerTask(it.tasks[0], what === "yes", note));
+        if (ok) toast.success(what === "yes" ? `It's yours now. ${it.fromName} will see you've got it.` : `Passed back. ${it.fromName} will see it's with them.`);
+      }
+    } catch (e) { saveFailed(e); }
+    finally { setLoopBusy(null); }
   };
-  const doItMyself = async (t: Task) => { if (await takeBack(t).catch(saveFailed)) toast.success("It's on your list now"); };
-  const askAgain = async (t: Task) => { if (await askAgainTask(t).catch(saveFailed)) toast.success(`Asked ${t.assigneeName || "them"} again`); };
+  // The asker, after a no or a long silence: take it back, or ask again.
+  const doItMyself = async (it: LoopItem) => {
+    const ok = it.handoffId ? (await takeBackHandoff(it.tasks).catch(saveFailed))?.length : await takeBack(it.tasks[0]).catch(saveFailed);
+    if (ok) toast.success(it.total > 1 ? "They're back on your list" : "It's on your list now");
+  };
+  const askAgain = async (it: LoopItem) => {
+    const ok = it.handoffId ? (await askAgainHandoff(it.tasks).catch(saveFailed))?.length : await askAgainTask(it.tasks[0]).catch(saveFailed);
+    if (ok) toast.success(`Asked ${it.toName} again`);
+  };
 
   const deleteTask = async (id: string) => {
     if (!uid) return;
@@ -335,7 +368,7 @@ export function PlanScreen() {
       if (actionTasks.length) await Promise.all(actionTasks.map(t => createItem(user.uid, "tasks", t)));
 
       toast.success(`Found ${events.length} events · ${events.filter(e=>e.requiresAction).length} need action`);
-    } catch(e) { console.error('[Plan] newsletter parse:', e); toast.error("Couldn't read newsletter — try pasting plain text only"); }
+    } catch(e) { console.error('[Plan] newsletter parse:', e); toast.error("Couldn't read the newsletter. Try pasting plain text only."); }
     setExtracting(false);
   };
 
@@ -386,7 +419,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           await bus.publish("plan.meal.generated", { days:7 }, { userId:user.uid, source:"plan" });
         }
         toast.success("Meal plan ready");
-      } catch(e) { console.error('[Plan] meal plan parse:', e); toast.error("Meal plan failed — tap try again"); }
+      } catch(e) { console.error('[Plan] meal plan parse:', e); toast.error("Meal plan didn't work. Tap try again."); }
     }
     setGeneratingMeals(false);
   };
@@ -416,20 +449,30 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
   };
 
   // Sort pending tasks by priority score per blueprint
-  // Tasks someone asked you to take come first, then by priority score.
-  const asksMe = (t: Task) => (uid && awaitsAnswerFrom(t, uid) ? 1 : 0);
-  const sortedPending = [...pending].sort((a,b) => asksMe(b) - asksMe(a) || scoreTask(b,energyPattern) - scoreTask(a,energyPattern));
+  const sortedPending = [...pending].sort((a,b) => scoreTask(b,energyPattern) - scoreTask(a,energyPattern));
+
+  // The loop between adults: what was asked of me (one line per ask or
+  // hand-off), and what I asked with where it stands.
+  const forMe = useMemo(() => askedOfMe(tasks, uid, nowMs), [tasks, uid, nowMs]);
+  const iAsked = useMemo(() => askedByMe(tasks, uid, nowMs), [tasks, uid, nowMs]);
+  const asksWaiting = forMe.filter(i => i.status === "waiting");
+  const followUps = iAsked.filter(i => i.status === "declined" || i.stale);
 
   // Plan at a glance: what needs her OK first, then her own tasks by when.
+  // Not on her own lists: asks she hasn't answered, things she asked someone
+  // else to do (they have their own section), and asks she said no to.
   const viewOf = (t: Task) => (uid && !t.isChore ? ownershipView(t, uid, nowMs) : null);
-  const needsOk = sortedPending.filter(t => !t.userConfirmed || viewOf(t)?.needsMyAnswer || viewOf(t)?.canFollowUp);
+  const elsewhere = new Set([...asksWaiting, ...iAsked].flatMap(i => i.tasks.map(t => t.id)));
+  const needsOk = sortedPending.filter(t => !t.userConfirmed && !t.assigneeUid);
   const okIds = new Set(needsOk.map(t => t.id));
-  const mine = sortedPending.filter(t => !okIds.has(t.id));
+  const mine = sortedPending.filter(t => !okIds.has(t.id) && !elsewhere.has(t.id) && !(t.assigneeUid === uid && t.state === "declined"));
   const dueNow = mine.filter(t => t.dueDate && t.dueDate <= today);
   const comingUp = mine.filter(t => t.dueDate && t.dueDate > today).sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""));
   const anytime = mine.filter(t => !t.dueDate);
   const doneList = allTasks.filter(t => t.status === "completed");
-  const cleoSuggestions = needsOk.filter(t => !t.userConfirmed && !viewOf(t)?.needsMyAnswer && !viewOf(t)?.canFollowUp);
+  // The ring is today only, so it agrees with the "Today" list under Tasks.
+  const ring = planProgress(dueNow.length, doneTodayCount(allTasks, today), mine.length - dueNow.length, needsOk.length + asksWaiting.length + followUps.length);
+  const cleoSuggestions = needsOk;
   const OK_SHOWN = 3;
 
   // Meals: the saved plan, or Family's old dinner plan until a new one is made.
@@ -455,6 +498,9 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           {late && <StatusChip status="overdue">Was due {fmtDate(t.dueDate!)}</StatusChip>}
           {t.priority === "must" && !doneNow && <StatusChip status="neutral">Must do</StatusChip>}
           {own && own.tone !== "ok" && !doneNow && <StatusChip status={OWNERSHIP_STATUS[own.tone] || "neutral"}>{own.label}</StatusChip>}
+          {own?.tone === "ok" && !doneNow && t.assigneeUid === uid && (
+            <StatusChip status="neutral">{t.handoffTitle && !t.handoffLead ? `For ${t.handoffTitle}, from ${(t.createdByName || "them").split(" ")[0]}` : `${(t.createdByName || "Someone").split(" ")[0]} ${t.handoffId ? "handed you this" : "asked you"}`}</StatusChip>
+          )}
           {doneNow && t.completedByName ? `Done by ${t.completedByName}` : bits}
           {!t.isChore && !doneNow && (
             <button onClick={()=>setRemindEdit(remindEdit?.id===t.id ? null : { id:t.id, value:t.remindAt || defaultRemindAt() })}
@@ -463,6 +509,14 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
               {t.remindAt ? `Reminder ${formatRemindAt(t.remindAt)}` : "Remind me"}
             </button>
           )}
+          {/* Pass it (and what goes with it) to another adult. Only her own plain tasks. */}
+          {!t.isChore && !doneNow && !t.assigneeUid && adults.length > 0 && (
+            <button onClick={()=>setHandoffLead({ kind:"task", task:t })} aria-label={`Hand off ${t.title}`}
+              style={{ background:"none", border:"none", padding:"2px 0", fontFamily:F.sans, fontSize:TYPE.support, fontWeight:600, color:T.action, cursor:"pointer" }}>
+              Hand off
+            </button>
+          )}
+          <FromPhoto captureId={t.captureId} />
         </span>}
         actions={remindEdit?.id===t.id ? <>
           <input type="datetime-local" aria-label="Reminder date and time" value={remindEdit.value} onChange={e=>setRemindEdit({ id:t.id, value:e.target.value })} style={REMIND_INPUT}/>
@@ -481,12 +535,12 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
       {/* Plan's color is pale blue: today's progress as a ring */}
       <GlowCard tint="plan" reveal={false} style={{ padding:"16px 20px" }}>
         <div style={{ display:"flex", alignItems:"center", gap:S.lg }}>
-          <ProgressRing value={total ? done/total : 0} size={76} stroke={7} color={ATMOS.plan.chart} track={ATMOS.plan.chartSoft}>
-            <span style={{ fontFamily:F.sans, fontSize:18, fontWeight:800, color:T.text, fontVariantNumeric:"tabular-nums" }}>{total ? `${Math.round(done/total*100)}%` : "0"}</span>
+          <ProgressRing value={ring.value} size={76} stroke={7} color={ATMOS.plan.chart} track={ATMOS.plan.chartSoft}>
+            <span style={{ fontFamily:F.sans, fontSize:rem(18), fontWeight:800, color:T.text, fontVariantNumeric:"tabular-nums" }}>{ring.center}</span>
           </ProgressRing>
           <div style={{ minWidth:0 }}>
-            <Headline size={21}>{total ? (pending.length ? `${pending.length} left to do` : "All done. Nice work.") : "Nothing planned yet"}</Headline>
-            <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:ATMOS_TEXT2, margin:"4px 0 0" }}>{total ? `${done} of ${total} done today` : "Add a task below to get started."}</p>
+            <Headline size={21}>{ring.headline}</Headline>
+            <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:ATMOS_TEXT2, margin:"4px 0 0" }}>{ring.detail}</p>
           </div>
         </div>
       </GlowCard>
@@ -495,7 +549,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
       {urgentSchool > 0 && (
         <div role="status" style={{ background:T.warnBg, borderRadius:R_CARD, padding:"12px 16px", marginBottom:S.md, display:"flex", alignItems:"center", gap:S.sm }}>
           <StatusChip status="dueSoon">Needs you</StatusChip>
-          <p style={{ fontFamily:F.sans, fontSize:15, color:T.text, margin:0 }}>{urgentSchool} school item{urgentSchool>1?"s":""} need{urgentSchool>1?"":"s"} action</p>
+          <p style={{ fontFamily:F.sans, fontSize:rem(15), color:T.text, margin:0 }}>{urgentSchool} school item{urgentSchool>1?"s":""} need{urgentSchool>1?"":"s"} action</p>
         </div>
       )}
 
@@ -519,7 +573,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           {/* Priority — 2 levels */}
           <div style={{ display:"flex", gap:8, marginBottom:10 }}>
             {([{ id:"must", label:"Must do" }, { id:"nice", label:"Nice to do" }] as const).map(p=>(
-              <button key={p.id} onClick={()=>setPriority(p.id)} aria-pressed={priority===p.id} style={{ flex:1, minHeight:44, padding:"10px", borderRadius:12, border:`1.5px solid ${priority===p.id?T.planInk:T.divider}`, background:priority===p.id?T.planBg:T.surface, color:priority===p.id?T.planInk:T.text, fontFamily:F.sans, fontSize:14, fontWeight:priority===p.id?700:500, cursor:"pointer", touchAction:"manipulation" }}>
+              <button key={p.id} onClick={()=>setPriority(p.id)} aria-pressed={priority===p.id} style={{ flex:1, minHeight:44, padding:"10px", borderRadius:12, border:`1.5px solid ${priority===p.id?T.planInk:T.divider}`, background:priority===p.id?T.planBg:T.surface, color:priority===p.id?T.planInk:T.text, fontFamily:F.sans, fontSize:rem(14), fontWeight:priority===p.id?700:500, cursor:"pointer", touchAction:"manipulation" }}>
                 {p.label}
               </button>
             ))}
@@ -529,13 +583,13 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
             {CATS.map(c=>(
               <Pill key={c} label={c.charAt(0).toUpperCase()+c.slice(1)} active={cat===c} onClick={()=>setCat(c)} color={T.planInk} />
             ))}
-            <input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)} aria-label="Due date" style={{ minHeight:36, padding:"6px 12px", borderRadius:99, border:`1px solid ${T.divider}`, background:T.surface, fontFamily:F.sans, fontSize:16, color:T.text, outline:"none" }}/>
+            <input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)} aria-label="Due date" style={{ minHeight:36, padding:"6px 12px", borderRadius:99, border:`1px solid ${T.divider}`, background:T.surface, fontFamily:F.sans, fontSize:rem(16), color:T.text, outline:"none" }}/>
           </div>
           {/* Reminder: an alert on her phone at this time (tasks only, not family chores) */}
           {(!who || who.startsWith("uid:")) && (
             <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginTop:10 }}>
               {remindAt ? <>
-                <span style={{ fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text2 }}>Remind me:</span>
+                <span style={{ fontFamily:F.sans, fontSize:rem(14), fontWeight:600, color:T.text2 }}>Remind me:</span>
                 <input type="datetime-local" aria-label="Reminder date and time" value={remindAt} onChange={e=>setRemindAt(e.target.value)} style={REMIND_INPUT}/>
                 <Pill label="No reminder" onClick={()=>setRemindAt("")} color={T.planInk} />
               </> : (
@@ -545,11 +599,11 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           )}
           {/* Who does it: another adult is asked first; kids and "Everyone" make a family chore */}
           {who.startsWith("uid:") && (
-            <p style={{ fontFamily:F.sans, fontSize: 12, color:T.taupe, margin:"8px 0 0" }}>They'll be asked to accept or decline. It shows as waiting until they say yes.</p>
+            <p style={{ fontFamily:F.sans, fontSize: rem(12), color:T.taupe, margin:"8px 0 0" }}>They'll be asked to accept or decline. It shows as waiting until they say yes.</p>
           )}
           {whoOptions.length > 1 && (
             <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginTop:10 }}>
-              <span style={{ fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text2 }}>Who:</span>
+              <span style={{ fontFamily:F.sans, fontSize:rem(14), fontWeight:600, color:T.text2 }}>Who:</span>
               {whoOptions.map(o=>(
                 <Pill key={o.value||"me"} label={o.label} active={who===o.value} onClick={()=>setWho(o.value)} color={T.planInk} />
               ))}
@@ -558,39 +612,48 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           </>}
         </Card>
 
-        {/* Needs your OK: Cleo's suggestions and tasks someone asked her to take */}
+        {/* Asked of you: one line per ask or hand-off, answered in one tap */}
+        {asksWaiting.length > 0 && (
+          <section aria-label="Asked of you">
+            <SectionHeader title={`Asked of you · ${asksWaiting.length}`} />
+            <Card style={{ padding:`${S.xs}px ${S.lg}px` }}>
+              {asksWaiting.map((it, i) => (
+                <ListRow key={it.key} divider={i > 0}
+                  leading={<span aria-hidden="true" style={{ width:36, height:36, borderRadius:11, background:T.planBg, display:"grid", placeItems:"center", flexShrink:0, fontFamily:F.sans, fontWeight:700, fontSize:15, color:T.planInk }}>{it.fromName.charAt(0).toUpperCase()}</span>}
+                  title={partnerLine(it)}
+                  detail={<>
+                    {loopDetail(it, today)}
+                    {it.total > 1 && <span style={{ display:"block", marginTop:2 }}>{it.tasks.map(t => t.title).join(" · ")}</span>}
+                    {it.note && <span style={{ display:"block", marginTop:2, color:T.text }}>“{it.note}”</span>}
+                  </>}
+                  actions={<AskActions waiting handoff={!!it.handoffId} fromName={it.fromName} busy={loopBusy === it.key}
+                    onDone={()=>respond(it, "done")} onAccept={()=>respond(it, "yes")} onDecline={note=>respond(it, "no", note)} />} />
+              ))}
+            </Card>
+          </section>
+        )}
+
+        {/* Needs your OK: tasks Cleo pulled out for her to add or dismiss */}
         {needsOk.length > 0 && (
           <section aria-label="Needs your OK">
             <SectionHeader title={`Needs your OK · ${needsOk.length}`}
               action={cleoSuggestions.length > 1 ? "Add all from Cleo" : undefined}
               onAction={() => cleoSuggestions.forEach(t => confirmTask(t.id))} />
             <Card style={{ padding:`${S.xs}px ${S.lg}px` }}>
-              {(showAllOk ? needsOk : needsOk.slice(0, OK_SHOWN)).map((t, i) => {
-                const own = viewOf(t);
-                // A task someone asked her to take is answered, not "added".
-                const suggestion = !t.userConfirmed && !own?.needsMyAnswer && !own?.canFollowUp;
-                return (
-                  <ListRow key={t.id} divider={i > 0}
-                    leading={<span aria-hidden="true" style={{ width:36, height:36, borderRadius:11, background:suggestion?T.cleoBg:T.planBg, display:"grid", placeItems:"center", flexShrink:0 }}>
-                      {suggestion ? <SparkleIcon size={18} color={T.action} filled/> : <span style={{ fontFamily:F.sans, fontWeight:700, fontSize:15, color:T.planInk }}>{(t.createdByName || t.assigneeName || "?").charAt(0)}</span>}
-                    </span>}
-                    title={t.title}
-                    detail={suggestion ? `Cleo suggested this${t.dueDate ? ` · due ${fmtDate(t.dueDate)}` : ""}` : own?.label}
-                    trailing={suggestion ? (
-                      <div style={{ display:"flex", gap:4, flexShrink:0 }}>
-                        <Button size="sm" variant="gentle" onClick={()=>confirmTask(t.id)} style={{ width:"auto" }} ariaLabel={`Add ${t.title} to your list`}>Add</Button>
-                        <button onClick={()=>deleteTask(t.id)} aria-label={`Dismiss ${t.title}`} style={{ width:40, height:40, border:"none", background:"none", color:T.text2, fontSize:20, cursor:"pointer" }}>×</button>
-                      </div>
-                    ) : undefined}
-                    actions={!suggestion && (own?.needsMyAnswer || own?.canFollowUp) ? (own?.needsMyAnswer ? <>
-                      <Button size="sm" onClick={()=>answer(t, true)} style={{ width:"auto" }}>Accept</Button>
-                      <Button size="sm" variant="secondary" onClick={()=>answer(t, false)} style={{ width:"auto" }}>Decline</Button>
-                    </> : <>
-                      <Button size="sm" onClick={()=>doItMyself(t)} style={{ width:"auto" }}>I'll do it</Button>
-                      <Button size="sm" variant="secondary" onClick={()=>askAgain(t)} style={{ width:"auto" }}>Ask again</Button>
-                    </>) : undefined} />
-                );
-              })}
+              {(showAllOk ? needsOk : needsOk.slice(0, OK_SHOWN)).map((t, i) => (
+                <ListRow key={t.id} divider={i > 0}
+                  leading={<span aria-hidden="true" style={{ width:36, height:36, borderRadius:11, background:T.cleoBg, display:"grid", placeItems:"center", flexShrink:0 }}>
+                    <SparkleIcon size={18} color={T.action} filled/>
+                  </span>}
+                  title={t.title}
+                  detail={`Cleo suggested this${t.dueDate ? ` · due ${fmtDate(t.dueDate)}` : ""}`}
+                  trailing={
+                    <div style={{ display:"flex", gap:4, flexShrink:0 }}>
+                      <Button size="sm" variant="gentle" onClick={()=>confirmTask(t.id)} style={{ width:"auto" }} ariaLabel={`Add ${t.title} to your list`}>Add</Button>
+                      <button onClick={()=>deleteTask(t.id)} aria-label={`Dismiss ${t.title}`} style={{ width:40, height:40, border:"none", background:"none", color:T.text2, fontSize:20, cursor:"pointer" }}>×</button>
+                    </div>
+                  } />
+              ))}
               {needsOk.length > OK_SHOWN && (
                 <div style={{ borderTop:`1px solid ${T.divider}` }}>
                   <TextButton onClick={()=>setShowAllOk(v=>!v)}>{showAllOk ? "Show fewer" : `Show ${needsOk.length - OK_SHOWN} more`}</TextButton>
@@ -600,7 +663,48 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           </section>
         )}
 
-        {mine.length === 0 && needsOk.length === 0 && (
+        {/* You asked: what she asked another adult to do, and where it stands */}
+        {iAsked.length > 0 && (
+          <section aria-label="You asked">
+            <SectionHeader title={`You asked · ${iAsked.length}`} />
+            <Card style={{ padding:`${S.xs}px ${S.lg}px` }}>
+              {iAsked.map((it, i) => {
+                const st = askerStatus(it, nowMs);
+                const follow = it.status === "declined" || it.stale;
+                return (
+                  <ListRow key={it.key} divider={i > 0}
+                    leading={<span aria-hidden="true" style={{ width:36, height:36, borderRadius:"50%", background:T.householdBg, display:"grid", placeItems:"center", flexShrink:0, fontFamily:F.sans, fontWeight:700, fontSize:15, color:T.householdInk }}>{it.toName.charAt(0).toUpperCase()}</span>}
+                    title={<span style={{ color:it.status === "done" ? T.text2 : T.text }}>{askerLine(it)}</span>}
+                    detail={<>
+                      <span style={{ display:"inline-flex", gap:6, alignItems:"center", flexWrap:"wrap" }}>
+                        <StatusChip status={ASK_CHIP[st.tone]}>{st.label}</StatusChip>
+                        {it.status !== "done" && loopDetail(it, today)}
+                      </span>
+                      {it.declineNote && <span style={{ display:"block", marginTop:4, color:T.text }}>“{it.declineNote}”</span>}
+                    </>}
+                    actions={follow ? <>
+                      <Button size="sm" onClick={()=>doItMyself(it)} style={{ width:"auto" }}>{it.total > 1 ? "Take it back" : "I'll do it"}</Button>
+                      <Button size="sm" variant="secondary" onClick={()=>askAgain(it)} style={{ width:"auto" }}>Ask again</Button>
+                    </> : undefined} />
+                );
+              })}
+            </Card>
+          </section>
+        )}
+
+        {/* On her own: a gentle nudge that the load can be shared */}
+        {adults.length === 0 && inviteHint && pending.length > 0 && (
+          <Card style={{ padding:`${S.md}px ${S.lg}px` }}>
+            <p style={{ fontFamily:F.sans, fontSize:TYPE.body, fontWeight:600, color:T.text, margin:0 }}>Doing this with someone?</p>
+            <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:T.text2, margin:"4px 0 0", lineHeight:1.45 }}>Invite your partner and you can hand things over with one tap, and see when they're done.</p>
+            <div style={{ display:"flex", gap:S.md }}>
+              <TextButton onClick={()=>useStore.getState().setActiveTab("family")}>Invite your partner</TextButton>
+              <TextButton color={T.text2} onClick={()=>{ setInviteHint(false); try { localStorage.setItem(INVITE_HINT_KEY, "off"); } catch { /* private mode */ } }}>Not now</TextButton>
+            </div>
+          </Card>
+        )}
+
+        {mine.length === 0 && needsOk.length === 0 && asksWaiting.length === 0 && iAsked.length === 0 && (
           <EmptyState tint="plan" title="Your list is clear" body="Add a task above, or ask Cleo to pull tasks out of a message." />
         )}
 
@@ -628,15 +732,18 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           chores={chores}
           schoolEvents={schoolEvents as unknown as CalEvent[]}
           tasks={tasks}
+          onHandOff={adults.length > 0 ? setHandoffLead : undefined}
         />
       )}
+
+      {handoffLead && <HandoffSheet lead={handoffLead} tasks={tasks} adults={adults} names={familyNames} onClose={()=>setHandoffLead(null)} />}
 
       {/* ── SCHOOL TAB ─────────────────────────────────────────────── */}
       {tab==="school" && <>
         <SchoolCalendarUpload people={people} />
         <Card>
-          <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color:T.taupe, margin:"0 0 10px" }}>Paste newsletter text</p>
-          <textarea value={newsletterText} onChange={e=>setNewsletterText(e.target.value)} placeholder="Paste your school newsletter here — Cleo will extract all events, deadlines, permission slips, payments, and action items automatically..." style={{ width:"100%", minHeight:120, background:T.sand, border:`1.5px solid ${T.linen}`, borderRadius:12, padding:"12px 14px", fontFamily:F.sans, fontSize:16, color:T.esp, outline:"none", resize:"vertical", boxSizing:"border-box", marginBottom:12 }}/>
+          <p style={{ fontFamily:F.sans, fontSize: rem(14), fontWeight: 600, color:T.taupe, margin:"0 0 10px" }}>Paste newsletter text</p>
+          <textarea value={newsletterText} onChange={e=>setNewsletterText(e.target.value)} placeholder="Paste your school newsletter here. Cleo will pull out the events, deadlines, permission slips, payments and things to do..." style={{ width:"100%", minHeight:120, background:T.sand, border:`1.5px solid ${T.linen}`, borderRadius:12, padding:"12px 14px", fontFamily:F.sans, fontSize:rem(16), color:T.esp, outline:"none", resize:"vertical", boxSizing:"border-box", marginBottom:12 }}/>
           <Button onClick={extractFromNewsletter} disabled={!newsletterText.trim()||extracting} variant="gold">
             <Emoji e="✦" size={14} /> {extracting?"Cleo is reading...":"Extract Events & Actions"}
           </Button>
@@ -645,7 +752,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
         {schoolEvents.length>0 && (
           <Card>
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
-              <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color:T.taupe, margin:0 }}>SCHOOL EVENTS ({schoolEvents.length})</p>
+              <p style={{ fontFamily:F.sans, fontSize: rem(14), fontWeight: 600, color:T.taupe, margin:0 }}>SCHOOL EVENTS ({schoolEvents.length})</p>
               <AIBadge label="Extracted by Cleo"/>
             </div>
             {schoolEvents.map(e=>{
@@ -654,23 +761,23 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
                 <div key={e.id} style={{ padding:"12px 0", borderBottom:`1px solid ${T.linen}` }}>
                   <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:8 }}>
                     <div style={{ flex:1 }}>
-                      <p style={{ fontFamily:F.sans, fontSize:13, fontWeight:600, color:T.esp, margin:0 }}>{e.title}</p>
-                      <p style={{ fontFamily:F.sans, fontSize: 12, color:T.taupe, margin:"2px 0 0" }}>
+                      <p style={{ fontFamily:F.sans, fontSize:rem(13), fontWeight:600, color:T.esp, margin:0 }}>{e.title}</p>
+                      <p style={{ fontFamily:F.sans, fontSize: rem(12), color:T.taupe, margin:"2px 0 0" }}>
                         {new Date((e.date||"").includes("T")?e.date:(e.date||"")+"T00:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}
                         {e.child?` · ${e.child}`:""}
                         {e.type && <span style={{ color:typeColors[e.type]||T.taupe }}> · {e.type}</span>}
                       </p>
                       {e.actionDeadline && e.actionDeadline!==e.date && (
-                        <p style={{ fontFamily:F.sans, fontSize: 12, color:T.taupe, margin:"2px 0 0" }}>Needs action by {fmtDate(e.actionDeadline)}</p>
+                        <p style={{ fontFamily:F.sans, fontSize: rem(12), color:T.taupe, margin:"2px 0 0" }}>Needs action by {fmtDate(e.actionDeadline)}</p>
                       )}
                     </div>
                     {e.requiresAction && (
-                      <span style={{ background:`${alpha(T.blush, 0.13)}`, color:T.blush, fontFamily:F.sans, fontSize: 14, fontWeight: 600, padding:"3px 8px", borderRadius:10, flexShrink:0 }}>
+                      <span style={{ background:`${alpha(T.blush, 0.13)}`, color:T.blush, fontFamily:F.sans, fontSize: rem(14), fontWeight: 600, padding:"3px 8px", borderRadius:10, flexShrink:0 }}>
                         {e.actionType||"action"}
                       </span>
                     )}
                   </div>
-                  {e.notes && <p style={{ fontFamily:F.sans, fontSize:12, color:T.taupe, margin:"4px 0 0" }}>{e.notes}</p>}
+                  {e.notes && <p style={{ fontFamily:F.sans, fontSize:rem(12), color:T.taupe, margin:"4px 0 0" }}>{e.notes}</p>}
                 </div>
               );
             })}
@@ -686,7 +793,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
 
         {shownMealPlan && <>
           {shownMealPlan.fromFamily && (
-            <p style={{ fontFamily:F.sans, fontSize:12, color:T.taupe, margin:"0 0 10px", lineHeight:1.5 }}>Your dinner plan from Family. Plan this week's meals to get a fresh plan with a shopping list.</p>
+            <p style={{ fontFamily:F.sans, fontSize:rem(12), color:T.taupe, margin:"0 0 10px", lineHeight:1.5 }}>Your dinner plan from Family. Plan this week's meals to get a fresh plan with a shopping list.</p>
           )}
           {/* Day cards */}
           {shownMealPlan.days.map((day,i)=>{
@@ -694,8 +801,8 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
             return (
               <Card key={i}>
                 <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
-                  <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color:isToday?T.gold:T.taupe, margin:0 }}>{day.dayName}{isToday?" · TODAY":""}</p>
-                  {day.prepTime && <span style={{ fontFamily:F.sans, fontSize: 12, color:T.taupe }}><Emoji e="⏱" size={13} /> {day.prepTime}min</span>}
+                  <p style={{ fontFamily:F.sans, fontSize: rem(14), fontWeight: 600, color:isToday?T.gold:T.taupe, margin:0 }}>{day.dayName}{isToday?" · TODAY":""}</p>
+                  {day.prepTime && <span style={{ fontFamily:F.sans, fontSize: rem(12), color:T.taupe }}><Emoji e="⏱" size={13} /> {day.prepTime}min</span>}
                 </div>
                 {[
                   { label:"B", meal:day.breakfast, color:T.gold },
@@ -704,17 +811,17 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
                   { label:"S", meal:day.snack,     color:T.taupe },
                 ].filter(m=>m.meal).map(m=>(
                   <div key={m.label} style={{ display:"flex", gap:10, padding:"4px 0" }}>
-                    <span style={{ fontFamily:F.sans, fontSize: 12, fontWeight:700, color:m.color, width:14, flexShrink:0 }}>{m.label}</span>
-                    <span style={{ fontFamily:F.sans, fontSize:13, color:T.esp }}>{m.meal}</span>
+                    <span style={{ fontFamily:F.sans, fontSize: rem(12), fontWeight:700, color:m.color, width:"0.875rem", flexShrink:0 }}>{m.label}</span>
+                    <span style={{ fontFamily:F.sans, fontSize:rem(13), color:T.esp }}>{m.meal}</span>
                   </div>
                 ))}
-                {day.prepNotes && <p style={{ fontFamily:F.sans, fontSize: 12, color:T.taupe, margin:"8px 0 0", fontStyle:"italic" }}><Emoji e="💡" size={13} /> {day.prepNotes}</p>}
+                {day.prepNotes && <p style={{ fontFamily:F.sans, fontSize: rem(12), color:T.taupe, margin:"8px 0 0", fontStyle:"italic" }}><Emoji e="💡" size={13} /> {day.prepNotes}</p>}
               </Card>
             );
           })}
 
           {/* Shopping list per blueprint with categories */}
-          {mealPlan && mealPlan.shoppingList.length > 0 && <button onClick={()=>setShowShopping(!showShopping)} style={{ width:"100%", padding:"12px", background:T.esp, color:T.onAction, border:"none", borderRadius:14, fontFamily:F.sans, fontSize:14, fontWeight:600, cursor:"pointer", marginBottom:showShopping?12:0, minHeight:48, touchAction:"manipulation" }}>
+          {mealPlan && mealPlan.shoppingList.length > 0 && <button onClick={()=>setShowShopping(!showShopping)} style={{ width:"100%", padding:"12px", background:T.esp, color:T.onAction, border:"none", borderRadius:14, fontFamily:F.sans, fontSize:rem(14), fontWeight:600, cursor:"pointer", marginBottom:showShopping?12:0, minHeight:48, touchAction:"manipulation" }}>
             <Emoji e="🛒" size={16} /> Shopping List ({mealPlan.shoppingList.length} items)
           </button>}
 
@@ -726,13 +833,13 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
                 const catLabels = { produce:["🥦","Produce"], protein:["🥩","Protein"], pantry:["🥫","Pantry"], dairy:["🥛","Dairy"], frozen:["🧊","Frozen"], other:["📦","Other"] };
                 return (
                   <div key={cat} style={{ marginBottom:12 }}>
-                    <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color:T.taupe, margin:"0 0 6px", display:"flex", alignItems:"center", gap:6 }}><Emoji e={catLabels[cat][0]} size={15} /> {catLabels[cat][1]}</p>
+                    <p style={{ fontFamily:F.sans, fontSize: rem(14), fontWeight: 600, color:T.taupe, margin:"0 0 6px", display:"flex", alignItems:"center", gap:6 }}><Emoji e={catLabels[cat][0]} size={15} /> {catLabels[cat][1]}</p>
                     {items.map((item,idx)=>{
                       const globalIdx = mealPlan.shoppingList.indexOf(item);
                       return (
                         <div key={idx} onClick={()=>toggleShoppingItem(globalIdx)} role="button" tabIndex={0} onKeyDown={onEnterSpace} aria-label={`Toggle bought: ${item.item}`} style={{ display:"flex", alignItems:"center", gap:10, padding:"6px 0", cursor:"pointer", touchAction:"manipulation" }}>
                           <div style={{ width:20, height:20, borderRadius:6, border:`2px solid ${item.checked?T.sage:T.linen}`, background:item.checked?T.sage:"transparent", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", color:T.onAction, fontSize:12 }}>{item.checked?<Emoji e="✓" size={13} strokeWidth={2.4} />:""}</div>
-                          <span style={{ fontFamily:F.sans, fontSize:13, color:item.checked?T.taupe:T.esp, textDecoration:item.checked?"line-through":"none" }}>
+                          <span style={{ fontFamily:F.sans, fontSize:rem(13), color:item.checked?T.taupe:T.esp, textDecoration:item.checked?"line-through":"none" }}>
                             {item.quantity} {item.item}
                           </span>
                         </div>
@@ -747,8 +854,8 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
 
         {!shownMealPlan && !generatingMeals && (
           <Card>
-            <p style={{ fontFamily:F.sans, fontSize:14, color:T.taupe, textAlign:"center", padding:"20px 0", lineHeight:1.6 }}>
-              Cleo will plan 7 days of meals based on your diet preferences, family size, and energy pattern — with a categorized shopping list.
+            <p style={{ fontFamily:F.sans, fontSize:rem(14), color:T.taupe, textAlign:"center", padding:"20px 0", lineHeight:1.6 }}>
+              Cleo will plan 7 days of meals based on your diet preferences, family size, and energy pattern, with a shopping list sorted by aisle.
             </p>
           </Card>
         )}

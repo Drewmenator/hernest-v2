@@ -136,8 +136,15 @@ async function deleteAccountAction(req, res, uid) {
     stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
   }
   const plaidProd = (process.env.PLAID_ENV || "sandbox").toLowerCase() === "production";
+  // Fridge Door photos (Firebase Storage). No bucket configured = nothing stored.
+  let bucket = null;
+  const bucketName = process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET;
+  if (bucketName) {
+    try { const { getStorage } = await import("firebase-admin/storage"); bucket = getStorage().bucket(bucketName); }
+    catch (e) { console.warn("[Household] storage unavailable:", e?.message); }
+  }
   await deleteAccount({
-    uid, db: adminDb, auth: adminAuth, stripe,
+    uid, db: adminDb, auth: adminAuth, stripe, bucket,
     plaid: {
       clientId: process.env.PLAID_CLIENT_ID, secret: process.env.PLAID_SECRET,
       host: plaidProd ? "https://production.plaid.com" : "https://sandbox.plaid.com",

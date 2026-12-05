@@ -3,7 +3,7 @@
 // the household. Backend already exists (memoryServiceV2 governance + the
 // durable event log); this screen surfaces and lets the user CONTROL it.
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { T, F, alpha } from "../../config/theme";
+import { T, F, alpha, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
 import { PageTitle } from "../../shared/components";
 import {
@@ -43,7 +43,7 @@ function humanizeEvent(e: LoggedEvent): string {
     "plan.meal.generated": "Generated a meal plan",
     "plan.school.newsletter.parsed": "Parsed a school newsletter",
     "calendar.connected": "Connected a calendar",
-    "calendar.synced": "Synced the calendar",
+    "calendar.synced": "Updated the calendar",
   };
   if (MAP[type]) return MAP[type];
   // Fallback: derive a readable phrase from the dotted event type.
@@ -66,7 +66,7 @@ function relativeTime(ts: number): string {
 }
 
 const chip = (bg: string, color: string): React.CSSProperties => ({
-  fontFamily: F.sans, fontSize: 12, fontWeight: 700, color,
+  fontFamily: F.sans, fontSize: rem(12), fontWeight: 700, color,
   padding: "2px 8px", borderRadius: 10, background: bg, textTransform: "capitalize" as const,
 });
 
@@ -155,12 +155,12 @@ export function MemoryScreen() {
     const conf = str(m.confidence);
     return (
     <div key={m.id} style={{ background: T.surface, border: `1.5px solid ${pending ? `${alpha(T.gold, 0.33)}` : T.linen}`, borderRadius: 16, padding: "14px 16px", marginBottom: 10 }}>
-      {title && <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: 16, color: T.esp, margin: "0 0 4px", }}>{title}</p>}
-      <p style={{ fontFamily: F.sans, fontSize: 13, color: T.bark, margin: "0 0 10px", lineHeight: 1.5 }}>{content}</p>
+      {title && <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: rem(16), color: T.esp, margin: "0 0 4px", }}>{title}</p>}
+      <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.bark, margin: "0 0 10px", lineHeight: 1.5 }}>{content}</p>
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
         <span style={chip(`${alpha(T.lav, 0.08)}`, T.lav)}>{str(m.type).replace(/_/g, " ")}</span>
         <span style={chip(`${alpha(T.sky, 0.08)}`, T.sky)}>{m.origin === "user_typed" ? "you told Cleo" : `from ${str(m.sourceModule)}`}</span>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: F.sans, fontSize: 12, color: T.taupe }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: F.sans, fontSize: rem(12), color: T.taupe }}>
           <span style={{ width: 7, height: 7, borderRadius: "50%", background: CONF_COLOR[conf] || T.taupe, display: "inline-block" }} />
           {conf}
         </span>
@@ -180,14 +180,14 @@ export function MemoryScreen() {
 
   return (
     <div style={{ paddingBottom: 80 }}>
-      <PageTitle eyebrow="What Cleo knows" title="Memory" />
+      <PageTitle eyebrow="Memory" title="What Cleo knows" />
 
       {/* Toggle */}
       <div style={{ display: "flex", gap: 6, background: T.sand, borderRadius: 14, padding: 4, margin: "8px 0 18px" }}>
         {(["memory", "timeline"] as const).map(v => (
           <button key={v} onClick={() => setView(v)}
             style={{ flex: 1, padding: "9px", borderRadius: 11, border: "none", cursor: "pointer",
-              fontFamily: F.sans, fontSize: 13, fontWeight: view === v ? 700 : 500,
+              fontFamily: F.sans, fontSize: rem(13), fontWeight: view === v ? 700 : 500,
               background: view === v ? T.surface : "transparent", color: view === v ? T.esp : T.taupe,
               boxShadow: view === v ? "0 1px 3px rgba(0,0,0,0.06)" : "none" }}>
             {v === "memory" ? "Memory" : "Timeline"}
@@ -196,28 +196,28 @@ export function MemoryScreen() {
       </div>
 
       {loading ? (
-        <p style={{ fontFamily: F.sans, fontSize: 13, color: T.taupe, textAlign: "center", padding: "40px 0" }}>Loading…</p>
+        <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.taupe, textAlign: "center", padding: "40px 0" }}>Loading…</p>
       ) : view === "memory" ? (
         <>
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search what Cleo remembers…"
-            style={{ width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 12, border: `1.5px solid ${T.linen}`, background: T.surface, fontFamily: F.sans, fontSize: 16, color: T.esp, outline: "none", marginBottom: 16 }} />
+            style={{ width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 12, border: `1.5px solid ${T.linen}`, background: T.surface, fontFamily: F.sans, fontSize: rem(16), color: T.esp, outline: "none", marginBottom: 16 }} />
 
           {/* Tell Cleo something */}
           <div style={{ background: T.surface, border: `1.5px solid ${T.linen}`, borderRadius: 16, padding: "12px 14px", marginBottom: 18 }}>
-            <p style={{ fontFamily: F.sans, fontSize: 13, fontWeight: 700, color: T.esp, margin: "0 0 2px" }}>Tell Cleo something</p>
-            <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "0 0 8px", lineHeight: 1.5 }}>Anything you'd like her to keep in mind, like "Soccer is every Tuesday at 5."</p>
+            <p style={{ fontFamily: F.sans, fontSize: rem(13), fontWeight: 700, color: T.esp, margin: "0 0 2px" }}>Tell Cleo something</p>
+            <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "0 0 8px", lineHeight: 1.5 }}>Anything you'd like her to keep in mind, like "Soccer is every Tuesday at 5."</p>
             <div style={{ display: "flex", gap: 8 }}>
               <input value={tellText} onChange={e => setTellText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") onTell(); }}
                 placeholder="Type it here" aria-label="Tell Cleo something to remember" maxLength={300}
-                style={{ flex: 1, minWidth: 0, padding: "10px 12px", borderRadius: 12, border: `1.5px solid ${T.linen}`, background: T.ivory, fontFamily: F.sans, fontSize: 16, color: T.esp, outline: "none" }} />
+                style={{ flex: 1, minWidth: 0, padding: "10px 12px", borderRadius: 12, border: `1.5px solid ${T.linen}`, background: T.ivory, fontFamily: F.sans, fontSize: rem(16), color: T.esp, outline: "none" }} />
               <button onClick={onTell} disabled={!tellText.trim() || telling} style={{ ...btn(T.onAction, T.esp), opacity: tellText.trim() && !telling ? 1 : 0.5 }}>Save</button>
             </div>
           </div>
 
           {toConfirm.length > 0 && (
             <div style={{ marginBottom: 20 }}>
-              <p style={{ fontFamily: F.sans, fontSize: 14, fontWeight: 600, color: T.gold, margin: "0 0 4px" }}>Waiting for your OK</p>
-              <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "0 0 10px", lineHeight: 1.5 }}>Cleo picked these up. She won't use them unless you say yes.</p>
+              <p style={{ fontFamily: F.sans, fontSize: rem(14), fontWeight: 600, color: T.gold, margin: "0 0 4px" }}>Waiting for your OK</p>
+              <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "0 0 10px", lineHeight: 1.5 }}>Cleo picked these up. She won't use them unless you say yes.</p>
               {toConfirm.map(m => MemoryCard(m, true))}
             </div>
           )}
@@ -225,13 +225,13 @@ export function MemoryScreen() {
           {known.length === 0 ? (
             toConfirm.length === 0 && (
             <div style={{ textAlign: "center", padding: "48px 24px" }}>
-              <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: 20, color: T.esp, margin: "0 0 8px" }}>Nothing remembered yet</p>
-              <p style={{ fontFamily: F.sans, fontSize: 13, color: T.taupe, margin: 0, lineHeight: 1.6 }}>When Cleo notices something worth keeping, like a routine or a preference, she'll ask you first. You can also tell her things yourself.</p>
+              <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: rem(20), color: T.esp, margin: "0 0 8px" }}>Nothing remembered yet</p>
+              <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.taupe, margin: 0, lineHeight: 1.6 }}>When Cleo notices something worth keeping, like a routine or a preference, she'll ask you first. You can also tell her things yourself.</p>
             </div>
             )
           ) : (
             <>
-              <p style={{ fontFamily: F.sans, fontSize: 14, fontWeight: 600, color: T.taupe, margin: "0 0 10px" }}>{known.length} {known.length === 1 ? "memory" : "memories"}</p>
+              <p style={{ fontFamily: F.sans, fontSize: rem(14), fontWeight: 600, color: T.taupe, margin: "0 0 10px" }}>{known.length} {known.length === 1 ? "memory" : "memories"}</p>
               {known.map(m => MemoryCard(m, false))}
             </>
           )}
@@ -240,8 +240,8 @@ export function MemoryScreen() {
         <>
           {events.length === 0 ? (
             <div style={{ textAlign: "center", padding: "48px 24px" }}>
-              <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: 20, color: T.esp, margin: "0 0 8px" }}>No activity yet</p>
-              <p style={{ fontFamily: F.sans, fontSize: 13, color: T.taupe, margin: 0, lineHeight: 1.6 }}>As things happen across your household — tasks, events, plans — they'll show up here as a timeline.</p>
+              <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: rem(20), color: T.esp, margin: "0 0 8px" }}>No activity yet</p>
+              <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.taupe, margin: 0, lineHeight: 1.6 }}>As things happen across your household (tasks, events, plans), they'll show up here as a timeline.</p>
             </div>
           ) : (
             <div style={{ position: "relative", paddingLeft: 18 }}>
@@ -249,8 +249,8 @@ export function MemoryScreen() {
               {events.map(e => (
                 <div key={e.id} style={{ position: "relative", marginBottom: 16 }}>
                   <div style={{ position: "absolute", left: -18, top: 4, width: 10, height: 10, borderRadius: "50%", background: T.sage, border: `2px solid ${T.ivory}` }} />
-                  <p style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, margin: "0 0 2px", lineHeight: 1.4 }}>{humanizeEvent(e)}</p>
-                  <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: 0 }}>{e.occurredAt ? `${relativeTime(Number(e.occurredAt))} · ` : ""}{str(e.source)}</p>
+                  <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.esp, margin: "0 0 2px", lineHeight: 1.4 }}>{humanizeEvent(e)}</p>
+                  <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: 0 }}>{e.occurredAt ? `${relativeTime(Number(e.occurredAt))} · ` : ""}{str(e.source)}</p>
                 </div>
               ))}
             </div>
@@ -263,7 +263,7 @@ export function MemoryScreen() {
 
 function btn(color: string, bg: string): React.CSSProperties {
   return {
-    fontFamily: F.sans, fontSize: 12, fontWeight: 700, cursor: "pointer",
+    fontFamily: F.sans, fontSize: rem(12), fontWeight: 700, cursor: "pointer",
     padding: "6px 14px", borderRadius: 10,
     border: bg === "transparent" ? `1.5px solid ${T.linen}` : `1.5px solid ${bg}`,
     background: bg, color,

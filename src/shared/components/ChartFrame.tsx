@@ -11,7 +11,7 @@ import { Group } from "@visx/group";
 import { LinePath, AreaClosed, Line } from "@visx/shape";
 import { curveMonotoneX } from "@visx/curve";
 import { useTooltip, TooltipWithBounds, defaultStyles } from "@visx/tooltip";
-import { T, F, SHADOWS } from "../../config/theme";
+import { T, F, SHADOWS, rem } from "../../config/theme";
 import { haptic } from "../haptics";
 
 export type ChartCtx = {
@@ -25,6 +25,9 @@ export type ChartCtx = {
 type Margin = { top: number; right: number; bottom: number; left: number };
 const MARGIN: Margin = { top: 12, right: 14, bottom: 26, left: 6 };
 const COMPACT: Margin = { top: 6, right: 8, bottom: 6, left: 4 };
+// Axis text sits at fixed spots in a fixed-height drawing, so it grows a
+// little with the phone's text size and then stops.
+const CHART_TEXT = "min(0.75rem, 13px)";
 
 export function ChartFrame(props: {
   count: number;                                  // number of points
@@ -99,7 +102,7 @@ function Inner({ width, height, count, xs, domain, labels, ticks, compact, stron
   const active = tooltipOpen && tooltipData != null ? tooltipData : null;
   const label = (key: React.Key, at: number, text: string, strong: boolean) => (
     <text key={key} x={at} y={innerH + 18} textAnchor="middle"
-      style={{ fill: strong ? T.text : T.text2, fontFamily: F.sans, fontSize: 12, fontWeight: strong ? 700 : 500 }}>{text}</text>
+      style={{ fill: strong ? T.text : T.text2, fontFamily: F.sans, fontSize: CHART_TEXT, fontWeight: strong ? 700 : 500 }}>{text}</text>
   );
 
   return (
@@ -123,7 +126,7 @@ function Inner({ width, height, count, xs, domain, labels, ticks, compact, stron
           style={{
             ...defaultStyles, background: T.frost, color: T.text, border: `1px solid ${T.glass}`,
             backdropFilter: "blur(16px) saturate(170%)", WebkitBackdropFilter: "blur(16px) saturate(170%)",
-            boxShadow: SHADOWS.md, borderRadius: 12, padding: "6px 10px", fontFamily: F.sans, fontSize: 13, pointerEvents: "none", whiteSpace: "nowrap",
+            boxShadow: SHADOWS.md, borderRadius: 12, padding: "6px 10px", fontFamily: F.sans, fontSize: rem(13), pointerEvents: "none", whiteSpace: "nowrap",
           }}>
           {tooltip(active)}
         </TooltipWithBounds>
@@ -189,7 +192,7 @@ export function TrendChart({ values, color, height = 132, guide, labels, format,
                   style={{ stroke: color }} strokeOpacity={0.45} strokeWidth={1.2} strokeDasharray="3 5" />
                 {!compact && (
                   <text x={guideAt.x} y={y(guide.value) + guideAt.dy} textAnchor={guideAt.anchor}
-                    style={{ fill: T.text2, fontFamily: F.sans, fontSize: 12, fontWeight: 600 }}>{guide.label}</text>
+                    style={{ fill: T.text2, fontFamily: F.sans, fontSize: CHART_TEXT, fontWeight: 600 }}>{guide.label}</text>
                 )}
               </>
             )}

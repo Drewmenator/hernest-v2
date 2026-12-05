@@ -50,6 +50,7 @@ export interface Bill {
   payments?: BillPayment[]; // newest first, capped
   autopayFailed?: string;   // due date of a repeat whose autopay didn't go through
   source?: "manual" | "setup" | "screenshot" | "text";
+  captureId?: string;       // the Fridge Door photo this bill was read from
   category?: string;        // legacy field from the old Bills tab
 }
 

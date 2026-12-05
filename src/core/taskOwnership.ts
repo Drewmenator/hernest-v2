@@ -30,7 +30,17 @@ export interface OwnedTask {
   completedAt?: number;
   completedBy?: string;
   completedByName?: string;
+  declineNote?: string;       // the assignee's short "why not" when they can't do it
+  // A hand-off: one situation (an event, an errand) passed over as a bundle.
+  // Every task in the bundle carries the same handoffId (see partnerLoop.ts).
+  handoffId?: string;
+  handoffTitle?: string;      // the situation, e.g. "Sam's dentist"
+  handoffLead?: boolean;      // the task that stands for the situation itself
+  handoffNote?: string;       // what the asker wants them to know (on the lead)
+  handoffEvent?: { id?: string; title: string; date: string; time?: string };
 }
+
+export const DECLINE_NOTE_MAX = 140;
 
 export interface Who { uid: string; name: string }
 
@@ -60,14 +70,16 @@ export function proposeTask<T extends { id: string }>(t: T, from: Who, to: Who, 
 export function acceptTask<T extends OwnedTask>(t: T, uid: string, now: number): T | null {
   if (!isHandoff(t) || t.assigneeUid !== uid || isTaskDone(t)) return null;
   if (t.state !== "proposed" && t.state !== "declined") return null;
-  return { ...t, state: "accepted", acceptedAt: now, declinedAt: undefined };
+  return { ...t, state: "accepted", acceptedAt: now, declinedAt: undefined, declineNote: undefined };
 }
 
-// The assignee says no (before or after accepting). It goes back to the asker.
-export function declineTask<T extends OwnedTask>(t: T, uid: string, now: number): T | null {
+// The assignee says no (before or after accepting), with an optional short
+// note. It goes back to the asker.
+export function declineTask<T extends OwnedTask>(t: T, uid: string, now: number, note?: string): T | null {
   if (!isHandoff(t) || t.assigneeUid !== uid || isTaskDone(t)) return null;
   if (t.state !== "proposed" && t.state !== "accepted") return null;
-  return { ...t, state: "declined", declinedAt: now, acceptedAt: undefined };
+  const why = (note || "").replace(/\s+/g, " ").trim().slice(0, DECLINE_NOTE_MAX);
+  return { ...t, state: "declined", declinedAt: now, acceptedAt: undefined, declineNote: why || undefined };
 }
 
 export function completeTask<T extends OwnedTask>(t: T, by: Who, now: number): T | null {
@@ -96,7 +108,8 @@ export function takeBackTask<T extends OwnedTask>(t: T, uid: string): T | null {
   return {
     ...t,
     assigneeUid: undefined, assigneeName: undefined, state: undefined,
-    proposedAt: undefined, acceptedAt: undefined, declinedAt: undefined,
+    proposedAt: undefined, acceptedAt: undefined, declinedAt: undefined, declineNote: undefined,
+    handoffId: undefined, handoffTitle: undefined, handoffLead: undefined, handoffNote: undefined,
   };
 }
 
@@ -104,7 +117,7 @@ export function takeBackTask<T extends OwnedTask>(t: T, uid: string): T | null {
 export function askAgain<T extends OwnedTask>(t: T, uid: string, now: number): T | null {
   if (!isHandoff(t) || t.createdBy !== uid || isTaskDone(t)) return null;
   if (t.state !== "declined" && t.state !== "proposed") return null;
-  return { ...t, state: "proposed", proposedAt: now, declinedAt: undefined };
+  return { ...t, state: "proposed", proposedAt: now, declinedAt: undefined, declineNote: undefined };
 }
 
 // Who a task reminds, and whose morning push counts it.

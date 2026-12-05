@@ -7,7 +7,7 @@ export type Feature =
   | "cleo_chat" | "morning_briefing" | "style_stylist"
   | "wellness_coach" | "meal_plan" | "trip_planner" | "school_calendar"
   | "gift_advisor" | "household_cfo" | "gmail_extract" | "cleo_checkin"
-  | "bill_scan" | "bill_parse";
+  | "bill_scan" | "bill_parse" | "capture_read";
 
 // Model choice and output limits live on the server (api/_lib/claudeRequest.js),
 // keyed by feature. The client only says which feature it is.

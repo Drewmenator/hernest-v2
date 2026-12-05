@@ -14,6 +14,8 @@ export async function signOutCompletely(): Promise<void> {
     // Keys we own; leave third-party (firebase) persistence to fbSignOut
     localStorage.removeItem("hn_getstarted_done");
     localStorage.removeItem("hn_last_uid");
+    // Today's Cleo chat is kept on the device (modules/cleo/chatSession).
+    for (const k of Object.keys(localStorage)) if (k.startsWith("cleo_chat_")) localStorage.removeItem(k);
     sessionStorage.clear();
   } catch { /* storage unavailable */ }
   // After account deletion the login is already gone and this can throw;

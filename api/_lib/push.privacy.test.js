@@ -21,7 +21,7 @@ vi.mock("firebase-admin/messaging", () => ({ getMessaging: () => ({}) }));
 
 const { buildBriefingLine } = await import("./push.js");
 
-const SHARED = ["calendar_synced", "tasks", "chores", "bills", "school", "family", "circle", "items_migration"];
+const SHARED = ["calendar", "calendar_synced", "tasks", "chores", "bills", "school", "family", "circle", "items_migration"];
 
 describe("partner's morning notification", () => {
   it("reads only shared household records from the owner's account", async () => {

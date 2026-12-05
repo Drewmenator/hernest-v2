@@ -80,15 +80,28 @@ export const F = {
   display: "'Fraunces', 'Iowan Old Style', Georgia, serif",
 } as const;
 
-// Type scale (px). Smallest text anywhere is 12.
+// Text sizes follow the phone's text size setting. Write every text size
+// as rem(px): the px value is what it measures at the standard setting, and
+// the root size (src/shared/dynamicType.ts) scales it from there. Headings
+// (24 and up) stop growing at DISPLAY_MAX_GROWTH so they still fit a phone.
+// Plain px is only for a glyph inside a fixed-size box (an initial in an
+// avatar, an icon tile, the tab bar).
+export const DISPLAY_FROM = 24;
+export const DISPLAY_MAX_GROWTH = 1.2;
+export function rem(px: number): string {
+  const size = `${px / 16}rem`;
+  return px >= DISPLAY_FROM ? `min(${size}, ${Math.round(px * DISPLAY_MAX_GROWTH * 10) / 10}px)` : size;
+}
+
+// Type scale (sizes at the standard setting). Smallest text anywhere is 12.
 export const TYPE = {
-  screen:  28,  // main screen heading, bold
-  section: 19,  // section heading, semibold
-  card:    16,  // card heading, semibold
-  body:    16,  // body
-  support: 14,  // supporting text
-  meta:    12,  // small metadata (minimum)
-} as const;
+  screen:  rem(28),  // main screen heading, bold
+  section: rem(19),  // section heading, semibold
+  card:    rem(16),  // card heading, semibold
+  body:    rem(16),  // body
+  support: rem(14),  // supporting text
+  meta:    rem(12),  // small metadata (minimum)
+};
 
 // 4/8 spacing scale and shared radii.
 export const S = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 } as const;

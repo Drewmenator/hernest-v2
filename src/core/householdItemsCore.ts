@@ -173,3 +173,30 @@ export async function mutateItemDoc<T extends Item = Item>(
     return { before: cur, after: next };
   });
 }
+
+// The same, for several items at once (a hand-off's tasks): all of them are
+// read and written in one transaction, so a hand-off is never half accepted.
+// `fn` returns the new item or null to leave that one alone. Returns the
+// items that changed, as saved. Items that no longer exist are skipped.
+export async function mutateItemDocs<T extends Item = Item>(
+  db: Firestore, owner: string, kind: ItemKind, ids: string[], fn: (cur: T) => T | null,
+): Promise<T[]> {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return [];
+  return runTransaction(db, async tx => {
+    const refs = unique.map(id => itemRef(db, owner, kind, id));
+    // All transaction reads must happen before any write.
+    const snaps = await Promise.all(refs.map(r => tx.get(r)));
+    const out: T[] = [];
+    snaps.forEach((snap, i) => {
+      if (!snap.exists()) return;
+      const cur = { ...snap.data(), id: unique[i] } as unknown as T;
+      const next = fn(cur);
+      if (!next) return;
+      const p = toFirestorePatch(changedFields(cur as unknown as Rec, next as unknown as Rec));
+      if (Object.keys(p).length) tx.update(refs[i], p);
+      out.push(next);
+    });
+    return out;
+  });
+}
