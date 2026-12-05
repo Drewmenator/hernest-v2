@@ -117,3 +117,29 @@ export async function fetchDeviceEvents(): Promise<DeviceEvent[]> {
   const { auth } = await import("./firebase");
   return (await readDeviceCalendar(auth.currentUser?.uid))?.events || [];
 }
+
+// ── Writing (Cleo's calendar events) ──
+// Full calendar access is already requested above, so the same permission
+// lets Cleo add an event she proposed and the person approved. No calendarId
+// = the phone's default calendar for new events.
+export async function createDeviceEvent(e: {
+  title: string; startDate: number; endDate: number; isAllDay?: boolean;
+  location?: string; description?: string; url?: string; calendarId?: string;
+}): Promise<string | null> {
+  if (!(await deviceCalendarConnected())) return null;
+  const { CapacitorCalendar } = await plugin();
+  const { id } = await CapacitorCalendar.createEvent({
+    title: e.title, startDate: e.startDate, endDate: e.endDate, isAllDay: !!e.isAllDay,
+    ...(e.location ? { location: e.location } : {}),
+    ...(e.description ? { description: e.description } : {}),
+    ...(e.url ? { url: e.url } : {}),
+    ...(e.calendarId ? { calendarId: e.calendarId } : {}),
+  });
+  return id || null;
+}
+
+export async function deleteDeviceEvent(id: string): Promise<boolean> {
+  if (!(await deviceCalendarConnected())) return false;
+  try { await (await plugin()).CapacitorCalendar.deleteEvent({ id }); return true; }
+  catch { return false; }
+}

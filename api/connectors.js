@@ -9,6 +9,10 @@
 //   POST /api/auth/apple                         → provider=apple&action=auth (CalDAV credential check)
 //   GET  /api/calendar/{google|apple|outlook}    → action=sync      (Bearer required)
 //   GET  /api/connectors?provider=gmail&action=sync
+//   POST /api/connectors?action=places           (Bearer required; Cleo place search / travel times)
+//        body { op:"search", query, near?, nearText?, limit? } | { op:"eta", origin, destinations, mode? }
+//   POST /api/connectors?action=calendar_write   (Bearer required; Cleo writes to Google Calendar)
+//        body { provider:"google", op:"create"|"delete", event?, idempotencyKey?, id?, tz? }
 //
 // Every sync writes health metadata (lastSyncedAt, itemCount, lastError)
 // to users/{uid}/integrations/{doc} so the app can show freshness.
@@ -18,6 +22,8 @@ import { pickMainSleep, resolveSleepScore, sleepHours, buildOuraHistory, ouraRan
 import { freshGoogleToken } from "./_lib/googleToken.js";
 import { scanFamilyMail } from "./_lib/familyMail.js";
 import { localParts } from "./_lib/localTime.js";
+import { searchPlaces, travelTimes } from "./_lib/places.js";
+import { createGoogleEvent, deleteGoogleEvent } from "./_lib/calendarWrite.js";
 import { fetchGoogleEvents, listGoogleCalendars, pickedCalendars, chooseGoogleCalendars, isOwnGoogleCalendar, mapOutlookEvent, outlookHeaders, parseICSEvents, zoneOr, zonedMidnight, localDate } from "./_lib/calendarEvents.js";
 
 const APP_URL = process.env.APP_URL || "https://hernest-v2.vercel.app";
@@ -49,9 +55,12 @@ async function writeMeta(uid, doc, meta) {
 
 // ═══ AUTH ═══════════════════════════════════════════════════════════
 
+const CALENDAR_WRITE_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+
 const OAUTH = {
   google: {
-    scopes: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.events.readonly"],
+    // calendar.events lets Cleo add events; older connections lack it until reconnect.
+    scopes: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.events.readonly", CALENDAR_WRITE_SCOPE],
     doc: "google_calendar", done: "google",
   },
   gmail: {
@@ -167,12 +176,16 @@ async function handleCallback(req, res) {
       });
       const tokens = await tokenRes.json();
       if (!tokens.access_token) throw new Error("no access token");
+      const granted = String(tokens.scope || "").split(" ");
       await adminDb.doc(`users/${uid}/integrations/${OAUTH[provider].doc}`).set({
         accessToken: encryptSecret(tokens.access_token),
         refreshToken: tokens.refresh_token ? encryptSecret(tokens.refresh_token) : null,
         connected: true,
         expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000,
         connectedAt: Date.now(),
+        scope: tokens.scope || null,
+        // true when the user granted Cleo write access (calendar.events)
+        ...(provider === "google" ? { canWrite: granted.includes(CALENDAR_WRITE_SCOPE) } : {}),
       });
       return res.redirect(okUrl(OAUTH[provider].done));
     }
@@ -481,6 +494,59 @@ async function syncGmail(req, res, uid) {
   }
 }
 
+// ═══ CLEO TOOLS: PLACES + CALENDAR WRITE ═══════════════════════════
+
+function jsonBody(req) {
+  const b = req.body;
+  if (b && typeof b === "object") return b;
+  if (typeof b === "string") { try { return JSON.parse(b) || {}; } catch { return null; } }
+  return {};
+}
+
+async function handlePlaces(req, res) {
+  const body = jsonBody(req);
+  if (!body) return res.status(400).json({ status: "validation_failed", message: "Body must be JSON" });
+  let outcome;
+  if (body.op === "search") {
+    outcome = await searchPlaces({ query: body.query, near: body.near, nearText: body.nearText, limit: body.limit });
+  } else if (body.op === "eta") {
+    outcome = await travelTimes({ origin: body.origin, destinations: body.destinations, mode: body.mode ?? undefined });
+  } else {
+    outcome = { status: "validation_failed", message: 'op must be "search" or "eta"' };
+  }
+  const code = outcome.status === "provider_unavailable" ? 503 : outcome.status === "validation_failed" ? 400 : 200;
+  return res.status(code).json(outcome);
+}
+
+async function handleCalendarWrite(req, res, uid) {
+  const body = jsonBody(req);
+  const send = (outcome) => res.status(
+    outcome.status === "validation_failed" ? 400 : outcome.status === "provider_unavailable" ? 502 : 200
+  ).json(outcome);
+  if (!body) return send({ status: "validation_failed", message: "Body must be JSON" });
+  if (body.provider !== "google") return send({ status: "validation_failed", message: 'Only provider "google" is supported' });
+  if (body.op !== "create" && body.op !== "delete") return send({ status: "validation_failed", message: 'op must be "create" or "delete"' });
+  if (body.op === "create") {
+    const key = body.idempotencyKey;
+    if (typeof key !== "string" || key.length < 8 || key.length > 200) {
+      return send({ status: "validation_failed", message: "idempotencyKey must be a string of 8-200 characters" });
+    }
+    if (!body.event || typeof body.event !== "object") return send({ status: "validation_failed", message: "event is required" });
+  } else if (typeof body.id !== "string" || !body.id) {
+    return send({ status: "validation_failed", message: "id is required" });
+  }
+
+  const tok = await freshGoogleToken(uid, "google_calendar");
+  if (tok.error === "not_connected") return send({ status: "permission_required", message: "Google Calendar isn't connected." });
+  if (tok.error) return send({ status: "authorization_expired" });
+
+  if (body.op === "create") {
+    const tz = body.tz || body.event.tz || req.headers?.["x-hn-tz"];
+    return send(await createGoogleEvent(tok.accessToken, { ...body.event, tz }, { idempotencyKey: body.idempotencyKey }));
+  }
+  return send(await deleteGoogleEvent(tok.accessToken, body.id));
+}
+
 // ═══ DISCONNECT ═════════════════════════════════════════════════════
 // Removes a connected service: asks the provider to cancel HerNest's access
 // (best effort), then deletes the stored sign-in and synced data, so the next
@@ -558,6 +624,18 @@ export default async function handler(req, res) {
     } catch (e) {
       console.error("[Connectors] health_token error:", e?.message);
       return res.status(500).json({ error: "token_failed" });
+    }
+  }
+
+  if (action === "places" || action === "calendar_write") {
+    if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+    const uid = await verifyAuth(req);
+    if (!uid) return res.status(401).json({ error: "Unauthorized" });
+    try {
+      return action === "places" ? await handlePlaces(req, res) : await handleCalendarWrite(req, res, uid);
+    } catch (e) {
+      console.error("[Connectors] cleo tool error:", action, e?.message);
+      return res.status(500).json({ status: "provider_unavailable", message: "Something went wrong." });
     }
   }
 
