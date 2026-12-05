@@ -12,18 +12,30 @@ async function idToken(): Promise<string | null> {
   try { return (await auth.currentUser?.getIdToken()) || null; } catch { return null; }
 }
 
-function loadSdk(): Promise<any> {
+// The slice of the Plaid Link SDK (window.Plaid) used here.
+interface PlaidLinkMetadata { institution?: { name?: string } | null }
+interface PlaidLinkHandler { open: () => void }
+interface PlaidSdk {
+  create: (config: {
+    token: string;
+    onSuccess: (publicToken: string, metadata: PlaidLinkMetadata) => void | Promise<void>;
+    onExit: (err: unknown) => void;
+  }) => PlaidLinkHandler;
+}
+const plaidGlobal = () => (window as Window & { Plaid?: PlaidSdk }).Plaid;
+
+function loadSdk(): Promise<PlaidSdk | undefined> {
   return new Promise((resolve, reject) => {
-    if ((window as any).Plaid) return resolve((window as any).Plaid);
+    if (plaidGlobal()) return resolve(plaidGlobal());
     const existing = document.querySelector(`script[src="${PLAID_SDK}"]`);
     if (existing) {
-      existing.addEventListener("load", () => resolve((window as any).Plaid));
+      existing.addEventListener("load", () => resolve(plaidGlobal()));
       existing.addEventListener("error", reject);
       return;
     }
     const s = document.createElement("script");
     s.src = PLAID_SDK;
-    s.onload = () => resolve((window as any).Plaid);
+    s.onload = () => resolve(plaidGlobal());
     s.onerror = () => reject(new Error("plaid_sdk_load_failed"));
     document.head.appendChild(s);
   });
@@ -52,7 +64,7 @@ export async function connectBank(): Promise<"connected" | "cancelled" | "not_co
   return new Promise((resolve) => {
     const handler = Plaid.create({
       token: link_token,
-      onSuccess: async (public_token: string, metadata: any) => {
+      onSuccess: async (public_token: string, metadata: PlaidLinkMetadata) => {
         const exRes = await fetch("/api/plaid?action=exchange", {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -62,7 +74,7 @@ export async function connectBank(): Promise<"connected" | "cancelled" | "not_co
         }).catch(() => null);
         resolve(exRes && exRes.ok ? "connected" : "error");
       },
-      onExit: (err: any) => resolve(err ? "error" : "cancelled"),
+      onExit: (err: unknown) => resolve(err ? "error" : "cancelled"),
     });
     handler.open();
   });

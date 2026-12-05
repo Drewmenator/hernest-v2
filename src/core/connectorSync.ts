@@ -193,7 +193,7 @@ export async function disconnectOAuth(provider: "google" | "gmail" | "outlook" |
 export async function connectOAuth(provider: "google" | "gmail" | "outlook" | "oura"): Promise<boolean> {
   const token = await idToken();
   if (!token) return false;
-  const native = !!(window as any).Capacitor?.isNativePlatform?.();
+  const native = !!(window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
   try {
     const res = await fetch(`/api/auth/${provider}${native ? "?native=1" : ""}`, { headers: { Authorization: `Bearer ${token}` } });
     const data = await res.json();
@@ -206,7 +206,7 @@ export async function connectOAuth(provider: "google" | "gmail" | "outlook" | "o
       const { Browser } = await import("@capacitor/browser");
       await Browser.open({ url: data.url });
       await new Promise<void>((resolve) => {
-        let handle: any;
+        let handle: { remove?: () => unknown } | undefined;
         Browser.addListener("browserFinished", () => { handle?.remove?.(); resolve(); })
           .then((h) => { handle = h; });
       });

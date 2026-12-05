@@ -3,6 +3,7 @@ import { bus } from "../../events";
 import { createItem, listItems, removeItem } from "../../householdItems";
 import { reminderFromToolInput, formatRemindAt } from "../../taskReminders";
 import type { ToolDef, ToolOutcome } from "../types";
+import type { OwnedTask } from "../../taskOwnership";
 import { DATE_PATTERN } from "../validate";
 
 const ok = (message: string, extra: Partial<ToolOutcome> = {}): ToolOutcome => ({ status: "ok", message, ...extra });
@@ -96,11 +97,11 @@ export const completeTask: ToolDef = {
   async execute(input, { uid }) {
     const q = String(input.title || "").trim().toLowerCase();
     if (!q) return { status: "validation_failed", message: "I couldn't tell which task to complete." };
-    const existing = await listItems<any>(uid, "tasks");
+    const existing = await listItems<OwnedTask>(uid, "tasks");
     // Only act on an unambiguous match; otherwise ask instead of guessing.
-    const matches = existing.filter((t: any) => t.status !== "completed" && String(t.title || "").toLowerCase().includes(q));
+    const matches = existing.filter((t) => t.status !== "completed" && String(t.title || "").toLowerCase().includes(q));
     if (matches.length === 0) return { status: "no_results", message: `I couldn't find an open task matching "${input.title}".` };
-    if (matches.length > 1) return { status: "ambiguous_result", message: `A few tasks match "${input.title}": ${matches.slice(0, 3).map((t: any) => `"${t.title}"`).join(", ")}. Which one did you mean?` };
+    if (matches.length > 1) return { status: "ambiguous_result", message: `A few tasks match "${input.title}": ${matches.slice(0, 3).map((t) => `"${t.title}"`).join(", ")}. Which one did you mean?` };
     const match = matches[0];
     const { setTaskDone } = await import("../../taskActions");
     await setTaskDone(match, true);

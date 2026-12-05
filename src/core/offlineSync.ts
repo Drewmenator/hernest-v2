@@ -6,7 +6,7 @@
 // Writes replay in timestamp order with setDoc merge semantics, so the
 // final document state matches what sequential online writes would have
 // produced. Retries back off and give up (status "failed") after 5 tries.
-import { db as localDb, type SyncQueueItem } from "./db";
+import { db as localDb } from "./db";
 
 const MAX_RETRIES = 5;
 const BACKOFF_BASE_MS = 30_000; // 30s, 1m, 2m, 4m, 8m

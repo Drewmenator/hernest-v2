@@ -119,7 +119,7 @@ async function runGenerate({ uid, profile, familyMembers, weather }: {
 
   const date = new Date().toLocaleDateString("en-US", { weekday:"long", month:"long", day:"numeric" });
 
-  const sys = `You are Cleo, ${appCtx?.name || profile?.name || "her"}'s AI chief of staff inside HerNest.
+  const sys = `You are Cleo, ${appCtx?.name || profile?.name || "her"}'s household assistant inside HerNest.
 Generate her Morning Briefing as a warm, intelligent, SPECIFIC summary.
 
 ${familyRoster ? familyRoster + "\n" : ""}TONE: ${appCtx?.tone || "steady"} (${appCtx?.toneConfig?.label || "Steady"})

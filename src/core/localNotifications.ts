@@ -12,10 +12,11 @@ import { pickNudge } from "./thriveCheckin";
 import { readWearable } from "./wellnessAutoTrack";
 import type { Bill } from "./bills";
 import { planBillReminders, setBillFocus, FIRST_ID, MAX_REMINDERS } from "./billReminders";
+import type { LocalNotificationsPlugin } from "@capacitor/local-notifications";
 import { planTaskReminders, FIRST_TASK_ID, MAX_TASK_REMINDERS, type RemindableTask } from "./taskReminders";
 
 function isNative(): boolean {
-  return !!(window as any).Capacitor?.isNativePlatform?.();
+  return !!(window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
 }
 
 const NUDGE_ID = 1001;
@@ -24,7 +25,7 @@ const CHECKIN_ID = 2001;
 // Check-only — never prompts. The single permission ask lives in
 // pushNotifications.enablePush() (iOS shares one notification permission across
 // push + local), so these on-app-open paths must not trigger a cold prompt.
-async function hasPermission(LN: any): Promise<boolean> {
+async function hasPermission(LN: Pick<LocalNotificationsPlugin, "checkPermissions">): Promise<boolean> {
   try { return (await LN.checkPermissions()).display === "granted"; } catch { return false; }
 }
 
@@ -248,7 +249,7 @@ export async function initLocalNotificationTaps(): Promise<void> {
   if (!isNative()) return;
   try {
     const { LocalNotifications } = await import("@capacitor/local-notifications");
-    await LocalNotifications.addListener("localNotificationActionPerformed", (e: any) => {
+    await LocalNotifications.addListener("localNotificationActionPerformed", (e) => {
       const extra = e?.notification?.extra || {};
       const tab = extra.screen;
       // Bill notifications: hand the bill (and a Paid tap) to the Bills screen.
@@ -261,7 +262,7 @@ export async function initLocalNotificationTaps(): Promise<void> {
         });
       }
       if (tab) {
-        import("./store").then((m: any) => {
+        import("./store").then((m) => {
           const st = m?.useStore?.getState?.();
           st?.setScreen?.("app");
           // Plan notifications are about tasks: open Tasks, not the Calendar.

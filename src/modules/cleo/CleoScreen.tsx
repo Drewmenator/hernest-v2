@@ -23,6 +23,14 @@ interface ExtractedTask { id: string; title: string; category: string; dueDate?:
 
 import { crisisReply } from "../../core/crisis";
 
+function getTimeOfDay() {
+  const h = new Date().getHours();
+  if (h < 12) return "morning";
+  if (h < 17) return "afternoon";
+  if (h < 21) return "evening";
+  return "night";
+}
+
 const QUICK_REPLIES = [
   { text: "What should I focus on today?", Icon: Target },
   { text: "I'm feeling overwhelmed", Icon: HeartHandshake },
@@ -83,7 +91,7 @@ export function CleoScreen() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef  = useRef<HTMLTextAreaElement>(null);
 
-  const name = String((profile as any)?.name || "").trim().split(/\s+/)[0] || "there";
+  const name = String((profile as { name?: string } | null)?.name || "").trim().split(/\s+/)[0] || "there";
 
   // Another screen's "Ask Cleo" button can leave a message ready to send.
   // Put it in the box (don't auto-send) and clear it so it only shows once.
@@ -94,6 +102,8 @@ export function CleoScreen() {
       if (prefill) sessionStorage.removeItem(CLEO_PREFILL_KEY);
     } catch { /* private mode */ }
     if (!prefill) return;
+    // Read once from storage on mount, so this can't loop.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setInput(prefill);
     requestAnimationFrame(() => {
       const el = inputRef.current;
@@ -136,6 +146,7 @@ export function CleoScreen() {
       }
     };
     buildCtx();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per signed-in user; freshSnapshot is re-created every render.
   }, [user?.uid]);
 
   // ── Session restore ───────────────────────────────────────────────
@@ -145,6 +156,8 @@ export function CleoScreen() {
     let saved: string | null = null;
     try { saved = sessionStorage.getItem(key); } catch { /* private mode */ }
     const restored = readSavedSession(saved);
+    // Restored once per user from storage, so this can't loop.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (restored) { setMsgs(restored); return; }
     if (saved) { try { sessionStorage.removeItem(key); } catch { /* private mode */ } }
     // Build proactive opening based on household state
@@ -190,6 +203,7 @@ export function CleoScreen() {
     };
 
     buildProactiveOpening();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the greeting is built once per signed-in user, not on every render.
   }, [user?.uid]);
 
   // ── Memory suggestions ───────────────────────────────────────────
@@ -240,18 +254,12 @@ export function CleoScreen() {
         sessionStorage.setItem(`cleo_session_${user.uid}`, JSON.stringify({ date: todayLocal(), msgs } satisfies SavedSession));
       } catch { /* private mode or full */ }
     }
-  }, [msgs]);
-
-  const getTimeOfDay = () => {
-    const h = new Date().getHours();
-    if (h < 12) return "morning";
-    if (h < 17) return "afternoon";
-    if (h < 21) return "evening";
-    return "night";
-  };
+  }, [msgs, user?.uid]);
 
   const startVoice = () => {
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    type Recognition = { continuous: boolean; interimResults: boolean; lang: string; onstart: () => void; onend: () => void; onerror: () => void; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void };
+    const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+    const SpeechRecognition = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRecognition) { toast.error("Voice not supported on this browser"); return; }
     const recognition = new SpeechRecognition();
     recognition.continuous = false;
@@ -260,7 +268,7 @@ export function CleoScreen() {
     recognition.onstart  = () => setRecording(true);
     recognition.onend    = () => setRecording(false);
     recognition.onerror  = () => setRecording(false);
-    recognition.onresult = (e: any) => {
+    recognition.onresult = (e) => {
       const transcript = e.results[0][0].transcript;
       if (transcript.trim()) send(transcript.trim());
     };
@@ -272,7 +280,9 @@ export function CleoScreen() {
     if (!user?.uid) return;
     try {
       const existing = await loadData(user.uid, "cleo_feedback");
-      const items = (existing?.items as any[]) || [];
+      const items = (existing?.items as Record<string, unknown>[]) || [];
+      // Runs on a thumbs tap, not during render.
+      // eslint-disable-next-line react-hooks/purity
       items.unshift({ type, content: content.slice(0, 200), timestamp: Date.now() });
       await saveData(user.uid, "cleo_feedback", { items: items.slice(0, 50) });
     } catch (e) { console.warn("[Cleo] session save failed:", e); }
@@ -380,7 +390,7 @@ export function CleoScreen() {
         responseText = parts[0].trim();
         try {
           const rawTasks = JSON.parse(parts[1].trim());
-          extracted = rawTasks.map((t: any) => ({ ...t, id: crypto.randomUUID() }));
+          extracted = (rawTasks as Omit<ExtractedTask, "id">[]).map(t => ({ ...t, id: crypto.randomUUID() }));
         } catch (e) { console.warn("[Cleo] post-message hook failed:", e); }
       }
 
@@ -417,7 +427,7 @@ export function CleoScreen() {
         await bus.publish("cleo.conversation.ended", { messages: allMsgs }, { userId: user.uid, source: "cleo" });
       }
 
-    } catch(e) {
+    } catch {
       // Replace an empty streaming placeholder if present; otherwise append.
       setMsgs(p => {
         const errMsg: Msg = { role: "assistant", content: "I'm having a moment — please try again." };

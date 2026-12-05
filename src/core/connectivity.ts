@@ -10,10 +10,22 @@ export const BRIEFING_CLEARED = "hn-briefing-cleared";
 
 const dlog = import.meta.env.DEV ? console.log.bind(console) : () => {};
 
-import { bus } from "./events";
+import { bus, type HerNestEvent } from "./events";
 import { db } from "./db";
 import { saveData, loadData } from "./firebase";
 import { useStore } from "./store";
+
+// Loose shapes for the stored docs and event payloads read here. Fields are
+// optional because they come from Firestore / other modules unchecked.
+type CalEvent = { id?: string; source?: string; [key: string]: unknown };
+type Alert = { id?: string; [key: string]: unknown };
+type SchoolEvent = { id?: string; title?: string; date?: string; type?: string };
+type TermDate = { term?: string; start?: string; end?: string };
+type FamilyMember = {
+  id?: string; name?: string; role?: string; color?: string;
+  schoolInfo?: { termDates?: TermDate[] };
+};
+type TripPayload = { id?: string; destination?: string; departureDate?: string; returnDate?: string };
 
 export function initConnectivity(userId: string) {
   // Offline sync: replay queued writes on start / when back online (Step: real offline safety)
@@ -21,7 +33,7 @@ export function initConnectivity(userId: string) {
 
 
   // ── 1. MOOD LOGGED → Briefing tone changes ─────────────────────
-  bus.subscribe("thrive.mood.logged", async (e: any) => {
+  bus.subscribe("thrive.mood.logged", async (e: HerNestEvent<{ rating?: number; label?: string }>) => {
     const { rating, label } = e.payload;
     dlog("[Connectivity] mood logged:", label, rating);
 
@@ -36,7 +48,7 @@ export function initConnectivity(userId: string) {
   });
 
   // ── 2. NEWSLETTER PARSED → Calendar auto-updated ───────────────
-  bus.subscribe("plan.school.newsletter.parsed", async (e: any) => {
+  bus.subscribe("plan.school.newsletter.parsed", async (e: HerNestEvent<{ events?: unknown }>) => {
     const { events } = e.payload;
     dlog("[Connectivity] newsletter parsed, adding to calendar:", events);
 
@@ -48,13 +60,13 @@ export function initConnectivity(userId: string) {
       loadData(userId, "calendar"),
     ]);
 
-    const schoolEvents = (schoolData?.events as any[]) || [];
-    const calEvents = (calendarData?.events as any[]) || [];
+    const schoolEvents = (schoolData?.events as SchoolEvent[]) || [];
+    const calEvents = (calendarData?.events as CalEvent[]) || [];
 
     // Convert school events to calendar events
     const newCalEvents = schoolEvents
-      .filter((e: any) => e.date)
-      .map((e: any) => ({
+      .filter((e) => e.date)
+      .map((e) => ({
         id: `school_${e.id}`,
         title: e.title,
         date: e.date,
@@ -65,8 +77,8 @@ export function initConnectivity(userId: string) {
       }));
 
     // Merge avoiding duplicates
-    const existingIds = new Set(calEvents.map((e: any) => e.id));
-    const toAdd = newCalEvents.filter((e: any) => !existingIds.has(e.id));
+    const existingIds = new Set(calEvents.map((e) => e.id));
+    const toAdd = newCalEvents.filter((e) => !existingIds.has(e.id));
 
     if (toAdd.length > 0) {
       const updated = [...calEvents, ...toAdd];
@@ -80,14 +92,14 @@ export function initConnectivity(userId: string) {
   // Bills in Oct 2026 and its stored alerts could never update or clear.)
 
   // ── 4. TRIP CREATED → Calendar blocked ────────────────────────
-  bus.subscribe("trips.trip.created", async (e: any) => {
+  bus.subscribe("trips.trip.created", async (e: HerNestEvent<TripPayload>) => {
     const trip = e.payload;
     dlog("[Connectivity] trip created, blocking calendar:", trip.destination);
 
     if (!trip.departureDate || !trip.returnDate) return;
 
     const calendarData = await loadData(userId, "calendar");
-    const calEvents = (calendarData?.events as any[]) || [];
+    const calEvents = (calendarData?.events as CalEvent[]) || [];
 
     // Add trip to calendar as a multi-day event
     const tripEvent = {
@@ -101,7 +113,7 @@ export function initConnectivity(userId: string) {
       allDay: true,
     };
 
-    const existingIds = new Set(calEvents.map((e: any) => e.id));
+    const existingIds = new Set(calEvents.map((e) => e.id));
     if (!existingIds.has(tripEvent.id)) {
       const updated = [...calEvents, tripEvent];
       await saveData(userId, "calendar", { events: updated });
@@ -110,13 +122,13 @@ export function initConnectivity(userId: string) {
   });
 
   // ── 5. CIRCLE OVERDUE → Cleo context updated ──────────────────
-  bus.subscribe("circle.checkin.due", async (e: any) => {
+  bus.subscribe("circle.checkin.due", async (e: HerNestEvent<{ contact?: string; daysSince: number }>) => {
     const { contact, daysSince } = e.payload;
     dlog("[Connectivity] circle checkin due:", contact, daysSince);
 
     // Store as alert for Home and Cleo
     const existing = await loadData(userId, "alerts") || {};
-    const alerts = (existing.alerts as any[]) || [];
+    const alerts = (existing.alerts as Alert[]) || [];
     const newAlert = {
       id: `circle_${contact}`,
       type: "circle",
@@ -128,12 +140,12 @@ export function initConnectivity(userId: string) {
       read: false,
     };
     // Replace existing circle alert for same contact
-    const filtered = alerts.filter((a: any) => a.id !== `circle_${contact}`);
+    const filtered = alerts.filter((a) => a.id !== `circle_${contact}`);
     await saveData(userId, "alerts", { alerts: [newAlert, ...filtered.slice(0, 9)] });
   });
 
   // ── 6. BRIEFING INVALIDATE → Clear cache ──────────────────────
-  bus.subscribe("briefing.invalidate", async (e: any) => {
+  bus.subscribe("briefing.invalidate", async (e: HerNestEvent<{ reason?: string } | undefined>) => {
     dlog("[Connectivity] briefing invalidated:", e.payload);
     // Clear IndexedDB briefing cache so it regenerates
     try {
@@ -144,7 +156,7 @@ export function initConnectivity(userId: string) {
   });
 
   // ── 7. TASK COMPLETED → Update Intelligence card ──────────────
-  bus.subscribe("plan.task.completed", async (e: any) => {
+  bus.subscribe("plan.task.completed", async (e) => {
     dlog("[Connectivity] task completed:", e.payload);
     // Trigger a subtle store update so Home re-renders
     window.dispatchEvent(new CustomEvent("hernest:data_updated", { detail: { module: "plan" } }));
@@ -159,7 +171,7 @@ export function initConnectivity(userId: string) {
   });
 
   // ── 10. NORA CRISIS DETECTED → Save care flag ─────────────────
-  bus.subscribe("cleo.crisis.detected", async (e: any) => {
+  bus.subscribe("cleo.crisis.detected", async () => {
     dlog("[Connectivity] crisis detected — saving care flag");
     try {
       await saveData(userId, "alerts", {
@@ -181,11 +193,11 @@ export function initConnectivity(userId: string) {
   });
 
   // ── 12. THRIVE SLEEP LOGGED → Update briefing context ─────────
-  bus.subscribe("thrive.sleep.logged", async (e: any) => {
+  bus.subscribe("thrive.sleep.logged", async (e: HerNestEvent<{ hours: number }>) => {
     const { hours } = e.payload;
     if (hours < 6) {
       const existing = await loadData(userId, "alerts") || {};
-      const alerts = (existing.alerts as any[]) || [];
+      const alerts = (existing.alerts as Alert[]) || [];
       const alert = {
         id: "sleep_alert",
         type: "thrive",
@@ -194,7 +206,7 @@ export function initConnectivity(userId: string) {
         createdAt: Date.now(),
         read: false,
       };
-      await saveData(userId, "alerts", { alerts: [alert, ...alerts.filter((a:any) => a.id !== "sleep_alert").slice(0, 9)] });
+      await saveData(userId, "alerts", { alerts: [alert, ...alerts.filter((a) => a.id !== "sleep_alert").slice(0, 9)] });
     }
   });
 
@@ -202,19 +214,19 @@ export function initConnectivity(userId: string) {
   bus.subscribe("family.updated", async () => {
     try {
       const familyData = await loadData(userId, "family");
-      const members = (familyData?.members as any[]) || [];
+      const members = (familyData?.members as FamilyMember[]) || [];
       const children = members.filter(m => m.role === "child" && m.schoolInfo);
 
       if (!children.length) return;
 
       const calendarData = await loadData(userId, "calendar");
-      const existing = (calendarData?.events as any[]) || [];
+      const existing = (calendarData?.events as CalEvent[]) || [];
 
       // Remove old school-term events
-      const filtered = existing.filter((e: any) => e.source !== "school-term");
+      const filtered = existing.filter((e) => e.source !== "school-term");
 
       // Add term dates from each child
-      const newEvents: any[] = [];
+      const newEvents: CalEvent[] = [];
       for (const child of children) {
         const si = child.schoolInfo;
         if (!si?.termDates?.length) continue;

@@ -2,7 +2,7 @@
 // Per blueprint spec: aggregates ALL modules for Morning Briefing
 // v2: reads budget_v2, exposes household snapshot for intelligence layer
 
-import { taskIsFor } from "./taskOwnership";
+import { taskIsFor, type OwnedTask } from "./taskOwnership";
 import { loadData } from "./firebase";
 import { summariseBills, type Bill } from "./bills";
 import { currencySymbol } from "../shared/utils/money";
@@ -189,6 +189,30 @@ export function selectFocusWord(tone: ToneProfile): { word: string; emoji: strin
   return { word, emoji: FOCUS_EMOJIS[word] || "✨" };
 }
 
+// ── Stored doc shapes read by buildAppContext ─────────────────────
+// Firestore docs are written by many screens over time; these name the fields
+// read here (typed as AppContext expects them) and leave the rest open.
+type StoredTask = OwnedTask & { title: string; category: string; priority: string; done?: boolean; [key: string]: unknown };
+type StoredEvent = { title: string; date: string; time?: string; source: string; [key: string]: unknown };
+type StoredSchoolEvent = {
+  title: string; date: string; time?: string; child?: string;
+  requiresAction?: boolean; actionType?: string; [key: string]: unknown;
+};
+type BudgetCategory = { label: string; spent: number; budget: number };
+type BudgetGoal = { name: string; targetAmount: number; currentAmount: number; target: number; saved: number };
+type BudgetIncome = { amount?: number; frequency: string };
+type BudgetDebt = { balance?: number };
+type SleepLog = { date?: string; hours: number };
+type MoodLog = { date?: string; value: number };
+type Habit = { done?: boolean };
+type StoredTrip = {
+  date?: unknown; dest: string; nights?: number; budget?: number;
+  plan?: { days?: { activities?: string[] }[] };
+  packingList?: { done?: boolean }[];
+};
+type Person = { name: string; birthday?: string; birthDate?: string };
+type Contact = Person & { lastContact?: string | number; relationship?: string };
+
 // ── Main context builder ──────────────────────────────────────────
 export async function buildAppContext(
   userId: string,
@@ -230,44 +254,44 @@ export async function buildAppContext(
   const memoryCtx = await import("./memoryServiceV2").then(m => m.buildMemoryContextV2(userId, { maxResults: 10 })).catch(() => "");
 
   // ── Tasks ───────────────────────────────────────────────────────
-  const allTasks = (tasksData?.tasks as any[]) || [];
+  const allTasks = (tasksData?.tasks as StoredTask[]) || [];
   // Plan stores status "completed"; older tasks used done: true.
-  const isDone = (t:any) => t.status === "completed" || t.done === true;
+  const isDone = (t: StoredTask) => t.status === "completed" || t.done === true;
   // A task given to someone else is theirs only once they accept it, and isn't
   // this person's to-do until then (see taskOwnership.ts).
-  const pendingTasks = allTasks.filter((t:any) => !isDone(t) && taskIsFor(t, userId));
-  const dueToday = pendingTasks.filter((t:any) => t.dueDate === todayStr);
-  const overdue  = pendingTasks.filter((t:any) => t.dueDate && t.dueDate < todayStr);
+  const pendingTasks = allTasks.filter((t) => !isDone(t) && taskIsFor(t, userId));
+  const dueToday = pendingTasks.filter((t) => t.dueDate === todayStr);
+  const overdue  = pendingTasks.filter((t) => t.dueDate && t.dueDate < todayStr);
   const doneTasks = allTasks.filter(isDone);
   const completionRate = allTasks.length ? doneTasks.length / allTasks.length : 0;
 
   // ── Calendar ────────────────────────────────────────────────────
-  const manualEvents = [...((calendarData?.events as any[]) || []), ...((syncedData?.events as any[]) || [])];
-  const schoolEvents = (schoolData?.events as any[]) || [];
+  const manualEvents = [...((calendarData?.events as StoredEvent[]) || []), ...((syncedData?.events as StoredEvent[]) || [])];
+  const schoolEvents = (schoolData?.events as StoredSchoolEvent[]) || [];
   const allEvents = [
     ...manualEvents,
-    ...schoolEvents.map((e:any) => ({ ...e, source:"school" })),
+    ...schoolEvents.map((e) => ({ ...e, source:"school" })),
   ];
-  const todayEvents = allEvents.filter((e:any) => e.date === todayStr);
+  const todayEvents = allEvents.filter((e) => e.date === todayStr);
   const density = todayEvents.length >= 7 ? "extreme" : todayEvents.length >= 5 ? "heavy" : todayEvents.length >= 3 ? "moderate" : "light";
 
   // ── Budget (v2-aware) ────────────────────────────────────────────
-  const cats = (budgetData?.categories as any[]) || [];
-  const spent = cats.reduce((a:number,c:any)=>a+(c.spent||0),0);
-  const limit = cats.reduce((a:number,c:any)=>a+(c.budget||0),0);
+  const cats = (budgetData?.categories as BudgetCategory[]) || [];
+  const spent = cats.reduce((a:number,c)=>a+(c.spent||0),0);
+  const limit = cats.reduce((a:number,c)=>a+(c.budget||0),0);
   const pct   = limit > 0 ? spent/limit : 0;
-  const budgetStatus = BUDGET_STATUS(pct) as any;
+  const budgetStatus = BUDGET_STATUS(pct);
   const daysElapsed = today.getDate();
   const projected = daysElapsed > 0 ? (spent/daysElapsed)*daysInMonth : 0;
-  const catsSorted = [...cats].sort((a:any,b:any)=>(b.spent/b.budget)-(a.spent/a.budget));
+  const catsSorted = [...cats].sort((a,b)=>(b.spent/b.budget)-(a.spent/a.budget));
   const topOverspend = catsSorted[0]?.label || "";
   const categoryAlerts = cats
-    .filter((c:any)=>c.budget>0 && (c.spent/c.budget)>=0.7)
-    .map((c:any)=>({ name:c.label, pct:Math.round(c.spent/c.budget*100), status:BUDGET_STATUS(c.spent/c.budget) }));
+    .filter((c)=>c.budget>0 && (c.spent/c.budget)>=0.7)
+    .map((c)=>({ name:c.label, pct:Math.round(c.spent/c.budget*100), status:BUDGET_STATUS(c.spent/c.budget) }));
 
   // v2 goals structure
-  const rawGoals = (budgetData?.goals as any[]) || [];
-  const savingsGoals = rawGoals.map((g:any) => ({
+  const rawGoals = (budgetData?.goals as BudgetGoal[]) || [];
+  const savingsGoals = rawGoals.map((g) => ({
     name: g.name,
     pct: isV2
       ? (g.targetAmount > 0 ? Math.round(g.currentAmount / g.targetAmount * 100) : 0)
@@ -275,27 +299,27 @@ export async function buildAppContext(
   }));
 
   // v2 income + debt
-  const incomes = (budgetData?.incomes as any[]) || [];
-  const monthlyIncome = incomes.reduce((a: number, inc: any) => {
+  const incomes = (budgetData?.incomes as BudgetIncome[]) || [];
+  const monthlyIncome = incomes.reduce((a: number, inc) => {
     const m: Record<string, number> = { monthly:1, biweekly:26/12, weekly:52/12, annual:1/12 };
     return a + (inc.amount||0) * (m[inc.frequency]||1);
   }, 0);
-  const debts = (budgetData?.debts as any[]) || [];
-  const totalDebt = debts.reduce((a:number, d:any) => a + (d.balance||0), 0);
+  const debts = (budgetData?.debts as BudgetDebt[]) || [];
+  const totalDebt = debts.reduce((a:number, d) => a + (d.balance||0), 0);
   const savingsRate = monthlyIncome > 0 ? Math.max(0, ((monthlyIncome - spent) / monthlyIncome) * 100) : 0;
-  const healthGrade = (budgetData?.healthScore as any)?.grade || "—";
+  const healthGrade = (budgetData?.healthScore as { grade?: string } | undefined)?.grade || "—";
 
   // ── Thrive ──────────────────────────────────────────────────────
-  const sleepLogs  = (thriveData?.sleepLog as any[]) || [];
-  const moodLogs   = (thriveData?.moodLog  as any[]) || [];
-  const habits     = (thriveData?.habits   as any[]) || [];
-  const todaySleep = sleepLogs.find((l:any)=>l.date===todayStr);
-  const todayMood  = moodLogs.find((l:any)=>l.date===todayStr);
+  const sleepLogs  = (thriveData?.sleepLog as SleepLog[]) || [];
+  const moodLogs   = (thriveData?.moodLog  as MoodLog[]) || [];
+  const habits     = (thriveData?.habits   as Habit[]) || [];
+  const todaySleep = sleepLogs.find((l)=>l.date===todayStr);
+  const todayMood  = moodLogs.find((l)=>l.date===todayStr);
   // Only the last 7 days: old manual logs can be months stale.
   const weekAgo    = (() => { const d = new Date(today); d.setDate(d.getDate() - 7); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; })();
   const recent     = (l: { date?: unknown }) => typeof l?.date === "string" && l.date >= weekAgo;
-  const sleepTrend = sleepLogs.filter(recent).slice(-7).map((l:any)=>l.hours);
-  const moodTrend  = moodLogs.filter(recent).slice(-7).map((l:any)=>l.value);
+  const sleepTrend = sleepLogs.filter(recent).slice(-7).map((l)=>l.hours);
+  const moodTrend  = moodLogs.filter(recent).slice(-7).map((l)=>l.value);
 
   // ── Tone ────────────────────────────────────────────────────────
   // Measured sleep (Apple Health / Oura) counts when there is no manual log.
@@ -303,42 +327,42 @@ export async function buildAppContext(
   const toneConfig = TONE_PROFILES[tone];
 
   // ── Trips ───────────────────────────────────────────────────────
-  const allTrips = (tripsData?.trips as any[]) || [];
+  const allTrips = (tripsData?.trips as StoredTrip[]) || [];
   const futureTrips = allTrips
-    .filter((t:any)=>typeof t.date === "string" && t.date.slice(0,10) > todayStr)
-    .sort((a:any,b:any)=>String(a.date).localeCompare(String(b.date)));
+    .filter((t): t is StoredTrip & { date: string } => typeof t.date === "string" && t.date.slice(0,10) > todayStr)
+    .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const nextTrip = futureTrips[0];
   const daysUntil = nextTrip ? localDayDiff(nextTrip.date, todayStr) : null;
   const packingList = nextTrip?.packingList || [];
   const packingPct = packingList.length
-    ? Math.round(packingList.filter((i:any)=>i.done).length/packingList.length*100)
+    ? Math.round(packingList.filter((i)=>i.done).length/packingList.length*100)
     : 0;
 
   // ── School ──────────────────────────────────────────────────────
-  const allSchool = (schoolData?.events as any[]) || [];
-  const urgentToday = allSchool.filter((e:any)=>e.date===todayStr&&e.requiresAction);
-  const thisWeek = allSchool.filter((e:any)=>{
+  const allSchool = (schoolData?.events as StoredSchoolEvent[]) || [];
+  const urgentToday = allSchool.filter((e)=>e.date===todayStr&&e.requiresAction);
+  const thisWeek = allSchool.filter((e)=>{
     const diff = typeof e.date === "string" ? localDayDiff(e.date, todayStr) : -1;
     return diff>=0&&diff<=7;
   });
 
   // ── Circle ──────────────────────────────────────────────────────
-  const contacts = (circleData?.contacts as any[]) || [];
+  const contacts = (circleData?.contacts as Contact[]) || [];
   // Kids store `birthDate`, contacts/parents store `birthday` — accept either.
   // daysUntilBirthday handles both "YYYY-MM-DD" and legacy "MM-DD".
   const birthdaysSoon = [
     ...contacts,
-    ...((profile.kids as any[])||[]),
-    ...((profile.parents as any[])||[]),
-  ].map((p:any)=>({ name: p.name, daysUntil: daysUntilBirthday(p.birthday || p.birthDate, today) }))
+    ...((profile.kids as Person[])||[]),
+    ...((profile.parents as Person[])||[]),
+  ].map((p)=>({ name: p.name, daysUntil: daysUntilBirthday(p.birthday || p.birthDate, today) }))
    .filter((b)=> b.daysUntil != null && b.daysUntil <= 14)
    .map((b)=>({ name: b.name, daysUntil: b.daysUntil as number }));
 
   // Only people with a real last-contact date (no date used to read as "999 days").
-  const overdueCheckins = contacts.filter((c:any)=>{
+  const overdueCheckins = contacts.filter((c)=>{
     if (!c.lastContact) return false;
     return Math.floor((today.getTime()-new Date(c.lastContact).getTime())/(1000*60*60*24))>14;
-  }).map((c:any)=>({
+  }).map((c)=>({
     name:c.name,
     days:c.lastContact?Math.floor((today.getTime()-new Date(c.lastContact).getTime())/(1000*60*60*24)):999,
     relationship:c.relationship||"Friend",
@@ -361,13 +385,13 @@ export async function buildAppContext(
     challenge: (profile.challenge as string) || "",
     energyPattern: (profile.energyPattern as string) || "morning",
     priorities: (profile.priorities as string[]) || [],
-    kids: (profile.kids as any[]) || [],
+    kids: (profile.kids as Person[]) || [],
 
     // Tasks
     tasks: { dueToday, overdue, total:pendingTasks.length, completionRate },
 
     // Calendar
-    calendar: { events: allEvents, todayEvents, density: density as any, conflicts: [] },
+    calendar: { events: allEvents, todayEvents, density, conflicts: [] },
 
     // Budget (v2-aware)
     budget: {
@@ -385,11 +409,11 @@ export async function buildAppContext(
       sleepLast: todaySleep?.hours || 0,
       sleepTrend,
       water: (thriveData?.water as number) || 0,
-      habitsToday: habits.filter((h:any)=>h.done).length,
+      habitsToday: habits.filter((h)=>h.done).length,
       totalHabits: habits.length,
       mood: todayMood?.value || null,
       moodTrend,
-      weeklyScore: (thriveData?.score as any)?.score,
+      weeklyScore: (thriveData?.score as { score?: number } | undefined)?.score,
       readiness: wearable?.readiness ?? null,
       sleepScore: wearable?.sleepScore ?? null,
       wearableSource: wearable?.source ?? null,
@@ -437,7 +461,7 @@ export function buildBriefingPrompt(ctx: AppContext): string {
   // Only what she told us; made-up defaults ("managing everything") read as facts.
   lines.push(`Name: ${ctx.name}.${ctx.role ? ` Role: ${ctx.role}.` : ""}${ctx.challenge ? ` Challenge: ${ctx.challenge}.` : ""}`);
   if (ctx.priorities.length) lines.push(`Priorities: ${ctx.priorities.join(", ")}.`);
-  if (ctx.kids.length) lines.push(`Kids: ${ctx.kids.map((k:any)=>k.name).join(", ")}.`);
+  if (ctx.kids.length) lines.push(`Kids: ${ctx.kids.map((k)=>k.name).join(", ")}.`);
   lines.push(`Tone profile: ${ctx.tone} (${ctx.toneConfig.label}). Affirmation theme: ${ctx.toneConfig.affirmationTheme}.`);
   lines.push(``);
 

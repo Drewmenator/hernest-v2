@@ -6,6 +6,8 @@ import { crisisReply } from "../../core/crisis";
 import { Emoji } from "../../shared/components";
 import { ArrowRight } from "lucide-react";
 
+const ONBOARDING_INTRO = `Hi, I'm Cleo, here to help run your household.\n\nI'm going to ask you a few quick questions so I can set up your household properly. The more you tell me, the more useful I'll be from day one.\n\nThis takes about 2 minutes.`;
+
 interface Msg { role: "cleo" | "user"; text: string; }
 
 interface SetupData {
@@ -45,7 +47,7 @@ function parseKids(input: string): Array<{id: string; name: string; age: number}
 
 export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
   const { user, setProfile } = useStore();
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [msgs, setMsgs] = useState<Msg[]>(() => [{ role: "cleo", text: ONBOARDING_INTRO }]);
   const [input, setInput] = useState("");
   const [step, setStep] = useState<SetupStep>("name");
   const [data, setData] = useState<SetupData>({});
@@ -67,13 +69,15 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
   };
 
   // Opening message
+  // The first question follows the intro after a short pause. The timer is
+  // cleared on unmount so it can't add the question twice.
   useEffect(() => {
-    const intro = `Hi, I'm Cleo — your household's AI chief of staff.\n\nI'm going to ask you a few quick questions so I can set up your household properly. The more you tell me, the more useful I'll be from day one.\n\nThis takes about 2 minutes.`;
-    setMsgs([{ role: "cleo", text: intro }]);
-    setTimeout(() => {
+    const t = setTimeout(() => {
       setMsgs(prev => [...prev, { role: "cleo", text: NORA_QUESTIONS.name(data) }]);
       inputRef.current?.focus();
     }, 1200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once, when onboarding opens.
   }, []);
 
   useEffect(() => {
@@ -182,7 +186,7 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
       <div style={{ padding: "calc(52px + env(safe-area-inset-top, 0px)) 24px 16px", borderBottom: `1px solid ${T.linen}`, display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
           <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: 22, color: T.esp, margin: 0 }}>Meet Cleo</p>
-          <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "4px 0 0" }}>Your household AI chief of staff</p>
+          <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "4px 0 0" }}>Here to help run your household</p>
         </div>
         {!done && (
           <button onClick={skip} style={{ background: "none", border: "none", fontFamily: F.sans, fontSize: 12, color: T.taupe, cursor: "pointer", padding: "4px 0", textDecoration: "underline", flexShrink: 0 }}>

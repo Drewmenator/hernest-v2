@@ -113,7 +113,7 @@ export async function generateCheckin(uid: string, name: string, w: WearableDay 
 
     const tone = dayTone(w);
 
-    const sys = `You are Cleo, a warm household chief of staff. Write ONE short note for today (2-3 sentences, max 55 words) for ${name || "her"} using ONLY the measured data below. Rules:
+    const sys = `You are Cleo, a warm household assistant. Write ONE short note for today (2-3 sentences, max 55 words) for ${name || "her"} using ONLY the measured data below. Rules:
 - Reference up to 3 of the strongest signals in plain language. No jargon, no listing every number.
 - Never invent data. Never mention data you weren't given.
 - Read her day from the numbers; don't ask how she feels or how her energy is.

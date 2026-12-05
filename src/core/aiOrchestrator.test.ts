@@ -62,18 +62,18 @@ describe("buildSystemPrompt — intent addenda now live (ported from CleoScreen'
   const base = { requiredModules: [], emotionalWeight: "low" as const, decisionRequired: false, financialDataRequired: false, needsFullContext: false };
 
   it("financial analysis instructs the educational-guidance disclaimer", () => {
-    const p = buildSystemPrompt({ ...base, intent: "financial_analysis", feature: "household_cfo" } as any);
+    const p = buildSystemPrompt({ ...base, intent: "financial_analysis", feature: "household_cfo" });
     expect(p).toContain("Educational guidance, not financial advice");
   });
 
   it("task creation instructs TASKS_JSON and forbids claiming completion", () => {
-    const p = buildSystemPrompt({ ...base, intent: "task_creation", feature: "task_extraction" } as any);
+    const p = buildSystemPrompt({ ...base, intent: "task_creation", feature: "task_extraction" });
     expect(p).toContain("TASKS_JSON");
     expect(p).toContain("never claim they were added");
   });
 
   it("plain chat gets neither addendum", () => {
-    const p = buildSystemPrompt({ ...base, intent: "unknown", feature: "cleo_chat" } as any);
+    const p = buildSystemPrompt({ ...base, intent: "unknown", feature: "cleo_chat" });
     expect(p).not.toContain("TASKS_JSON");
     expect(p).not.toContain("not financial advice");
   });

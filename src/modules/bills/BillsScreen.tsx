@@ -26,6 +26,8 @@ import { BillImport } from "./BillImport";
 import { inputStyle } from "./billsStyle";
 import { BillIcon } from "./BillIcon";
 import { haptic } from "../../shared/haptics";
+import { loadData, saveData } from "../../core/firebase";
+import { pendingReceipts, withStatus, draftFromReceipt, receiptKey, type MailReceipt, type ReceiptStatus } from "./mailReceipts";
 
 const SETUP_DONE_KEY = "hn_bills_setup_seen";
 
@@ -42,7 +44,7 @@ type View =
   | { kind: "list" }
   | { kind: "setup" }
   | { kind: "import"; mode: "screenshot" | "text" }
-  | { kind: "edit"; bill: Bill | null };
+  | { kind: "edit"; bill: Bill | null; draft?: Partial<Bill>; fromReceipt?: string };
 
 // Bring a stored bill up to date: give older bills an addedOn (so their past
 // repeats never count as missed). Autopay is never ticked off here: it waits
@@ -80,6 +82,21 @@ export function BillsScreen() {
   const [payAmount, setPayAmount] = useState("");
   const [showPaid, setShowPaid] = useState(false);
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  // Receipts from the Gmail scan (personal to this person, not the household).
+  const [receipts, setReceipts] = useState<MailReceipt[]>([]);
+  useEffect(() => {
+    if (!uid) return;
+    let live = true;
+    loadData(uid, "gmail_receipts")
+      .then(d => { if (live && Array.isArray(d?.receipts)) setReceipts(d.receipts as MailReceipt[]); })
+      .catch(() => { /* the card just doesn't show */ });
+    return () => { live = false; };
+  }, [uid]);
+  const markReceipt = (key: string, status: ReceiptStatus) => {
+    const next = withStatus(receipts, key, status);
+    setReceipts(next);
+    if (uid) void saveData(uid, "gmail_receipts", { receipts: next });
+  };
   const billsRef = useRef<Bill[]>([]);
   useEffect(() => { billsRef.current = bills; }, [bills]);
 
@@ -237,6 +254,7 @@ export function BillsScreen() {
     return (
       <BillEditor
         bill={view.bill}
+        draft={view.draft}
         onCancel={() => setView({ kind: "list" })}
         onSave={async b => {
           // Compare with the bill as it was when the editor opened, and write
@@ -253,6 +271,7 @@ export function BillsScreen() {
             setView({ kind: "list" });
             return;
           }
+          if (view.fromReceipt) markReceipt(view.fromReceipt, "tracked");
           setView({ kind: "list" });
           toast.success(exists ? "Bill updated" : "Bill added");
         }}
@@ -322,6 +341,12 @@ export function BillsScreen() {
           </Card>
         </section>
       ))}
+
+      <EmailReceipts
+        receipts={pendingReceipts(receipts, bills)}
+        onTrack={r => setView({ kind: "edit", bill: null, draft: draftFromReceipt(r), fromReceipt: receiptKey(r) })}
+        onDismiss={r => { markReceipt(receiptKey(r), "dismissed"); haptic(); }}
+      />
 
       {paidList.length > 0 && (
         <section aria-label="Paid this month">
@@ -503,4 +528,38 @@ function BillRow({ bill, now, first, paying, highlight, payAmount, setPayAmount,
       )}
     </div>
   );
+}
+
+// Purchases the Gmail scan found. A subscription can become a bill; anything
+// else is waved off and won't come back.
+function EmailReceipts({ receipts, onTrack, onDismiss }: {
+  receipts: MailReceipt[];
+  onTrack: (r: MailReceipt) => void;
+  onDismiss: (r: MailReceipt) => void;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  if (!receipts.length) return null;
+  const shown = showAll ? receipts : receipts.slice(0, 4);
+  const more = receipts.length - shown.length;
+  return (
+    <section aria-label="Found in your email">
+      <SectionHeader title="Found in your email" action={more > 0 ? `Show ${more} more` : undefined} onAction={more > 0 ? () => setShowAll(true) : undefined} />
+      <Card style={{ padding: `${S.xs}px ${S.lg}px` }}>
+        {shown.map((r, i) => (
+          <ListRow key={receiptKey(r)} divider={i > 0}
+            title={r.merchant}
+            detail={[typeof r.amount === "number" ? formatMoney(r.amount) : null, r.date ? receiptDate(r.date) : null].filter(Boolean).join(" · ")}
+            actions={<>
+              <TextButton onClick={() => onTrack(r)}>Track as a bill</TextButton>
+              <TextButton color={T.text2} onClick={() => onDismiss(r)}>Not a bill</TextButton>
+            </>} />
+        ))}
+      </Card>
+    </section>
+  );
+}
+
+function receiptDate(iso: string): string {
+  const d = new Date(`${iso}T12:00:00`);
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }

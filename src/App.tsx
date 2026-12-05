@@ -117,7 +117,8 @@ export default function App() {
       setAuthChecked(true);
     });
     return () => unsub();
-  }, []);
+    // Store setters never change, so this still subscribes once.
+  }, [setAuthChecked, setProfile, setScreen, setUser]);
 
   // Handle OAuth callbacks
   useEffect(() => {
@@ -162,7 +163,7 @@ export default function App() {
     window.addEventListener("online",  online);
     window.addEventListener("offline", offline);
     return () => { window.removeEventListener("online", online); window.removeEventListener("offline", offline); };
-  }, []);
+  }, [setIsOnline]);
 
   // AI limit: a friendly note from the server (household daily limit or the
   // per-minute limit). Fixed toast id so an agent loop can't stack several.

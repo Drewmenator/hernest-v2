@@ -157,8 +157,11 @@ export async function autoTrackWellness(uid: string): Promise<{ wearable: Wearab
 
   try {
     const d = (await loadData(uid, "thrive")) || {};
-    const sleepLog = (d.sleepLog as any[]) || [];
-    const habits = (d.habits as any[]) || [];
+    // Stored thrive-doc shapes (written by several screens, so kept loose).
+    type SleepEntry = { date?: string; hours?: number; source?: string; [key: string]: unknown } | null;
+    type Habit = { id?: string; done?: boolean; streak?: number; lastCompleted?: string; [key: string]: unknown };
+    const sleepLog = (d.sleepLog as SleepEntry[]) || [];
+    const habits = (d.habits as Habit[]) || [];
     const updates: Record<string, unknown> = {};
     let sleepLogged = false;
     let moveDone = false;
@@ -193,7 +196,7 @@ export async function autoTrackWellness(uid: string): Promise<{ wearable: Wearab
     // Movement: steps goal reached today → complete the "move" habit
     const today = todayLocal();
     if (wearable.steps != null && wearable.steps >= STEPS_GOAL && wearable.date === today) {
-      const base = (updates.habits as any[]) || habits;
+      const base = (updates.habits as Habit[]) || habits;
       const move = base.find(h => h.id === "move");
       if (move && !(move.done && move.lastCompleted === today)) {
         updates.habits = base.map(h =>

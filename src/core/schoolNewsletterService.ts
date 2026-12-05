@@ -61,7 +61,12 @@ Today: ${today}. Extract every event, deadline and action item that has a specif
   const result = await ai(sys, text, "school_calendar", [], { schema: EVENTS_SCHEMA, userText: text });
   if (result.error) return { events: [], allEvents: [], actionCount: 0, error: result.code };
 
-  let parsed: any[];
+  // One event as the model returned it (schema-shaped, but checked below).
+  type RawEvent = {
+    title?: unknown; date?: string; time?: string; child?: string; type?: SchoolEvent["type"];
+    requiresAction?: boolean; actionType?: SchoolEvent["actionType"]; actionDeadline?: string; notes?: string;
+  } | null | undefined;
+  let parsed: RawEvent[];
   try {
     parsed = JSON.parse(result.text).events;
     if (!Array.isArray(parsed)) throw new Error("No events array in response");
@@ -71,7 +76,7 @@ Today: ${today}. Extract every event, deadline and action item that has a specif
   }
 
   const events: SchoolEvent[] = parsed
-    .filter(e => e?.title && /^\d{4}-\d{2}-\d{2}$/.test(e?.date || ""))
+    .filter((e): e is NonNullable<RawEvent> & { date: string } => !!e?.title && /^\d{4}-\d{2}-\d{2}$/.test(e?.date || ""))
     .map(e => ({
       id: crypto.randomUUID(),
       title: String(e.title),
