@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { googleEventId, buildGoogleEvent, createGoogleEvent, deleteGoogleEvent, ValidationError, PERMISSION_MESSAGE } from "./calendarWrite.js";
+import { googleEventId, buildGoogleEvent, createGoogleEvent, deleteGoogleEvent, updateGoogleEvent, ValidationError, PERMISSION_MESSAGE } from "./calendarWrite.js";
 
 const CHI = "America/Chicago";
 const json = (status, body = {}) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
@@ -126,5 +126,20 @@ describe("deleteGoogleEvent", () => {
   it("maps 401 and other errors", async () => {
     expect(await deleteGoogleEvent("t", "c0abc", { fetchImpl: fake(json(401)).fetchImpl })).toEqual({ status: "authorization_expired" });
     expect((await deleteGoogleEvent("t", "c0abc", { fetchImpl: fake(json(500)).fetchImpl })).status).toBe("provider_unavailable");
+  });
+});
+
+describe("updateGoogleEvent", () => {
+  it("PATCHes the event on its own calendar with the new times", async () => {
+    const { fetchImpl, calls } = fake(json(200, { id: "abc", htmlLink: "https://cal/abc" }));
+    const r = await updateGoogleEvent("t", "abc", { title: "Gym", date: "2026-12-08", start: "15:00", end: "16:00", tz: "America/New_York" }, { calendarId: "fam@group.calendar.google.com", fetchImpl });
+    expect(r).toEqual({ status: "ok", id: "abc", htmlLink: "https://cal/abc" });
+    expect(calls[0]).toMatchObject({ method: "PATCH", url: "https://www.googleapis.com/calendar/v3/calendars/fam%40group.calendar.google.com/events/abc" });
+    expect(calls[0].body.start).toEqual({ dateTime: "2026-12-08T15:00:00", timeZone: "America/New_York" });
+  });
+  it("a missing event, a bad time and a dead token are typed outcomes", async () => {
+    expect((await updateGoogleEvent("t", "abc", { title: "Gym", date: "2026-12-08", start: "15:00" }, { fetchImpl: fake(json(404)).fetchImpl })).status).toBe("validation_failed");
+    expect((await updateGoogleEvent("t", "abc", { title: "Gym", date: "2026-12-08", start: "3pm" }, { fetchImpl: fake(json(200)).fetchImpl })).status).toBe("validation_failed");
+    expect(await updateGoogleEvent("t", "abc", { title: "Gym", date: "2026-12-08", start: "15:00" }, { fetchImpl: fake(json(401)).fetchImpl })).toEqual({ status: "authorization_expired" });
   });
 });

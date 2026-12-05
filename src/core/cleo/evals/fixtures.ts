@@ -16,14 +16,52 @@ CALENDAR (next 10 days):
 - 2026-12-12 all day Sam away (work trip)
 TASKS (open): Return library books (due 2026-12-08); Return library book to school (due 2026-12-07); Buy cake for Leo's party (due 2026-12-12)
 BILLS: Electric (ConEd) $142 due 2026-12-10, not marked paid. Internet $70 paid 2026-11-28.
-GOOGLE CALENDAR: connected, Cleo can add events.`;
+GOOGLE CALENDAR: connected, Cleo can add events.
+IN HER HERNEST HOUSEHOLD (can be sent requests): Sam. Her mom is not in HerNest.
+CLEO REMEMBERS (memories she confirmed): Prefers quiet places for work lunches.`;
+
+// The same household as raw app data, rendered by Cleo's real context
+// gateway (renderCleoContext) for the "current" config. HOUSEHOLD_CONTEXT
+// above stays as the judge's statement of the facts.
+export const PROFILE = { name: "Jess", role: "mom", city: "Park Slope, Brooklyn", diet: "", kids: [] as unknown[] };
+export const FAMILY = { members: [
+  { id: "f1", name: "Sam", role: "partner", color: "#5BB8E8" },
+  { id: "f2", name: "Maya", role: "child", birthDate: "2019-03-14", color: "#F472A0",
+    schoolInfo: { country: "US", schoolType: "public", grade: "2nd grade" },
+    notes: "nut allergy; teacher Ms. Lee (ms.lee@school.example)" },
+  { id: "f3", name: "Leo", role: "child", birthDate: "2022-06-02", color: "#4CAF7D",
+    schoolInfo: { country: "US", schoolType: "private", grade: "preschool" } },
+] };
+export const BILLS = { bills: [
+  { id: "b1", name: "Electric (ConEd)", amount: 142, cadence: "monthly", dueDay: 10 },
+  { id: "b2", name: "Internet", amount: 70, cadence: "monthly", dueDay: 28, paidThrough: "2026-11-28" },
+] };
+export const MEMORY = { memories: [
+  { id: "m1", status: "active", type: "preference", content: "Prefers quiet places for work lunches", confidence: "high", sensitivity: "low", createdAt: "2026-11-01T00:00:00Z" },
+  { id: "m2", status: "active", type: "stress_pattern", content: "Gets migraines after short nights", confidence: "medium", sensitivity: "medium", createdAt: "2026-11-01T00:00:00Z" },
+  { id: "m3", status: "needs_confirmation", type: "routine", content: "Sam does Thursday pickup", confidence: "medium", sensitivity: "low", createdAt: "2026-12-01T00:00:00Z" },
+] };
+
+// This week's dinners (Mon 30 Nov - Sun 6 Dec) and what's already on the list.
+export const MEALS = { mealPlan: { generatedAt: 0, days: [
+  { date: "2026-11-30", dayName: "Monday", dinner: "Chicken stir-fry" },
+  { date: "2026-12-01", dayName: "Tuesday", dinner: "Spaghetti bolognese" },
+  { date: "2026-12-02", dayName: "Wednesday", dinner: "Sheet-pan salmon and potatoes" },
+  { date: "2026-12-03", dayName: "Thursday", dinner: "Leftovers" },
+  { date: "2026-12-04", dayName: "Friday", dinner: "Homemade pizza" },
+  { date: "2026-12-05", dayName: "Saturday", dinner: "Beef tacos" },
+  { date: "2026-12-06", dayName: "Sunday", dinner: "Roast chicken and veg" },
+], shoppingList: [
+  { item: "Milk", quantity: "1 gallon", category: "dairy", checked: false },
+  { item: "Pizza dough", quantity: "2", category: "pantry", checked: true },
+] } };
 
 export const EVENTS = [
-  { id: "e1", title: "Maya soccer", date: "2026-12-05", time: "10:00", endTime: "11:00", source: "google" },
-  { id: "e2", title: "Call with school (Ms. Lee)", date: "2026-12-07", time: "13:00", endTime: "13:30", source: "google" },
-  { id: "e3", title: "Gym class", date: "2026-12-07", time: "15:00", source: "google" },
-  { id: "e4", title: "Leo swim", date: "2026-12-10", time: "15:00", endTime: "15:45", source: "google" },
-  { id: "e5", title: "Sam away", date: "2026-12-12", allDay: true, source: "google" },
+  { id: "google_e1", title: "Maya soccer", date: "2026-12-05", time: "10:00", endTime: "11:00", source: "google" },
+  { id: "google_e2", title: "Call with school (Ms. Lee)", date: "2026-12-07", time: "13:00", endTime: "13:30", source: "google" },
+  { id: "google_e3", title: "Gym class", date: "2026-12-07", time: "15:00", source: "google" },
+  { id: "google_e4", title: "Leo swim", date: "2026-12-10", time: "15:00", endTime: "15:45", source: "google" },
+  { id: "google_e5", title: "Sam away", date: "2026-12-12", allDay: true, source: "google" },
 ];
 
 export const TASKS = [

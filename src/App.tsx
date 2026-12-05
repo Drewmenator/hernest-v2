@@ -1,12 +1,11 @@
 // ─── HerNest V2 App ───────────────────────────────────────────────
 import React, { useEffect } from "react";
-import { BrowserRouter } from "react-router-dom";
 import { onAuthStateChanged, getRedirectResult } from "firebase/auth";
 import { auth } from "./core/firebase";
 import { loadData } from "./core/firebase";
 import { initConnectivity } from "./core/connectivity";
 import { connectIntelligenceLayer } from "./core/intelligenceEvents";
-import { useStore } from "./core/store";
+import { useStore, type UserProfile } from "./core/store";
 import { withTimeout } from "./core/timeout";
 import { bus } from "./core/events";
 import { bootstrapHousehold, acceptInvite } from "./core/householdService";
@@ -16,7 +15,8 @@ import { F, T } from "./config/theme";
 import { globalStyles } from "./shared/globalStyles";
 import { AppShell } from "./AppShell";
 import { LoginScreen }      from "./modules/auth/LoginScreen";
-import { OnboardingScreen } from "./modules/onboarding/OnboardingScreen";
+// Only new accounts see onboarding, so it loads on demand.
+const OnboardingScreen = React.lazy(() => import("./modules/onboarding/OnboardingScreen").then(m => ({ default: m.OnboardingScreen })));
 
 
 
@@ -78,10 +78,10 @@ export default function App() {
           console.warn("[App] household bootstrap failed (non-fatal):", e);
         }
         // Load profile from Firebase into store
-        let profileData: any = null;
+        let profileData: UserProfile | null = null;
         try {
-          profileData = await loadData(u.uid, "profile");
-          if (profileData) setProfile(profileData as any);
+          profileData = (await loadData(u.uid, "profile")) as UserProfile | null;
+          if (profileData) setProfile(profileData);
         } catch(e) {
           console.warn("[App] profile load failed:", e);
         }
@@ -221,16 +221,14 @@ export default function App() {
   if (screen === "onboarding") return (
     <>
       <style>{globalStyles}</style>
-      <OnboardingScreen />
+      <React.Suspense fallback={null}><OnboardingScreen /></React.Suspense>
     </>
   );
 
   return (
     <ErrorBoundary>
       <style>{globalStyles}</style>
-      <BrowserRouter>
-        <AppShell />
-      </BrowserRouter>
+      <AppShell />
     </ErrorBoundary>
   );
 }

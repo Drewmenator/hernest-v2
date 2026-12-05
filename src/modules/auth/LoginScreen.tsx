@@ -14,7 +14,8 @@ export function LoginScreen() {
     setStatus("");
     try {
       await method(setStatus);
-    } catch (e: any) {
+    } catch (err) {
+      const e = err as { code?: string; message?: string } | null;
       // Ignore user-initiated cancels (web popup close or native sheet dismiss);
       // surface everything else as a retry prompt. Apple's native cancel is
       // ASAuthorizationError code 1001.

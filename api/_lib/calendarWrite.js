@@ -6,7 +6,7 @@
 // from the client's idempotencyKey, so a repeat POST gets 409 from Google
 // and we return the existing event instead of making a second one.
 //
-// create/delete resolve to an outcome object and never throw:
+// create/update/delete resolve to an outcome object and never throw:
 //   { status: "ok", id, htmlLink, duplicate? } | { status: "permission_required", message } |
 //   { status: "authorization_expired" } | { status: "validation_failed", message } |
 //   { status: "provider_unavailable", message }
@@ -144,6 +144,31 @@ export async function createGoogleEvent(accessToken, input, { idempotencyKey, ca
     return { status: "ok", id, htmlLink: existing.htmlLink || null, duplicate: true };
   } catch (e) {
     console.error("[CalendarWrite] create failed:", e?.message);
+    return unavailable();
+  }
+}
+
+/** Move or rename an existing event (PATCH): the full new title/date/times. */
+export async function updateGoogleEvent(accessToken, id, input, { calendarId = "primary", fetchImpl = fetch } = {}) {
+  try {
+    if (typeof id !== "string" || !id) return { status: "validation_failed", message: "id is required" };
+    let body;
+    try { body = buildGoogleEvent(input); }
+    catch (e) {
+      if (e instanceof ValidationError) return { status: "validation_failed", message: e.message };
+      throw e;
+    }
+    const r = await fetchImpl(`${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (r.status === 404 || r.status === 410) return { status: "validation_failed", message: "That event isn't on Google Calendar any more." };
+    if (!r.ok) return await mapFailure(r);
+    const ev = await r.json().catch(() => ({}));
+    return { status: "ok", id: ev.id || id, htmlLink: ev.htmlLink };
+  } catch (e) {
+    console.error("[CalendarWrite] update failed:", e?.message);
     return unavailable();
   }
 }

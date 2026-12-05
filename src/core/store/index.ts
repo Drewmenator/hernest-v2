@@ -49,6 +49,8 @@ export interface UserProfile {
   // Optional parts of the app, switched on in You → Extras. Missing means
   // "not chosen yet" (Trips then defaults to on only if trips are saved).
   extras?: { trips?: boolean };
+  // Chosen in Settings → Account (ISO code, e.g. "NGN"). Missing means USD.
+  currency?: string;
 }
 
 // How full the household's week is (built by core/household/householdSnapshot.ts).

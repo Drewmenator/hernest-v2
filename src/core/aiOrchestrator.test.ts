@@ -6,15 +6,15 @@ vi.mock("./ai", () => ({ ai: vi.fn(), aiJSON: vi.fn() }));
 vi.mock("./cleoAgent", () => ({ runCleoAgent: vi.fn(), runCleoAgentStreaming: vi.fn() }));
 vi.mock("./contextBuilder", () => ({ buildAppContext: vi.fn(), buildBriefingPrompt: vi.fn() }));
 vi.mock("./household/householdSnapshot", () => ({ buildHouseholdSnapshot: vi.fn() }));
-vi.mock("./memory", () => ({ extractFactsFromConversation: vi.fn() }));
 vi.mock("./events", () => ({ bus: { publish: vi.fn(), subscribe: vi.fn() } }));
 vi.mock("./household/householdStateEngine", () => ({ computeHouseholdState: vi.fn(), buildStatePromptAddendum: vi.fn() }));
 vi.mock("./household/responseValidator", () => ({ validateResponse: vi.fn() }));
-vi.mock("./contextRetrieval", () => ({ retrieve: vi.fn(), invalidateCache: vi.fn() }));
+vi.mock("./contextRetrieval", () => ({ invalidateCache: vi.fn(), loadModule: vi.fn() }));
+vi.mock("./cleo/contextGateway", () => ({ getCleoContext: vi.fn(async () => ({ text: "", sections: [], focus: "general", memoriesUsed: 0, state: null, stateAddendum: "", assumptions: [] })) }));
 vi.mock("./store", () => ({ useStore: { getState: vi.fn(() => ({})) } }));
 vi.mock("./identity", () => ({ getHouseholdId: vi.fn(() => null) }));
 vi.mock("./firebase", () => ({ loadData: vi.fn(), saveData: vi.fn(), db: {}, auth: {} }));
-vi.mock("./memoryServiceV2", () => ({ buildMemoryContextV2: vi.fn(), proposeMemory: vi.fn() }));
+vi.mock("./memoryServiceV2", () => ({ buildMemoryContextV2: vi.fn(), proposeMemory: vi.fn(), extractMemoryCandidates: vi.fn(async () => []) }));
 
 import { classifyIntentLocally, buildSystemPrompt, orchestrate } from "./aiOrchestrator";
 import { ai } from "./ai";
@@ -118,8 +118,6 @@ describe("orchestrate: crisis check (Cleo tab, every Ask Cleo prefill)", () => {
 
   it("server backstop on the single-shot path shows the helplines too", async () => {
     const { crisisResponse } = await import("./crisis");
-    const { retrieve } = await import("./contextRetrieval");
-    (retrieve as Mock).mockResolvedValue({ contextString: "", modulesLoaded: [], assumptions: [] });
     (ai as Mock).mockResolvedValue({ text: "", error: "x", code: "crisis_detected" });
     const res = await orchestrate({ userId: "u1", profile: {}, sourceModule: "finances", userMessage: "what about the budget?", options: {} });
     expect(res.text).toBe(crisisResponse());

@@ -26,7 +26,7 @@ describe("formatMoney", () => {
   });
   it("handles zero and non-finite safely", () => {
     expect(formatMoney(0, "USD")).toBe("$0");
-    expect(formatMoney(NaN as any, "USD")).toBe("$0");
+    expect(formatMoney(NaN, "USD")).toBe("$0");
   });
   it("defaults to USD when no profile currency is set (store empty in tests)", () => {
     expect(getCurrency()).toBe("USD");

@@ -36,7 +36,7 @@ export function normalizeDate(raw?: string): string | null {
 
   const slash = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})$/);
   if (slash) {
-    let a = +slash[1], b = +slash[2];
+    const a = +slash[1], b = +slash[2];
     let y = +slash[3]; if (y < 100) y += 2000;
     // Disambiguate: if one part must be the month, use it; else day-first.
     let day: number, month: number;

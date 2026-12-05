@@ -30,6 +30,8 @@ function str(v: unknown): string {
 
 // ── Turn a raw event into a human sentence ──────────────────────
 function humanizeEvent(e: LoggedEvent): string {
+  // Payloads differ per event type; str() makes every field safe to show.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const p = (e.payload || {}) as Record<string, any>;
   const title = str(p.title || p.name || p.dest || p.label || "");
   const type = str(e.type);

@@ -16,6 +16,8 @@ export interface Traveller {
   type: "adult" | "child" | "infant";
   role?: "partner" | "kid" | "parent" | "friend" | "other";
   fromProfile?: boolean;
+  // Ticked in "Who's coming" (people from the profile). Missing means yes.
+  selected?: boolean;
 }
 
 export interface BudgetBreakdown {
@@ -169,7 +171,8 @@ export const PRE_DEPARTURE_TASKS: Omit<PreDepartureTask, "completed">[] = [
   { task: "Pack medications & first aid",   deadline: "2 days before",  category: "health" },
 ];
 
-export function normTrip(t: any): Trip {
+// Trips from storage may miss lists added later: fill them in.
+export function normTrip(t: Trip): Trip {
   return {
     ...t,
     travellers:   Array.isArray(t.travellers)   ? t.travellers   : [],

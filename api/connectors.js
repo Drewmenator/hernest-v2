@@ -12,7 +12,7 @@
 //   POST /api/connectors?action=places           (Bearer required; Cleo place search / travel times)
 //        body { op:"search", query, near?, nearText?, limit? } | { op:"eta", origin, destinations, mode? }
 //   POST /api/connectors?action=calendar_write   (Bearer required; Cleo writes to Google Calendar)
-//        body { provider:"google", op:"create"|"delete", event?, idempotencyKey?, id?, tz? }
+//        body { provider:"google", op:"create"|"update"|"delete", event?, idempotencyKey?, id?, calendarId?, tz? }
 //
 // Every sync writes health metadata (lastSyncedAt, itemCount, lastError)
 // to users/{uid}/integrations/{doc} so the app can show freshness.
@@ -23,7 +23,7 @@ import { freshGoogleToken } from "./_lib/googleToken.js";
 import { scanFamilyMail } from "./_lib/familyMail.js";
 import { localParts } from "./_lib/localTime.js";
 import { searchPlaces, travelTimes } from "./_lib/places.js";
-import { createGoogleEvent, deleteGoogleEvent } from "./_lib/calendarWrite.js";
+import { createGoogleEvent, updateGoogleEvent, deleteGoogleEvent } from "./_lib/calendarWrite.js";
 import { fetchGoogleEvents, listGoogleCalendars, pickedCalendars, chooseGoogleCalendars, isOwnGoogleCalendar, mapOutlookEvent, outlookHeaders, parseICSEvents, zoneOr, zonedMidnight, localDate } from "./_lib/calendarEvents.js";
 
 const APP_URL = process.env.APP_URL || "https://hernest-v2.vercel.app";
@@ -525,7 +525,9 @@ async function handleCalendarWrite(req, res, uid) {
   ).json(outcome);
   if (!body) return send({ status: "validation_failed", message: "Body must be JSON" });
   if (body.provider !== "google") return send({ status: "validation_failed", message: 'Only provider "google" is supported' });
-  if (body.op !== "create" && body.op !== "delete") return send({ status: "validation_failed", message: 'op must be "create" or "delete"' });
+  if (!["create", "update", "delete"].includes(body.op)) return send({ status: "validation_failed", message: 'op must be "create", "update" or "delete"' });
+  const calendarId = body.calendarId == null ? "primary" : body.calendarId;
+  if (typeof calendarId !== "string" || !calendarId || calendarId.length > 300) return send({ status: "validation_failed", message: "calendarId must be a calendar id" });
   if (body.op === "create") {
     const key = body.idempotencyKey;
     if (typeof key !== "string" || key.length < 8 || key.length > 200) {
@@ -534,6 +536,8 @@ async function handleCalendarWrite(req, res, uid) {
     if (!body.event || typeof body.event !== "object") return send({ status: "validation_failed", message: "event is required" });
   } else if (typeof body.id !== "string" || !body.id) {
     return send({ status: "validation_failed", message: "id is required" });
+  } else if (body.op === "update" && (!body.event || typeof body.event !== "object")) {
+    return send({ status: "validation_failed", message: "event is required" });
   }
 
   const tok = await freshGoogleToken(uid, "google_calendar");
@@ -544,7 +548,11 @@ async function handleCalendarWrite(req, res, uid) {
     const tz = body.tz || body.event.tz || req.headers?.["x-hn-tz"];
     return send(await createGoogleEvent(tok.accessToken, { ...body.event, tz }, { idempotencyKey: body.idempotencyKey }));
   }
-  return send(await deleteGoogleEvent(tok.accessToken, body.id));
+  if (body.op === "update") {
+    const tz = body.tz || body.event.tz || req.headers?.["x-hn-tz"];
+    return send(await updateGoogleEvent(tok.accessToken, body.id, { ...body.event, tz }, { calendarId }));
+  }
+  return send(await deleteGoogleEvent(tok.accessToken, body.id, { calendarId }));
 }
 
 // ═══ DISCONNECT ═════════════════════════════════════════════════════

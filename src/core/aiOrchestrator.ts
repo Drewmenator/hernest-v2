@@ -19,11 +19,8 @@ import type { AgentTurnExtras } from "./cleo/types";
 import { CLEO_BASE, isGoalRequest, agentActionsPrompt, dayList } from "./cleo/prompt";
 export { isGoalRequest };
 import { AI, FLAGS } from "../config";
-import { extractFactsFromConversation } from "./memory";
 import { bus }                       from "./events";
-import { computeHouseholdState, buildStatePromptAddendum } from "./household/householdStateEngine";
 import { validateResponse } from "./household/responseValidator";
-import { retrieve } from "./contextRetrieval";
 import { todayLocal } from "./dateAwareness";
 import { crisisReply, crisisResponse } from "./crisis";
 
@@ -73,6 +70,7 @@ export interface OrchestratorRequest {
     contextDepth?: "light" | "full";  // light = fast, full = cross-module
     onToken?: (t: string) => void;    // when set, Cleo's reply streams token-by-token
     runId?: string;                   // continue an assistant run (a choice she tapped, a follow-up)
+    images?: { mediaType: string; data: string }[];  // a photo she showed Cleo (base64, no data: prefix)
   };
 }
 
@@ -310,17 +308,15 @@ async function triggerMemoryWriteback(
   messages: { role: string; content: string }[]
 ): Promise<void> {
   try {
-    // Health and passing feelings are never kept as lasting memories.
-    const facts = (await extractFactsFromConversation(messages, userId))
-      .filter(f => f.type !== "health" && f.type !== "temporary");
+    // Health and passing feelings are never kept (dropped in the extractor).
+    // Everything inferred is saved as a suggestion that waits for her yes;
+    // Cleo's chat asks about it after the reply.
+    const { extractMemoryCandidates, proposeMemory } = await import("./memoryServiceV2");
+    const facts = await extractMemoryCandidates(messages);
     if (facts.length > 0) {
-      // Route writeback through V2 governance (validate/dedup/decay) — Step 4.
-      // Everything inferred here is saved as a suggestion that waits for
-      // the user's yes; Cleo's chat asks about it after the reply.
-      const { proposeMemory, v1FactToCandidate } = await import("./memoryServiceV2");
       let suggested = 0;
       for (const f of facts) {
-        const res = await proposeMemory(userId, v1FactToCandidate(f)).catch(() => null);
+        const res = await proposeMemory(userId, f).catch(() => null);
         if (res?.action === "needs_confirmation") suggested++;
       }
       bus.publish("cleo.memory.updated", { factsAdded: facts.length, suggested }, {
@@ -404,37 +400,32 @@ export async function orchestrate(req: OrchestratorRequest): Promise<Orchestrato
   let assumptions: string[] = [];
   let stateAddendum = "";
 
+  // One gateway (Phase 2): loads the household once, applies the privacy
+  // rules in one place, and works out the household state once for both the
+  // tone addendum and the response validator below.
+  let householdState: import("./household/householdStateEngine").HouseholdStateResult | null = null;
   try {
-    // Intent-targeted retrieval (snapshot + memory). The switched-off
-    // "context graph" path was removed in simplify phase 3.
-    const retrieved = await retrieve({
-      userId,
-      userMessage,
-      intent: classification.intent,
-      feature: classification.feature,
-      profile,
+    const { getCleoContext } = await import("./cleo/contextGateway");
+    const cc = await getCleoContext({
+      userId, profile, message: userMessage,
+      intent: classification.intent, feature: classification.feature,
     });
-    context = retrieved.contextString;
-    modules = retrieved.modulesLoaded;
-    assumptions = retrieved.assumptions;
-
-    // Build state addendum for tone adaptation (uses cached data)
-    try {
-      const { buildAppContext: getCtx } = await import("./contextBuilder");
-      const appCtx = await getCtx(userId, profile);
-      const hState = computeHouseholdState(appCtx);
-      stateAddendum = buildStatePromptAddendum(hState);
-    } catch (e) { /* non-fatal */ }
-
+    context = cc.text;
+    modules = cc.sections;
+    assumptions = cc.assumptions;
+    stateAddendum = cc.stateAddendum;
+    householdState = cc.state;
   } catch (e) {
-    console.warn("[Orchestrator] Retrieval failed, using minimal context:", e);
+    console.warn("[Orchestrator] Context gateway failed, using minimal context:", e);
     context = `User: ${(profile.name as string) || "HerNest user"}`;
     assumptions = ["Full household context unavailable"];
   }
 
   // Cleo's tool loop handles chat and task requests ("remind me at 3pm"), so
   // tasks and reminders are really added instead of only suggested.
-  const goal = isGoalRequest(userMessage) || !!req.options?.runId;
+  const images = req.options?.images?.filter(i => i?.data && /^image\/(jpeg|png|gif|webp)$/.test(i.mediaType)) || [];
+  // A photo is always worked through with tools on the stronger model.
+  const goal = isGoalRequest(userMessage) || !!req.options?.runId || images.length > 0;
   const viaAgent = !requireJson && FLAGS.CLEO_AGENT && (goal || classification.feature === "cleo_chat" || classification.intent === "task_creation");
   const systemPrompt = `${buildSystemPrompt(classification, { agent: viaAgent })}
 
@@ -485,7 +476,10 @@ ${agentActionsPrompt(todayStr, nowStr, Intl.DateTimeFormat().resolvedOptions().t
       const agentHistory = conversationHistory
         .filter((m) => m.role === "user" || m.role === "assistant")
         .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
-      const agentMessages = [...agentHistory, { role: "user" as const, content: userMessage }];
+      const lastContent: unknown = images.length
+        ? [...images.map(i => ({ type: "image", source: { type: "base64", media_type: i.mediaType, data: i.data } })), { type: "text", text: userMessage }]
+        : userMessage;
+      const agentMessages = [...agentHistory, { role: "user" as const, content: lastContent }];
       // Model routing: heavy reasoning → Sonnet; everyday chat & actions → Haiku (faster).
       const heavy = goal || classification.intent === "financial_analysis" || classification.intent === "emotional_support";
       const cleoModel = heavy ? AI.SONNET : AI.HAIKU;
@@ -515,12 +509,7 @@ ${agentActionsPrompt(todayStr, nowStr, Intl.DateTimeFormat().resolvedOptions().t
   // with the returned (validated) text when the promise resolves, so
   // sanitization/safety checks apply to the message the user keeps.
   if (!fallbackUsed) {
-    let currentState: import("./household/householdStateEngine").HouseholdStateResult | null = null;
-    try {
-      const { buildAppContext: getCtx } = await import("./contextBuilder");
-      const appCtx = await getCtx(userId, profile);
-      currentState = computeHouseholdState(appCtx);
-    } catch { /* non-fatal */ }
+    const currentState = householdState;
 
     const validation = validateResponse({
       rawText: text,
@@ -618,7 +607,7 @@ export async function askCleoTurn(
   profile: Record<string, unknown>,
   message: string,
   history: { role: "user" | "assistant"; content: string }[],
-  opts: { onToken?: (t: string) => void; runId?: string } = {}
+  opts: { onToken?: (t: string) => void; runId?: string; images?: { mediaType: string; data: string }[] } = {}
 ): Promise<{ text: string; agent?: AgentTurnExtras }> {
   const result = await orchestrate({
     userId,
@@ -626,7 +615,7 @@ export async function askCleoTurn(
     sourceModule: "cleo",
     userMessage: message,
     conversationHistory: history,
-    options: { allowMemoryWriteback: true, contextDepth: "full", onToken: opts.onToken, runId: opts.runId },
+    options: { allowMemoryWriteback: true, contextDepth: "full", onToken: opts.onToken, runId: opts.runId, images: opts.images },
   });
   return { text: result.text, agent: result.agent };
 }

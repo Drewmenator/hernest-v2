@@ -2,6 +2,9 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
 import { startAppearance } from './shared/appearance'
+import { Capacitor } from '@capacitor/core'
+
+const isNative = () => Capacitor.isNativePlatform()
 
 // Light or dark (Wisteria Glow / Midnight Wisteria) before the first paint.
 startAppearance()
@@ -10,7 +13,7 @@ startAppearance()
 // capacitor://localhost, so relative "/api/..." fetches have no server to hit.
 // Rewrite them to the deployed backend. Web builds keep same-origin "/api".
 // (VITE_API_BASE overrides the default if the deployment URL ever changes.)
-if ((window as any).Capacitor?.isNativePlatform?.()) {
+if (isNative()) {
   const API_BASE = (import.meta.env.VITE_API_BASE as string) || "https://hernest-v2.vercel.app";
   const origFetch = window.fetch.bind(window);
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
@@ -20,7 +23,7 @@ if ((window as any).Capacitor?.isNativePlatform?.()) {
     if (input instanceof Request && input.url.startsWith("/api")) {
       return origFetch(new Request(API_BASE + input.url, input), init);
     }
-    return origFetch(input as any, init);
+    return origFetch(input, init);
   };
 }
 
@@ -31,7 +34,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 )
 
 // PWA: register service worker (production only — HMR conflicts in dev)
-if ("serviceWorker" in navigator && import.meta.env.PROD && !(window as any).Capacitor?.isNativePlatform?.()) {
+if ("serviceWorker" in navigator && import.meta.env.PROD && !isNative()) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("[SW] registration failed:", e));
   });

@@ -2,8 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { T, F, alpha } from "../../config/theme";
 import { useStore } from "../../core/store";
 import { openCleo } from "../../shared/utils/openCleo";
-import { Card, PageTitle, Pill, AIBadge, Spinner, EmptyState, Emoji } from "../../shared/components";
-import { TONE_PROFILES, type AppContext } from "../../core/contextBuilder";
+import { Card, PageTitle, AIBadge, EmptyState, Emoji } from "../../shared/components";
+import { type AppContext } from "../../core/contextBuilder";
 import toast from "react-hot-toast";
 import { getWeatherByLocation, type WeatherData } from "../../core/weather";
 import { cachedBriefing, generateBriefing, type Briefing } from "./generateBriefing";
@@ -35,10 +35,7 @@ export function BriefingScreen() {
     if (h >= 12 && h < 17) return "afternoon";
     return "evening";
   };
-  const [tab, setTab] = useState(getTimeWindow());
-  const [sunLoading, setSunLoading] = useState(false);
   const [weather, setWeather] = useState<WeatherData|null>(null);
-  const [travelLoading, setTravelLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const showCachedOrWrite = async (isAlive: () => boolean) => {
@@ -95,12 +92,6 @@ export function BriefingScreen() {
     document.addEventListener("visibilitychange", onVisible);
     return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); };
   }, [uid, hasProfile]);
-
-  // ── Tabs ──────────────────────────────────────────────────────────
-  const tabs = [
-
-    ...(ctx?.trips?.isClose && ctx?.trips?.next ? [{ id:"travel", label:<><Emoji e="✈" size={14} /> {ctx.trips.next.dest}</> }] : []),
-  ];
 
   // ── Tone color ────────────────────────────────────────────────────
   const toneColor = ctx ? ctx.toneConfig.color : T.esp;
@@ -325,11 +316,6 @@ export function BriefingScreen() {
         </Card>
 
 
-      {/* ── SUNDAY RESET TAB ──────────────────────────────────────── */}
-      {(true) && (
-        <>
-      </>
-      )}
       <div ref={bottomRef}/>
     </div>
   );

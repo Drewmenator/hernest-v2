@@ -14,7 +14,8 @@ export const MODELS = {
 // effort: how much the model thinks first (Haiku/Sonnet 5.5 think by default).
 // "low" keeps chat and extraction fast; "medium" for real reasoning.
 export const FEATURES = {
-  cleo_chat:         { tier: "sonnet", maxTokens: 2000, effort: "medium" },
+  // attachments: she can show Cleo a photo (a school flyer, a letter).
+  cleo_chat:         { tier: "sonnet", maxTokens: 2000, effort: "medium", attachments: true, webSearch: true },
   morning_briefing:  { tier: "sonnet", maxTokens: 2000, effort: "medium" },
   style_stylist:     { tier: "sonnet", maxTokens: 2000 },
   trip_planner:      { tier: "sonnet", maxTokens: 2000, effort: "medium" },
@@ -37,8 +38,10 @@ export const FEATURES = {
 // running the old bundle keeps working. Only cleo_chat may send tools at all.
 export const ALLOWED_TOOLS = [
   "add_task", "complete_task",
-  "get_events", "create_calendar_event",
+  "get_events", "create_calendar_event", "change_calendar_event",
   "search_places", "present_choices",
+  "get_meal_plan", "plan_meals", "add_to_grocery_list",
+  "update_bill", "draft_message",
   "add_calendar_event",
 ];
 
@@ -59,6 +62,13 @@ function validSchema(schema) {
 export const MAX_TEXT_CHARS = 60000;
 // Base64 attachment budget (Vercel caps request bodies at 4.5 MB).
 export const MAX_ATTACHMENT_CHARS = 4_000_000;
+// Web search results come back encrypted and are replayed on later turns;
+// they're large, so they get their own budget instead of the text one.
+export const MAX_WEB_RESULT_CHARS = 800_000;
+// Anthropic's hosted web search: a couple of searches per message at most
+// ($10 per 1,000 searches, plus the result tokens).
+export const WEB_SEARCH_MAX_USES = 2;
+const WEB_BLOCK_TYPES = ["server_tool_use", "web_search_tool_result"];
 const ATTACHMENT_TYPES = ["image", "document"];
 
 // The client may ask for the cheaper or the stronger tier (the orchestrator
@@ -71,26 +81,38 @@ export function resolveModel(feature, requested) {
 }
 
 function contentSize(content, allowAttachments) {
-  if (typeof content === "string") return { text: content.length, attach: 0 };
+  if (typeof content === "string") return { text: content.length, attach: 0, web: 0 };
   if (!Array.isArray(content)) throw new Error("bad_content");
-  let text = 0, attach = 0;
+  let text = 0, attach = 0, web = 0;
   for (const b of content) {
     if (!b || typeof b !== "object") throw new Error("bad_content");
     if (ATTACHMENT_TYPES.includes(b.type)) {
       if (!allowAttachments) throw new Error("attachments_not_allowed");
       attach += String(b.source?.data || "").length;
+    } else if (WEB_BLOCK_TYPES.includes(b.type)) {
+      web += JSON.stringify(b).length;
     } else {
       // text, tool_use, tool_result: count their serialised size as text
       text += JSON.stringify(b).length;
     }
   }
-  return { text, attach };
+  return { text, attach, web };
+}
+
+// Anthropic's server-side web search. Location is the time zone only (no
+// city or coordinates leave the app this way).
+export function webSearchTool(tz) {
+  const zone = typeof tz === "string" && /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){1,2}$/.test(tz) ? tz : null;
+  return {
+    type: "web_search_20260209", name: "web_search", max_uses: WEB_SEARCH_MAX_USES,
+    ...(zone ? { user_location: { type: "approximate", timezone: zone } } : {}),
+  };
 }
 
 // Validates the client body and returns the upstream Anthropic body, or
 // { error, status } for a client-safe rejection.
 export function buildUpstreamBody(body) {
-  const { prompt, system, feature, model, messages, tools, stream, max_tokens, schema } = body || {};
+  const { prompt, system, feature, model, messages, tools, stream, max_tokens, schema, web, tz } = body || {};
 
   const spec = FEATURES[feature];
   if (!spec) return { error: "invalid_feature", status: 400 };
@@ -101,17 +123,17 @@ export function buildUpstreamBody(body) {
   const msgs = messages ?? [{ role: "user", content: prompt }];
   if (!Array.isArray(msgs) || msgs.length === 0 || msgs.length > 60) return { error: "bad_request", status: 400 };
 
-  let text = (system || "").length, attach = 0;
+  let text = (system || "").length, attach = 0, webChars = 0;
   try {
     for (const m of msgs) {
       if (!m || (m.role !== "user" && m.role !== "assistant")) throw new Error("bad_role");
       const s = contentSize(m.content, !!spec.attachments);
-      text += s.text; attach += s.attach;
+      text += s.text; attach += s.attach; webChars += s.web;
     }
   } catch (e) {
     return { error: e.message === "attachments_not_allowed" ? "attachments_not_allowed" : "bad_request", status: 400 };
   }
-  if (text > MAX_TEXT_CHARS || attach > MAX_ATTACHMENT_CHARS) return { error: "request_too_large", status: 413 };
+  if (text > MAX_TEXT_CHARS || attach > MAX_ATTACHMENT_CHARS || webChars > MAX_WEB_RESULT_CHARS) return { error: "request_too_large", status: 413 };
 
   let safeTools;
   if (Array.isArray(tools) && tools.length) {
@@ -119,6 +141,8 @@ export function buildUpstreamBody(body) {
     if (!tools.every(t => t && ALLOWED_TOOLS.includes(t.name))) return { error: "tools_not_allowed", status: 400 };
     // Rebuild each tool so nothing beyond the expected fields is forwarded.
     safeTools = tools.map(t => ({ name: t.name, description: String(t.description || ""), input_schema: t.input_schema }));
+    // Only clients that handle its blocks (and pause_turn) ask for web search.
+    if (web === true && spec.webSearch) safeTools.push(webSearchTool(tz));
   }
 
   if (schema !== undefined && !validSchema(schema)) return { error: "bad_schema", status: 400 };
