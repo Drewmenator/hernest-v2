@@ -30,3 +30,24 @@ describe("tool registry", () => {
     expect(MODEL_TOOLS.length).toBeLessThanOrEqual(10);
   });
 });
+
+describe("dayList", () => {
+  it("labels weekdays from the date, not by counting", async () => {
+    const { dayList } = await import("./prompt");
+    const s = dayList("2026-12-04");
+    expect(s).toContain("2026-12-04 Fri, Dec 4 (today)");
+    expect(s).toContain("2026-12-05 Sat, Dec 5 (tomorrow)");
+    expect(s).toContain("2026-12-12 Sat, Dec 12");
+    expect(s).toContain("2026-12-17 Thu, Dec 17");
+    expect(dayList("2026-12-30", 4)).toContain("2027-01-02 Sat, Jan 2");
+  });
+});
+
+describe("isGoalRequest", () => {
+  it("routes place questions, errands and big plans to the agent", async () => {
+    const { isGoalRequest } = await import("./prompt");
+    for (const m of ["Is the pharmacy on Main open now?", "I need to drop off returns, get gas and pick up the cake before 4 today",
+      "Plan a weekend at the coast for the four of us under $600", "Find somewhere for lunch near me"]) expect(isGoalRequest(m)).toBe(true);
+    for (const m of ["I'm so behind this week", "What do we have this week?", "How are you?"]) expect(isGoalRequest(m)).toBe(false);
+  });
+});

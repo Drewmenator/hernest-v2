@@ -16,7 +16,7 @@ import { ai, aiJSON, type Feature } from "./ai";
 import type { JsonSchema } from "./aiSchema";
 import { runCleoAgent, runCleoAgentStreaming } from "./cleoAgent";
 import type { AgentTurnExtras } from "./cleo/types";
-import { CLEO_BASE, isGoalRequest, agentActionsPrompt } from "./cleo/prompt";
+import { CLEO_BASE, isGoalRequest, agentActionsPrompt, dayList } from "./cleo/prompt";
 export { isGoalRequest };
 import { AI, FLAGS } from "../config";
 import { extractFactsFromConversation } from "./memory";
@@ -441,7 +441,7 @@ export async function orchestrate(req: OrchestratorRequest): Promise<Orchestrato
 === HOUSEHOLD CONTEXT ===
 ${context}
 ${assumptions.length ? `\nASSUMPTIONS (state these if relevant):\n${assumptions.map(a => `- ${a}`).join("\n")}` : ""}
-${stateAddendum}`;
+${stateAddendum}${viaAgent ? "" : `\n\n${dayList(todayLocal())}`}`;
 
   // ── Step 4: Select feature (model routing handled by ai.ts) ──────
   const feature = FEATURE_MAP[classification.feature];

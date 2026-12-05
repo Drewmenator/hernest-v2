@@ -14,6 +14,7 @@
 //   { status: "ok", ... } | { status: "no_results" } |
 //   { status: "validation_failed", message } | { status: "provider_unavailable", message }
 import crypto from "crypto";
+import { cleanPlace } from "./placeText.js";
 
 const BASE = "https://maps-api.apple.com/v1";
 const MAX_QUERY = 200;
@@ -120,7 +121,9 @@ export function normalizePlace(result, origin) {
     mapsUrl: `https://maps.apple.com/?q=${encodeURIComponent(name)}&ll=${lat},${lng}`,
   };
   if (origin) place.distanceMeters = Math.round(haversineMeters(origin, { lat, lng }));
-  return place;
+  // Business names are written by anyone: strip instruction-like text before
+  // it reaches Cleo, a card or a calendar event.
+  return cleanPlace(place);
 }
 
 export async function searchPlaces({ query, near, nearText, limit = 5 } = {}, { fetchImpl = fetch, env = process.env } = {}) {

@@ -7,6 +7,8 @@
 import type { ToolDef, PlaceRecord, ChoiceSet } from "../types";
 import { connectorAction } from "./http";
 import { currentLocation } from "../location";
+// @ts-expect-error plain JS shared with the server (api/_lib/placeText.js)
+import { cleanPlace } from "../../../../api/_lib/placeText.js";
 
 const miles = (m?: number) => (m === undefined ? "" : m < 160 ? "nearby" : `${(m / 1609.34).toFixed(1)} mi`);
 
@@ -47,7 +49,10 @@ export const searchPlaces: ToolDef = {
       if (r.status === "provider_unavailable") return { status: r.status, message: "Place search isn't available right now. Say so plainly; offer to add the event if she names the place herself." };
       return { status: r.status, message: r.message || "No places found. Suggest a different search or a wider area." };
     }
-    const places = (Array.isArray(r.places) ? r.places : []) as PlaceRecord[];
+    // Cleaned here too (the server already does): place text is untrusted.
+    const places = (Array.isArray(r.places) ? r.places : [])
+      .map(p => cleanPlace(p) as PlaceRecord | null)
+      .filter((p): p is PlaceRecord => !!p);
     if (!places.length) return { status: "no_results", message: "No places found. Suggest a different search or a wider area." };
     for (const p of places) if (p && p.id) run.places[p.id] = p;
     return {
