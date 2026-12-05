@@ -9,7 +9,7 @@ import { adminDb, adminAuth, applyCors, verifyAuthClaims } from "./_lib/secure.j
 import { deleteAccount } from "./_lib/accountDeletion.js";
 import { safeShareCategories } from "./_lib/shareScope.js";
 
-const APP_URL = process.env.APP_URL || "https://hernest-v2.vercel.app";
+import { APP_URL } from "./_lib/urls.js";
 
 async function inviteSend(req, res, fromUid) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
