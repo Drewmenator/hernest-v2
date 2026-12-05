@@ -57,6 +57,30 @@ describe("answering", () => {
   });
 });
 
+describe("can't do it, with a note", () => {
+  it("keeps a short, tidied note for the asker and clears it when things move on", () => {
+    const d = declineTask(proposed, "sam", T0 + 5, "  Away   on Friday, sorry ")!;
+    expect(d.declineNote).toBe("Away on Friday, sorry");
+    expect(declineTask(proposed, "sam", T0 + 5, "   ")!.declineNote).toBeUndefined();
+    expect(declineTask(proposed, "sam", T0 + 5, "x".repeat(500))!.declineNote).toHaveLength(140);
+    expect(askAgain(d, "alex", T0 + 9)!.declineNote).toBeUndefined();
+    expect(acceptTask(d, "sam", T0 + 9)!.declineNote).toBeUndefined();
+    expect(takeBackTask(d, "alex")!.declineNote).toBeUndefined();
+  });
+  it("one tap Done works without accepting first, and shows who did it", () => {
+    const done = completeTask(proposed, SAM, T0 + 7)!;
+    expect(done).toMatchObject({ state: "done", status: "completed", completedBy: "sam", completedAt: T0 + 7 });
+    expect(ownershipView(done, "alex", T0 + 8)?.label).toBe("Done by Sam");
+  });
+  it("taking a task back takes it out of its hand-off", () => {
+    const h = { ...declineTask(proposed, "sam", T0)!, handoffId: "h1", handoffTitle: "Dentist", handoffLead: true, handoffNote: "n" };
+    const mine = takeBackTask(h, "alex")!;
+    expect(mine.handoffId).toBeUndefined();
+    expect(mine.handoffTitle).toBeUndefined();
+    expect(mine.handoffLead).toBeUndefined();
+  });
+});
+
 describe("done", () => {
   it("shows Done by Sam to the asker and Done by you to Sam", () => {
     const done = completeTask(acceptTask(proposed, "sam", T0)!, SAM, T0 + 10)!;

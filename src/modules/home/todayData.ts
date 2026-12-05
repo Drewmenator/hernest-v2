@@ -2,7 +2,8 @@
 // Turns the raw saved docs into the two short lists on Today:
 // "Needs you" (most urgent first, max 5) and "This week".
 import { daysUntilDue, displayAmount, billIsFor, autopayStatus, type Bill } from "../../core/bills";
-import { taskIsFor, awaitsAnswerFrom, ownershipView, type OwnedTask } from "../../core/taskOwnership";
+import { taskIsFor, type OwnedTask } from "../../core/taskOwnership";
+import { askedOfMe, askedByMe, partnerLine, askerLine, askerStatus, loopDetail, type LoopItem, type LoopStatusView } from "../../core/partnerLoop";
 import { daysUntilBirthday, todayLocal } from "../../core/dateAwareness";
 import { formatMoney } from "../../shared/utils/money";
 
@@ -16,7 +17,9 @@ export interface NeedsItem {
   tab: string;          // where tapping it goes
   urgent: boolean;      // overdue / today
   billId?: string;      // bill items get a Paid button
-  taskId?: string;      // a task someone asked you to take: Accept / Decline
+  taskId?: string;      // a task someone asked you to do: Done / I'm on it / Can't do it
+  handoffKey?: string;  // a whole hand-off someone passed you (see TodayData.forMe)
+  askState?: "waiting" | "onIt";   // waiting for your answer, or yours since you said yes
 }
 
 export interface Person { name?: string; birthday?: string; birthDate?: string }
@@ -94,29 +97,42 @@ export function buildNeedsYou(docs: TodayDocs, opts: { tripsOn: boolean; now?: D
     });
   }
 
-  // 2. Tasks someone asked you to take (answer right here), then tasks you
-  //    asked for that came back with a no or no answer after 2 days.
+  // 2. What another adult asked of you: one line each, answered or finished
+  //    right here. A hand-off (a whole situation) is one line, not one per
+  //    task. Then what you asked for that came back with a no, or no answer
+  //    after 2 days.
   const tasks = docs.tasks || [];
   const owned = (t: TaskLike) => ({ ...t, id: t.id || "" }) as OwnedTask;
+  const all = tasks.filter(t => t?.id).map(owned);
+  const inAsk = new Set<string>();   // tasks already shown as an ask (kept out of the overdue line)
   if (viewer) {
-    for (const t of tasks) {
-      if (!t?.id) continue;
-      if (awaitsAnswerFrom(owned(t), viewer)) {
-        out.push({ id: `ask_${t.id}`, kind: "task", tab: "plan", urgent: true, taskId: t.id,
-          label: `${t.createdByName || "Someone"} asked you: ${t.title || "a task"}`,
-          detail: t.dueDate ? `Due ${dueWord(dayDiff(t.dueDate, today))}` : "" });
-        continue;
-      }
-      const v = t.createdBy === viewer ? ownershipView(owned(t), viewer, now.getTime()) : null;
-      if (v?.canFollowUp) {
-        out.push({ id: `followup_${t.id}`, kind: "task", tab: "plan", urgent: false,
-          label: `${v.label}: ${t.title || "a task"}`, detail: "Do it yourself or ask again in Plan" });
-      }
+    for (const it of askedOfMe(all, viewer, now.getTime())) {
+      for (const t of it.tasks) inAsk.add(t.id);
+      const d = dayDiff(it.dueDate, today);
+      const late = d != null && d < 0;
+      const waiting = it.status === "waiting";
+      const due = d == null ? "" : late ? `Overdue, was due ${dueWord(d)}` : `Due ${dueWord(d)}`;
+      const progress = !waiting && it.total > 1 ? `${it.doneCount} of ${it.total} done` : "";
+      out.push({
+        id: `${it.handoffId ? "handoff" : "ask"}_${it.key}`, kind: "task", tab: "plan",
+        urgent: waiting || (d != null && d <= 0),
+        askState: waiting ? "waiting" : "onIt",
+        ...(it.handoffId ? { handoffKey: it.key } : { taskId: it.tasks[0].id }),
+        label: partnerLine(it),
+        detail: it.handoffId ? [waiting ? loopDetail(it, today) : due, progress].filter(Boolean).join(" · ") : due,
+      });
+    }
+    for (const it of askedByMe(all, viewer, now.getTime())) {
+      if (it.status !== "declined" && !it.stale) continue;
+      const one = !it.handoffId;
+      out.push({ id: `followup_${it.key}`, kind: "task", tab: "plan", urgent: false,
+        label: `${it.status === "declined" ? `${it.toName} can't ${one ? "do it" : "take"}` : "No answer yet"}: ${it.title}`,
+        detail: it.declineNote ? `"${it.declineNote}"` : `${one ? "Do it yourself" : "Take it back"} or ask again in Plan` });
     }
   }
 
   // 3. Overdue tasks that are yours (one line, however many there are).
-  const overdue = tasks.filter(t => !isDone(t) && t?.dueDate && t.dueDate.slice(0, 10) < today && (!viewer || taskIsFor(owned(t), viewer)));
+  const overdue = tasks.filter(t => !isDone(t) && t?.dueDate && t.dueDate.slice(0, 10) < today && !(t.id && inAsk.has(t.id)) && (!viewer || taskIsFor(owned(t), viewer)));
   if (overdue.length === 1) {
     out.push({ id: "tasks_overdue", kind: "task", tab: "plan", urgent: true, label: `${overdue[0].title || overdue[0].text || "A task"} is overdue`, detail: "" });
   } else if (overdue.length > 1) {
@@ -201,6 +217,30 @@ export function alreadyHandled(tasks: OwnedTask[] = [], viewerUid?: string): Han
     .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"))
     .slice(0, HANDLED_MAX)
     .map(t => ({ id: t.id, title: t.title || "A task", who: (t.assigneeName || "Your partner").split(" ")[0] }));
+}
+
+// "You asked": what the viewer asked another adult to do, with where it
+// stands: waiting, they're on it, or done (and when). A finished ask stays
+// for two days as a quiet confirmation, then leaves. Declined and long
+// unanswered asks are not here: they need her, so they are in "Needs you".
+export interface AskedItem { id: string; who: string; label: string; detail: string; status: LoopStatusView; done: boolean }
+export const ASKED_MAX = 4;
+const ASKED_ORDER = { done: 0, onIt: 1, waiting: 2, declined: 3 } as const;
+
+export function youAsked(tasks: OwnedTask[] = [], viewerUid?: string, now: Date = new Date()): AskedItem[] {
+  if (!viewerUid) return [];
+  const today = todayLocal(now);
+  const shown = (i: LoopItem) => i.status === "done" || i.status === "onIt" || (i.status === "waiting" && !i.stale);
+  return askedByMe(tasks.filter(t => t?.id), viewerUid, now.getTime())
+    .filter(shown)
+    // Newly done first (that is the news), then on it, then waiting.
+    .sort((a, b) => ASKED_ORDER[a.status] - ASKED_ORDER[b.status])
+    .slice(0, ASKED_MAX)
+    .map(i => ({
+      id: i.key, who: i.toName, label: askerLine(i),
+      detail: i.status === "done" ? "" : loopDetail(i, today),
+      status: askerStatus(i, now.getTime()), done: i.status === "done",
+    }));
 }
 
 // ── Today's hero ────────────────────────────────────────────────────

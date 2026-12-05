@@ -27,6 +27,10 @@ vi.mock("../connectorSync", () => ({ syncAllConnectors: vi.fn(async () => {}) })
 vi.mock("../taskActions", () => ({
   findAdult: vi.fn((n: string) => (/^sam$/i.test(n) ? { uid: "u_sam", name: "Sam" } : null)),
   proposeNewTask: vi.fn(async (t: any) => t),
+  sendHandoff: vi.fn(async (i: any) => ({
+    handoffId: "h1", title: i.lead.title, transfer: [],
+    create: [{ id: "lead" }, ...(i.extras || []).map((_: string, n: number) => ({ id: `x${n}` }))],
+  })),
 }));
 
 import { runToolCall, approveProposal, declineProposal, retargetProposal, undoAction } from "./pipeline";
@@ -324,6 +328,26 @@ describe("pipeline: asking another adult is a card", () => {
     await approveProposal("u1", run.id, run.proposals[0].id);
     expect(vi.mocked(proposeNewTask).mock.calls[0][1]).toEqual({ uid: "u_sam", name: "Sam" });
     expect(run.done[0].undo?.tool).toBe("remove_task");
+  });
+
+  it("a whole situation goes to Sam as one hand-off, after she approves; Undo withdraws all of it", async () => {
+    const { proposeNewTask, sendHandoff } = await import("../taskActions");
+    vi.mocked(proposeNewTask).mockClear();
+    const run = newRun("u1", "can sam handle the dentist", "t");
+    const r = await runToolCall(run, "u1", "add_task", {
+      title: "Take Leo to the dentist", dueDate: "2026-12-10", askPerson: "Sam",
+      alsoNeeded: ["Bring the insurance forms", " ", "Pick Leo up from school at 2"], note: "Forms are in the blue folder",
+    });
+    expect(r.text).toMatch(/NOT done yet/);
+    expect(sendHandoff).not.toHaveBeenCalled();
+    expect(run.proposals[0].details).toEqual(expect.arrayContaining(["With it: Bring the insurance forms", "With it: Pick Leo up from school at 2", "Note: Forms are in the blue folder"]));
+    await approveProposal("u1", run.id, run.proposals[0].id);
+    const sent = vi.mocked(sendHandoff).mock.calls[0][0] as any;
+    expect(sent.to).toEqual({ uid: "u_sam", name: "Sam" });
+    expect(sent.lead).toMatchObject({ kind: "new", title: "Take Leo to the dentist", date: "2026-12-10" });
+    expect(sent.extras).toEqual(["Bring the insurance forms", "Pick Leo up from school at 2"]);
+    expect(proposeNewTask).not.toHaveBeenCalled();
+    expect(run.done[0].undo).toEqual({ tool: "remove_tasks", input: { ids: ["lead", "x0", "x1"] } });
   });
 
   it("someone not in the household can't be asked, and nothing is added silently", async () => {

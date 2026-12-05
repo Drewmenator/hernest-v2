@@ -13,8 +13,10 @@ import { openCleo } from "../../shared/utils/openCleo";
 import { openPlan } from "../../shared/utils/openPlan";
 import { type Bill } from "../../core/bills";
 import { payBill, undoBillPayment } from "../bills/billActions";
-import { answerTask } from "../../core/taskActions";
+import { answerTask, answerHandoff, setTaskDone } from "../../core/taskActions";
 import type { OwnedTask } from "../../core/taskOwnership";
+import { askedOfMe, type LoopItem } from "../../core/partnerLoop";
+import { AskActions } from "../plan/AskActions";
 import { formatMoney } from "../../shared/utils/money";
 import {
   Card, SectionHeader, ListRow, StatusChip, QuickAction, Button, TextButton,
@@ -32,8 +34,8 @@ import { BRIEFING_CLEARED } from "../../core/connectivity";
 import { GetStartedCard } from "./GetStartedCard";
 import { MailInboxCard } from "./MailInboxCard";
 import {
-  buildNeedsYou, billsThisWeek, eventsTodayTomorrow, nextTrip, alreadyHandled, dayHeadline,
-  type NeedsItem, type NeedsKind, type Person, type DayEvent, type HandledItem,
+  buildNeedsYou, billsThisWeek, eventsTodayTomorrow, nextTrip, youAsked, dayHeadline,
+  type NeedsItem, type NeedsKind, type Person, type DayEvent, type AskedItem,
 } from "./todayData";
 import { cachedBriefing, generateBriefing, type Briefing } from "../briefing/generateBriefing";
 import { Avatar } from "../me/YouMenu";
@@ -188,12 +190,12 @@ function TodayHero({ data, failed }: { data: TodayData | null; failed: boolean }
 
 // ── Shared data for Needs, Handled and This week ────────────────────
 interface TodayData {
-  needs: NeedsItem[]; handled: HandledItem[]; tasks: OwnedTask[]; bills: Bill[];
+  needs: NeedsItem[]; asked: AskedItem[]; forMe: LoopItem[]; tasks: OwnedTask[]; bills: Bill[];
   week: { count: number; total: number };
   events: { today: DayEvent[]; tomorrow: DayEvent[] };
   trip: { dest: string; days: number } | null;
 }
-const EMPTY: TodayData = { needs: [], handled: [], tasks: [], bills: [], week: { count: 0, total: 0 }, events: { today: [], tomorrow: [] }, trip: null };
+const EMPTY: TodayData = { needs: [], asked: [], forMe: [], tasks: [], bills: [], week: { count: 0, total: 0 }, events: { today: [], tomorrow: [] }, trip: null };
 
 function useTodayData(tripsOn: boolean) {
   const uid = useStore(s => s.user?.uid);
@@ -223,7 +225,8 @@ function useTodayData(tripsOn: boolean) {
       setFailed(false);
       setData({
         needs: buildNeedsYou({ bills, tasks, school: school as never[], trips: trips as never[], people }, { tripsOn, viewerUid: uid }),
-        handled: alreadyHandled(tasks, uid),
+        asked: youAsked(tasks, uid),
+        forMe: askedOfMe(tasks.filter(t => t?.id), uid),
         tasks,
         bills,
         week: billsThisWeek(bills),
@@ -268,6 +271,8 @@ function KindIcon({ kind }: { kind: NeedsKind }) {
 function urgencyChip(it: NeedsItem) {
   if (!it.urgent) return null;
   if (/overdue|\blate\b/i.test(`${it.label} ${it.detail}`)) return <StatusChip status="overdue">Overdue</StatusChip>;
+  // A new ask is urgent because it wants an answer, not because it's due today.
+  if (it.askState === "waiting" && !/^Due today/.test(it.detail)) return <StatusChip status="dueSoon">New</StatusChip>;
   return <StatusChip status="dueSoon">{it.kind === "trip" ? "Soon" : "Today"}</StatusChip>;
 }
 
@@ -297,15 +302,25 @@ function NeedsYou({ data, failed, reload }: { data: TodayData | null; failed: bo
     finally { setBusy(null); }
   };
 
-  // A task someone asked you to take: say yes or no right here.
-  const answer = async (taskId: string, yes: boolean) => {
-    const t = data?.tasks.find(x => x.id === taskId);
-    if (!t || busy) return;
-    setBusy(taskId);
+  // Something another adult asked of you (one task, or a whole hand-off):
+  // finish it, take it, or pass with a short note, right here.
+  const loopOf = (it: NeedsItem) => data?.forMe.find(x => (it.handoffKey ? x.key === it.handoffKey : !x.handoffId && x.tasks[0].id === it.taskId));
+  const respond = async (it: NeedsItem, what: "done" | "yes" | "no", note = "") => {
+    const loop = loopOf(it);
+    if (!loop || busy) return;
+    setBusy(it.id);
     try {
-      const r = await answerTask(t, yes);
+      const from = loop.fromName;
+      if (what === "done") {
+        if (await setTaskDone(loop.tasks[0], true)) { haptic("success"); toast.success(`Done. ${from} will see it.`); }
+      } else if (loop.handoffId) {
+        const r = await answerHandoff(loop.tasks, what === "yes", note);
+        if (r.length) toast.success(what === "yes" ? `It's yours now. ${from} will see you've got it.` : `Passed back. ${from} will see it's with them.`);
+      } else {
+        const r = await answerTask(loop.tasks[0], what === "yes", note);
+        if (r) toast.success(what === "yes" ? `It's yours now. ${from} will see you're on it.` : `Passed back. ${from} will see it's with them.`);
+      }
       reload();
-      if (r) toast.success(yes ? "Accepted. It's yours now." : "Declined. They'll see it's back with them.");
     } catch { toast.error("Couldn't save. Try again from Plan."); }
     finally { setBusy(null); }
   };
@@ -338,12 +353,11 @@ function NeedsYou({ data, failed, reload }: { data: TodayData | null; failed: bo
               <Button size="sm" onClick={() => pay(it.billId!)} disabled={busy === it.billId} style={{ width: "auto" }} ariaLabel={`Mark ${it.label} as paid`}>
                 {busy === it.billId ? "Saving…" : "Mark paid"}
               </Button>
-            ) : it.taskId ? null : <span aria-hidden="true" style={{ color: T.text2, fontSize: 20 }}>›</span>}
-            actions={it.taskId ? (
-              <>
-                <Button size="sm" onClick={() => answer(it.taskId!, true)} disabled={busy === it.taskId} style={{ width: "auto" }}>Accept</Button>
-                <Button size="sm" variant="secondary" onClick={() => answer(it.taskId!, false)} disabled={busy === it.taskId} style={{ width: "auto" }}>Decline</Button>
-              </>
+            ) : it.askState ? null : <span aria-hidden="true" style={{ color: T.text2, fontSize: 20 }}>›</span>}
+            actions={it.askState ? (
+              <AskActions waiting={it.askState === "waiting"} handoff={!!it.handoffKey} busy={busy === it.id}
+                fromName={loopOf(it)?.fromName || "them"}
+                onDone={() => respond(it, "done")} onAccept={() => respond(it, "yes")} onDecline={note => respond(it, "no", note)} />
             ) : undefined}
           />
         ))}
@@ -352,19 +366,24 @@ function NeedsYou({ data, failed, reload }: { data: TodayData | null; failed: bo
   );
 }
 
-// ── Already handled ─────────────────────────────────────────────────
-function Handled({ items }: { items: HandledItem[] }) {
+// ── You asked ───────────────────────────────────────────────────────
+// What she asked another adult to do and where it stands. A finished one
+// stays for two days as a quiet "Done today at 3:10 PM", then leaves.
+const ASK_CHIP = { waiting: "neutral", warn: "dueSoon", ok: "handled", done: "handled" } as const;
+function YouAsked({ items }: { items: AskedItem[] }) {
   if (!items.length) return null;
   return (
     <>
-      <SectionHeader title="Already handled" />
+      <SectionHeader title="You asked" action="See all" onAction={() => openPlan("tasks")} />
       <Card style={{ padding: `${S.xs}px ${S.lg}px` }}>
         {items.map((h, i) => (
           <ListRow key={h.id} divider={i > 0}
-            leading={<span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: "50%", background: T.householdBg, color: T.householdInk, display: "grid", placeItems: "center", fontFamily: F.sans, fontWeight: 700, fontSize: 15 }}>{h.who.charAt(0).toUpperCase()}</span>}
-            title={h.title}
-            detail={`${h.who} is handling it`}
-            trailing={<StatusChip status="handled">Handled</StatusChip>} />
+            leading={<span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: "50%", background: T.householdBg, color: T.householdInk, display: "grid", placeItems: "center", fontFamily: F.sans, fontWeight: 700, fontSize: 15, flexShrink: 0 }}>{h.who.charAt(0).toUpperCase()}</span>}
+            title={<span style={{ color: h.done ? T.text2 : T.text }}>{h.label}</span>}
+            detail={<span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <StatusChip status={ASK_CHIP[h.status.tone]}>{h.status.label}</StatusChip>
+              {h.detail}
+            </span>} />
         ))}
       </Card>
     </>
@@ -543,7 +562,7 @@ export function TodayScreen() {
       <QuickActions />
       <NeedsYou data={data} failed={failed} reload={reload} />
       <MailInboxCard />
-      <Handled items={data?.handled ?? []} />
+      <YouAsked items={data?.asked ?? []} />
       {/* If loading failed, don't claim the week is empty. */}
       {!failed && <ThisWeek data={data} />}
       {data ? <MomentForYou weather={weather} /> : <Skeleton height={120} radius={24} style={{ marginTop: S.xxl }} />}

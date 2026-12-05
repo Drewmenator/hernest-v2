@@ -173,6 +173,7 @@ async function writeEvent(input: Record<string, unknown>, ctx: ToolContext & { i
     ...(input.location ? { location: String(input.location) } : {}),
     ...(notes ? { notes } : {}),
     createdBy: "cleo",
+    createdAt: Date.now(),
   };
   await saveData(ctx.uid, "calendar", { events: [...existing, event] });
   await bus.publish("plan.calendar.event.added", event, { userId: ctx.uid, source: "cleo" }).catch(() => {});

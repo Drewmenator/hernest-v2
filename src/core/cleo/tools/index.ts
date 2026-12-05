@@ -3,7 +3,7 @@
 // (api/_lib/claudeRequest.js ALLOWED_TOOLS) must contain exactly the
 // model-facing names; registry.test.ts fails if they drift.
 import type { ToolDef } from "../types";
-import { addTask, completeTask, removeTask, reopenTask } from "./tasks";
+import { addTask, completeTask, removeTask, removeTasks, reopenTask } from "./tasks";
 import { getEvents, createCalendarEvent, deleteCalendarEvent, changeCalendarEvent, restoreCalendarEvent } from "./calendar";
 import { searchPlaces, presentChoices } from "./places";
 import { draftMessage } from "./drafts";
@@ -17,7 +17,7 @@ export const REGISTRY: ToolDef[] = [
   getMealPlan, planMeals, addToGroceryList,
   updateBill, draftMessage,
   // undo handlers
-  removeTask, reopenTask, deleteCalendarEvent, restoreCalendarEvent, removeGroceryItems, restoreMealDays, removeBill, undoBillPaid,
+  removeTask, removeTasks, reopenTask, deleteCalendarEvent, restoreCalendarEvent, removeGroceryItems, restoreMealDays, removeBill, undoBillPaid,
 ];
 
 const BY_NAME = new Map(REGISTRY.map(t => [t.name, t]));

@@ -6,7 +6,7 @@ import { adminDb } from "./secure.js";
 import { isBirthdayToday, turningAge, daysUntilBirthday, todayISO } from "./dates.js";
 import { daysUntilDue, nextDueDate, billIsFor } from "./bills.js";
 import { readHouseholdItems } from "./householdItems.js";
-import { taskIsFor, awaitsAnswerFrom } from "./tasks.js";
+import { taskIsFor, asksAwaiting } from "./tasks.js";
 import { morningLine, eveningLine, weeklyLine } from "./pushMessages.js";
 
 // Send one notification to every device registered under users/{uid}/devices.
@@ -155,7 +155,7 @@ export async function buildBriefingLine(uid, now = new Date()) {
     // A task given to someone else only counts for them once they accept it.
     day.tasksDue = tasks.filter(t => t?.dueDate === today && !taskDone(t) && taskIsFor(t, uid));
     // Until then the person asked gets a nudge to answer (never the asker).
-    day.asks = tasks.filter(t => awaitsAnswerFrom(t, uid)).map(t => ({ title: t.title, from: t.createdByName }));
+    day.asks = asksAwaiting(tasks, uid);
   } catch { /* skip */ }
   try {
     const school = ((await docData(`users/${owner}/data/school`)).events) || [];

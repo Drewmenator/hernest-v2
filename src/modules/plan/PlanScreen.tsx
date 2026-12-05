@@ -7,8 +7,11 @@ import { PlusIcon, SparkleIcon } from "../../shared/components/Icons";
 import { todayLocal } from "../../core/dateAwareness";
 import { saveData, loadData } from "../../core/firebase";
 import { subscribeItems, createItem, updateItem, removeItem } from "../../core/householdItems";
-import { ownershipView, awaitsAnswerFrom, type OwnedTask } from "../../core/taskOwnership";
-import { otherAdults, currentWho, proposeNewTask, answerTask, setTaskDone, takeBack, askAgainTask } from "../../core/taskActions";
+import { ownershipView, type OwnedTask } from "../../core/taskOwnership";
+import { otherAdults, currentWho, proposeNewTask, answerTask, setTaskDone, takeBack, askAgainTask, answerHandoff, takeBackHandoff, askAgainHandoff } from "../../core/taskActions";
+import { askedOfMe, askedByMe, partnerLine, askerLine, askerStatus, loopDetail, type LoopItem, type HandoffLead } from "../../core/partnerLoop";
+import { AskActions } from "./AskActions";
+import { HandoffSheet } from "./HandoffSheet";
 import { normalizeName } from "../../core/familyPeople";
 import { formatRemindAt, parseRemindAt, remindAtDate, toRemindAt } from "../../core/taskReminders";
 import { ai } from "../../core/ai";
@@ -82,6 +85,9 @@ function scoreTask(t: Task, energyPattern: string): number {
 const R_CARD = 18;
 const OWNERSHIP_STATUS: Record<string, "dueSoon" | "neutral" | "overdue" | "handled"> = { ask: "dueSoon", waiting: "neutral", warn: "overdue", ok: "handled", done: "handled" };
 
+const ASK_CHIP = { waiting: "neutral", warn: "overdue", ok: "handled", done: "handled" } as const;
+const INVITE_HINT_KEY = "hn_handoff_invite_hint";
+
 const REMIND_INPUT: React.CSSProperties = { minHeight:36, padding:"6px 12px", borderRadius:99, border:`1px solid ${T.divider}`, background:T.surface, fontFamily:F.sans, fontSize:16, color:T.text, outline:"none" };
 
 export function PlanScreen() {
@@ -115,6 +121,10 @@ export function PlanScreen() {
   const [showDone, setShowDone] = useState(false);
   const [remindAt, setRemindAt] = useState("");     // "" = no reminder
   const [remindEdit, setRemindEdit] = useState<{ id: string; value: string } | null>(null);
+  // Hand off: the event or task being passed to another adult (null = closed).
+  const [handoffLead, setHandoffLead] = useState<HandoffLead | null>(null);
+  const [loopBusy, setLoopBusy] = useState<string | null>(null);
+  const [inviteHint, setInviteHint] = useState(() => { try { return localStorage.getItem(INVITE_HINT_KEY) !== "off"; } catch { return true; } });
 
   // School
   const [schoolEvents, setSchoolEvents] = useState<SchoolEvent[]>([]);
@@ -143,6 +153,8 @@ export function PlanScreen() {
         .map(m => ({ value: m.name, label: m.name })),
     ];
   }, [adults, people]);
+  // Everyone's names, so "Leo" in two titles isn't taken to mean they belong together.
+  const familyNames = useMemo(() => [...people.map(p => p.name), ...householdMembers.map(m => m.displayName), ...((profile?.kids as { name?: string }[] | undefined) || []).map(k => k?.name || "")].filter(Boolean), [people, householdMembers, profile?.kids]);
   const energyPattern = profile?.energyPattern || "morning";
 
   // Tasks and chores are live: an add, tick or delete on either phone shows on both.
@@ -285,16 +297,37 @@ export function PlanScreen() {
     if (!t) return;
     const completing = t.status !== "completed";
     const r = await setTaskDone(t, completing).catch(saveFailed);
-    if (r && completing) toast.success("Task complete");
+    // Something another adult asked for: they hear that it's done.
+    const asker = t.assigneeUid === uid && t.createdBy && t.createdBy !== uid ? (t.createdByName || "").split(" ")[0] : "";
+    if (r && completing) toast.success(asker ? `Done. ${asker} will see it.` : "Task complete");
   };
 
   // ── Task ownership: answer, or follow up on an unanswered ask ──────
-  const answer = async (t: Task, yes: boolean) => {
-    const r = await answerTask(t, yes).catch(saveFailed);
-    if (r) toast.success(yes ? "Accepted. It's yours now." : `Declined. ${t.createdByName || "They"} will see it's back with them.`);
+  // One ask or a whole hand-off: finish it, take it, or pass with a note.
+  const respond = async (it: LoopItem, what: "done" | "yes" | "no", note = "") => {
+    if (loopBusy) return;
+    setLoopBusy(it.key);
+    try {
+      if (what === "done") {
+        if (await setTaskDone(it.tasks[0], true)) toast.success(`Done. ${it.fromName} will see it.`);
+      } else {
+        const ok = it.handoffId
+          ? (await answerHandoff(it.tasks, what === "yes", note)).length > 0
+          : !!(await answerTask(it.tasks[0], what === "yes", note));
+        if (ok) toast.success(what === "yes" ? `It's yours now. ${it.fromName} will see you've got it.` : `Passed back. ${it.fromName} will see it's with them.`);
+      }
+    } catch (e) { saveFailed(e); }
+    finally { setLoopBusy(null); }
   };
-  const doItMyself = async (t: Task) => { if (await takeBack(t).catch(saveFailed)) toast.success("It's on your list now"); };
-  const askAgain = async (t: Task) => { if (await askAgainTask(t).catch(saveFailed)) toast.success(`Asked ${t.assigneeName || "them"} again`); };
+  // The asker, after a no or a long silence: take it back, or ask again.
+  const doItMyself = async (it: LoopItem) => {
+    const ok = it.handoffId ? (await takeBackHandoff(it.tasks).catch(saveFailed))?.length : await takeBack(it.tasks[0]).catch(saveFailed);
+    if (ok) toast.success(it.total > 1 ? "They're back on your list" : "It's on your list now");
+  };
+  const askAgain = async (it: LoopItem) => {
+    const ok = it.handoffId ? (await askAgainHandoff(it.tasks).catch(saveFailed))?.length : await askAgainTask(it.tasks[0]).catch(saveFailed);
+    if (ok) toast.success(`Asked ${it.toName} again`);
+  };
 
   const deleteTask = async (id: string) => {
     if (!uid) return;
@@ -414,22 +447,30 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
   };
 
   // Sort pending tasks by priority score per blueprint
-  // Tasks someone asked you to take come first, then by priority score.
-  const asksMe = (t: Task) => (uid && awaitsAnswerFrom(t, uid) ? 1 : 0);
-  const sortedPending = [...pending].sort((a,b) => asksMe(b) - asksMe(a) || scoreTask(b,energyPattern) - scoreTask(a,energyPattern));
+  const sortedPending = [...pending].sort((a,b) => scoreTask(b,energyPattern) - scoreTask(a,energyPattern));
+
+  // The loop between adults: what was asked of me (one line per ask or
+  // hand-off), and what I asked with where it stands.
+  const forMe = useMemo(() => askedOfMe(tasks, uid, nowMs), [tasks, uid, nowMs]);
+  const iAsked = useMemo(() => askedByMe(tasks, uid, nowMs), [tasks, uid, nowMs]);
+  const asksWaiting = forMe.filter(i => i.status === "waiting");
+  const followUps = iAsked.filter(i => i.status === "declined" || i.stale);
 
   // Plan at a glance: what needs her OK first, then her own tasks by when.
+  // Not on her own lists: asks she hasn't answered, things she asked someone
+  // else to do (they have their own section), and asks she said no to.
   const viewOf = (t: Task) => (uid && !t.isChore ? ownershipView(t, uid, nowMs) : null);
-  const needsOk = sortedPending.filter(t => !t.userConfirmed || viewOf(t)?.needsMyAnswer || viewOf(t)?.canFollowUp);
+  const elsewhere = new Set([...asksWaiting, ...iAsked].flatMap(i => i.tasks.map(t => t.id)));
+  const needsOk = sortedPending.filter(t => !t.userConfirmed && !t.assigneeUid);
   const okIds = new Set(needsOk.map(t => t.id));
-  const mine = sortedPending.filter(t => !okIds.has(t.id));
+  const mine = sortedPending.filter(t => !okIds.has(t.id) && !elsewhere.has(t.id) && !(t.assigneeUid === uid && t.state === "declined"));
   const dueNow = mine.filter(t => t.dueDate && t.dueDate <= today);
   const comingUp = mine.filter(t => t.dueDate && t.dueDate > today).sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""));
   const anytime = mine.filter(t => !t.dueDate);
   const doneList = allTasks.filter(t => t.status === "completed");
   // The ring is today only, so it agrees with the "Today" list under Tasks.
-  const ring = planProgress(dueNow.length, doneTodayCount(allTasks, today), mine.length - dueNow.length, needsOk.length);
-  const cleoSuggestions = needsOk.filter(t => !t.userConfirmed && !viewOf(t)?.needsMyAnswer && !viewOf(t)?.canFollowUp);
+  const ring = planProgress(dueNow.length, doneTodayCount(allTasks, today), mine.length - dueNow.length, needsOk.length + asksWaiting.length + followUps.length);
+  const cleoSuggestions = needsOk;
   const OK_SHOWN = 3;
 
   // Meals: the saved plan, or Family's old dinner plan until a new one is made.
@@ -455,12 +496,22 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           {late && <StatusChip status="overdue">Was due {fmtDate(t.dueDate!)}</StatusChip>}
           {t.priority === "must" && !doneNow && <StatusChip status="neutral">Must do</StatusChip>}
           {own && own.tone !== "ok" && !doneNow && <StatusChip status={OWNERSHIP_STATUS[own.tone] || "neutral"}>{own.label}</StatusChip>}
+          {own?.tone === "ok" && !doneNow && t.assigneeUid === uid && (
+            <StatusChip status="neutral">{t.handoffTitle && !t.handoffLead ? `For ${t.handoffTitle}, from ${(t.createdByName || "them").split(" ")[0]}` : `${(t.createdByName || "Someone").split(" ")[0]} ${t.handoffId ? "handed you this" : "asked you"}`}</StatusChip>
+          )}
           {doneNow && t.completedByName ? `Done by ${t.completedByName}` : bits}
           {!t.isChore && !doneNow && (
             <button onClick={()=>setRemindEdit(remindEdit?.id===t.id ? null : { id:t.id, value:t.remindAt || defaultRemindAt() })}
               aria-label={t.remindAt ? `Change reminder for ${t.title}` : `Add a reminder for ${t.title}`}
               style={{ background:"none", border:"none", padding:"2px 0", fontFamily:F.sans, fontSize:TYPE.support, fontWeight:600, color:t.remindAt?T.planInk:T.action, cursor:"pointer" }}>
               {t.remindAt ? `Reminder ${formatRemindAt(t.remindAt)}` : "Remind me"}
+            </button>
+          )}
+          {/* Pass it (and what goes with it) to another adult. Only her own plain tasks. */}
+          {!t.isChore && !doneNow && !t.assigneeUid && adults.length > 0 && (
+            <button onClick={()=>setHandoffLead({ kind:"task", task:t })} aria-label={`Hand off ${t.title}`}
+              style={{ background:"none", border:"none", padding:"2px 0", fontFamily:F.sans, fontSize:TYPE.support, fontWeight:600, color:T.action, cursor:"pointer" }}>
+              Hand off
             </button>
           )}
         </span>}
@@ -558,39 +609,48 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           </>}
         </Card>
 
-        {/* Needs your OK: Cleo's suggestions and tasks someone asked her to take */}
+        {/* Asked of you: one line per ask or hand-off, answered in one tap */}
+        {asksWaiting.length > 0 && (
+          <section aria-label="Asked of you">
+            <SectionHeader title={`Asked of you · ${asksWaiting.length}`} />
+            <Card style={{ padding:`${S.xs}px ${S.lg}px` }}>
+              {asksWaiting.map((it, i) => (
+                <ListRow key={it.key} divider={i > 0}
+                  leading={<span aria-hidden="true" style={{ width:36, height:36, borderRadius:11, background:T.planBg, display:"grid", placeItems:"center", flexShrink:0, fontFamily:F.sans, fontWeight:700, fontSize:15, color:T.planInk }}>{it.fromName.charAt(0).toUpperCase()}</span>}
+                  title={partnerLine(it)}
+                  detail={<>
+                    {loopDetail(it, today)}
+                    {it.total > 1 && <span style={{ display:"block", marginTop:2 }}>{it.tasks.map(t => t.title).join(" · ")}</span>}
+                    {it.note && <span style={{ display:"block", marginTop:2, color:T.text }}>“{it.note}”</span>}
+                  </>}
+                  actions={<AskActions waiting handoff={!!it.handoffId} fromName={it.fromName} busy={loopBusy === it.key}
+                    onDone={()=>respond(it, "done")} onAccept={()=>respond(it, "yes")} onDecline={note=>respond(it, "no", note)} />} />
+              ))}
+            </Card>
+          </section>
+        )}
+
+        {/* Needs your OK: tasks Cleo pulled out for her to add or dismiss */}
         {needsOk.length > 0 && (
           <section aria-label="Needs your OK">
             <SectionHeader title={`Needs your OK · ${needsOk.length}`}
               action={cleoSuggestions.length > 1 ? "Add all from Cleo" : undefined}
               onAction={() => cleoSuggestions.forEach(t => confirmTask(t.id))} />
             <Card style={{ padding:`${S.xs}px ${S.lg}px` }}>
-              {(showAllOk ? needsOk : needsOk.slice(0, OK_SHOWN)).map((t, i) => {
-                const own = viewOf(t);
-                // A task someone asked her to take is answered, not "added".
-                const suggestion = !t.userConfirmed && !own?.needsMyAnswer && !own?.canFollowUp;
-                return (
-                  <ListRow key={t.id} divider={i > 0}
-                    leading={<span aria-hidden="true" style={{ width:36, height:36, borderRadius:11, background:suggestion?T.cleoBg:T.planBg, display:"grid", placeItems:"center", flexShrink:0 }}>
-                      {suggestion ? <SparkleIcon size={18} color={T.action} filled/> : <span style={{ fontFamily:F.sans, fontWeight:700, fontSize:15, color:T.planInk }}>{(t.createdByName || t.assigneeName || "?").charAt(0)}</span>}
-                    </span>}
-                    title={t.title}
-                    detail={suggestion ? `Cleo suggested this${t.dueDate ? ` · due ${fmtDate(t.dueDate)}` : ""}` : own?.label}
-                    trailing={suggestion ? (
-                      <div style={{ display:"flex", gap:4, flexShrink:0 }}>
-                        <Button size="sm" variant="gentle" onClick={()=>confirmTask(t.id)} style={{ width:"auto" }} ariaLabel={`Add ${t.title} to your list`}>Add</Button>
-                        <button onClick={()=>deleteTask(t.id)} aria-label={`Dismiss ${t.title}`} style={{ width:40, height:40, border:"none", background:"none", color:T.text2, fontSize:20, cursor:"pointer" }}>×</button>
-                      </div>
-                    ) : undefined}
-                    actions={!suggestion && (own?.needsMyAnswer || own?.canFollowUp) ? (own?.needsMyAnswer ? <>
-                      <Button size="sm" onClick={()=>answer(t, true)} style={{ width:"auto" }}>Accept</Button>
-                      <Button size="sm" variant="secondary" onClick={()=>answer(t, false)} style={{ width:"auto" }}>Decline</Button>
-                    </> : <>
-                      <Button size="sm" onClick={()=>doItMyself(t)} style={{ width:"auto" }}>I'll do it</Button>
-                      <Button size="sm" variant="secondary" onClick={()=>askAgain(t)} style={{ width:"auto" }}>Ask again</Button>
-                    </>) : undefined} />
-                );
-              })}
+              {(showAllOk ? needsOk : needsOk.slice(0, OK_SHOWN)).map((t, i) => (
+                <ListRow key={t.id} divider={i > 0}
+                  leading={<span aria-hidden="true" style={{ width:36, height:36, borderRadius:11, background:T.cleoBg, display:"grid", placeItems:"center", flexShrink:0 }}>
+                    <SparkleIcon size={18} color={T.action} filled/>
+                  </span>}
+                  title={t.title}
+                  detail={`Cleo suggested this${t.dueDate ? ` · due ${fmtDate(t.dueDate)}` : ""}`}
+                  trailing={
+                    <div style={{ display:"flex", gap:4, flexShrink:0 }}>
+                      <Button size="sm" variant="gentle" onClick={()=>confirmTask(t.id)} style={{ width:"auto" }} ariaLabel={`Add ${t.title} to your list`}>Add</Button>
+                      <button onClick={()=>deleteTask(t.id)} aria-label={`Dismiss ${t.title}`} style={{ width:40, height:40, border:"none", background:"none", color:T.text2, fontSize:20, cursor:"pointer" }}>×</button>
+                    </div>
+                  } />
+              ))}
               {needsOk.length > OK_SHOWN && (
                 <div style={{ borderTop:`1px solid ${T.divider}` }}>
                   <TextButton onClick={()=>setShowAllOk(v=>!v)}>{showAllOk ? "Show fewer" : `Show ${needsOk.length - OK_SHOWN} more`}</TextButton>
@@ -600,7 +660,48 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           </section>
         )}
 
-        {mine.length === 0 && needsOk.length === 0 && (
+        {/* You asked: what she asked another adult to do, and where it stands */}
+        {iAsked.length > 0 && (
+          <section aria-label="You asked">
+            <SectionHeader title={`You asked · ${iAsked.length}`} />
+            <Card style={{ padding:`${S.xs}px ${S.lg}px` }}>
+              {iAsked.map((it, i) => {
+                const st = askerStatus(it, nowMs);
+                const follow = it.status === "declined" || it.stale;
+                return (
+                  <ListRow key={it.key} divider={i > 0}
+                    leading={<span aria-hidden="true" style={{ width:36, height:36, borderRadius:"50%", background:T.householdBg, display:"grid", placeItems:"center", flexShrink:0, fontFamily:F.sans, fontWeight:700, fontSize:15, color:T.householdInk }}>{it.toName.charAt(0).toUpperCase()}</span>}
+                    title={<span style={{ color:it.status === "done" ? T.text2 : T.text }}>{askerLine(it)}</span>}
+                    detail={<>
+                      <span style={{ display:"inline-flex", gap:6, alignItems:"center", flexWrap:"wrap" }}>
+                        <StatusChip status={ASK_CHIP[st.tone]}>{st.label}</StatusChip>
+                        {it.status !== "done" && loopDetail(it, today)}
+                      </span>
+                      {it.declineNote && <span style={{ display:"block", marginTop:4, color:T.text }}>“{it.declineNote}”</span>}
+                    </>}
+                    actions={follow ? <>
+                      <Button size="sm" onClick={()=>doItMyself(it)} style={{ width:"auto" }}>{it.total > 1 ? "Take it back" : "I'll do it"}</Button>
+                      <Button size="sm" variant="secondary" onClick={()=>askAgain(it)} style={{ width:"auto" }}>Ask again</Button>
+                    </> : undefined} />
+                );
+              })}
+            </Card>
+          </section>
+        )}
+
+        {/* On her own: a gentle nudge that the load can be shared */}
+        {adults.length === 0 && inviteHint && pending.length > 0 && (
+          <Card style={{ padding:`${S.md}px ${S.lg}px` }}>
+            <p style={{ fontFamily:F.sans, fontSize:TYPE.body, fontWeight:600, color:T.text, margin:0 }}>Doing this with someone?</p>
+            <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:T.text2, margin:"4px 0 0", lineHeight:1.45 }}>Invite your partner and you can hand things over with one tap, and see when they're done.</p>
+            <div style={{ display:"flex", gap:S.md }}>
+              <TextButton onClick={()=>useStore.getState().setActiveTab("family")}>Invite your partner</TextButton>
+              <TextButton color={T.text2} onClick={()=>{ setInviteHint(false); try { localStorage.setItem(INVITE_HINT_KEY, "off"); } catch { /* private mode */ } }}>Not now</TextButton>
+            </div>
+          </Card>
+        )}
+
+        {mine.length === 0 && needsOk.length === 0 && asksWaiting.length === 0 && iAsked.length === 0 && (
           <EmptyState tint="plan" title="Your list is clear" body="Add a task above, or ask Cleo to pull tasks out of a message." />
         )}
 
@@ -628,8 +729,11 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           chores={chores}
           schoolEvents={schoolEvents as unknown as CalEvent[]}
           tasks={tasks}
+          onHandOff={adults.length > 0 ? setHandoffLead : undefined}
         />
       )}
+
+      {handoffLead && <HandoffSheet lead={handoffLead} tasks={tasks} adults={adults} names={familyNames} onClose={()=>setHandoffLead(null)} />}
 
       {/* ── SCHOOL TAB ─────────────────────────────────────────────── */}
       {tab==="school" && <>
