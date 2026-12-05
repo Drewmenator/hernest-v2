@@ -3,12 +3,12 @@
 export const APP = {
   NAME: "HerNest",
   VERSION: "2.0.0",
-  URL: "https://hernest.app",
+  URL: "https://gethernest.com",
 };
 
 export const EMAILS = {
-  PRIVACY: "privacy@hernest.app",
-  HELLO: "hello@hernest.app",
+  PRIVACY: "support@gethernest.com",
+  HELLO: "support@gethernest.com",
 };
 
 export const AI = {

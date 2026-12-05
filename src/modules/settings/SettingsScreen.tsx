@@ -65,7 +65,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
       // Clears this device and restarts the app on the sign-in screen.
       await signOutCompletely().catch(() => reset());
     } catch {
-      toast.error("Couldn't delete account. Please try again or contact support@hernest.app");
+      toast.error("Couldn't delete account. Please try again or contact support@gethernest.com");
     }
     setDeleting(false);
   };
@@ -123,7 +123,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
               detail={item.body} />
           ))}
           <p style={{ ...small, textAlign:"center" }}>
-            Questions? Email us at privacy@hernest.app
+            Questions? Email us at support@gethernest.com
           </p>
         </Card>
 
@@ -277,13 +277,13 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
         <Card>
           {label("Support", "We're here to help.")}
           <a
-            href={`mailto:support@hernest.app?subject=${encodeURIComponent("HerNest feedback")}&body=${encodeURIComponent(`What happened:\n\nWhat I expected:\n\n—\nBuild: 2.0.0 · ${typeof __BUILD_SHA__ !== "undefined" ? __BUILD_SHA__ : "dev"}\nScreen: ${window.innerWidth}×${window.innerHeight}\nDevice: ${navigator.userAgent}`)}`}
+            href={`mailto:support@gethernest.com?subject=${encodeURIComponent("HerNest feedback")}&body=${encodeURIComponent(`What happened:\n\nWhat I expected:\n\n—\nBuild: 2.0.0 · ${typeof __BUILD_SHA__ !== "undefined" ? __BUILD_SHA__ : "dev"}\nScreen: ${window.innerWidth}×${window.innerHeight}\nDevice: ${navigator.userAgent}`)}`}
             style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:6, background:T.action, color:T.onAction, borderRadius:12, padding:"0 20px", fontFamily:F.sans, fontSize:TYPE.body, fontWeight:600, textDecoration:"none", marginBottom:S.xs, minHeight:50, boxSizing:"border-box" }}>
             <Emoji e="✦" size={16} color={T.onAction} /> Send feedback
           </a>
-          <ListRow title="Email support" detail="support@hernest.app"
+          <ListRow title="Email support" detail="support@gethernest.com"
             leading={<Mail size={20} strokeWidth={1.9} color={T.action} aria-hidden="true" />} />
-          <ListRow title="Privacy requests" detail="privacy@hernest.app"
+          <ListRow title="Privacy requests" detail="support@gethernest.com"
             leading={<Emoji e="🔒" size={20} color={T.action} />} />
           <ListRow title="Version" detail={`2.0.0 · ${typeof __BUILD_SHA__ !== "undefined" ? __BUILD_SHA__ : "dev"}`}
             leading={<Info size={20} strokeWidth={1.9} color={T.action} aria-hidden="true" />} />
@@ -365,12 +365,12 @@ const TERMS = [
           ];
 
 const POLICY = [
-            { title:"Data Controller", body:"HerNest Ltd is the data controller for personal data collected through this app. Contact: privacy@hernest.app" },
+            { title:"Data Controller", body:"HerNest Ltd is the data controller for personal data collected through this app. Contact: support@gethernest.com" },
             { title:"Data We Collect", body:"Account data (email, name), app usage data (tasks, bills, wellness logs), AI conversation summaries, and device information." },
             { title:"How We Use It", body:"To provide and improve the service, personalize your Cleo experience, send important account notifications, and ensure security." },
             { title:"Legal Basis (GDPR)", body:"We process your data under: contract performance (providing the service), legitimate interests (improving the service), and consent (marketing communications)." },
             { title:"Data Retention", body:"We retain your data for as long as your account is active. Upon deletion, data is removed within 30 days. Anonymised analytics may be retained longer." },
-            { title:"Your Rights (GDPR)", body:"You have the right to: access your data, correct inaccuracies, request deletion, restrict processing, data portability, and object to processing. Contact privacy@hernest.app to exercise these rights." },
+            { title:"Your Rights (GDPR)", body:"You have the right to: access your data, correct inaccuracies, request deletion, restrict processing, data portability, and object to processing. Contact support@gethernest.com to exercise these rights." },
             { title:"Third Parties", body:"We use: Firebase (Google) for authentication and storage, Anthropic Claude for AI processing, Stripe for payments, and Vercel for hosting. Each has their own privacy policy." },
             { title:"International Transfers", body:"Your data may be processed in the US (Firebase, Anthropic). We ensure adequate protections via Standard Contractual Clauses." },
             { title:"Children", body:"HerNest is not directed at children under 13. We do not knowingly collect data from children. Children's data entered by parents (e.g. kids' names) is treated as family data." },

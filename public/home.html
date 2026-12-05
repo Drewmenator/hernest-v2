@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>HerNest · The family organizer with an assistant who knows your household</title>
+<meta name="description" content="HerNest brings your family's calendar, school, meals, bills and to-dos into one calm place, with Cleo, an assistant who knows your household." />
+<meta name="theme-color" content="#F8F4F0" />
+<link rel="icon" href="/favicon.svg" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" />
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #F8F4F0; --surface: #FFFCFA; --text: #301C39; --text2: #594A60;
+    --action: #62417A; --onAction: #FFFFFF; --rule: #E6DCE4; --tint: #EFE7F3;
+    --hero: url("/backgrounds/today-wisteria-glow.webp"); --f1: rgba(248,244,240,.94); --f2: rgba(248,244,240,.5); --f3: rgba(248,244,240,0);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151222; --surface: #282136; --text: #FCF5F4; --text2: #D4C9DA;
+      --action: #C8A9F2; --onAction: #1E1630; --rule: #3E3350; --tint: #2E2540;
+      --hero: url("/backgrounds/today-midnight-wisteria.webp"); --f1: rgba(21,18,34,.94); --f2: rgba(21,18,34,.5); --f3: rgba(21,18,34,0);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  a { color: var(--action); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  h1, h2, h3 { font-family: "Fraunces", Georgia, serif; font-weight: 600; letter-spacing: -.01em; }
+
+  /* Header */
+  header { padding: 20px 0; }
+  header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-family: "Fraunces", Georgia, serif; font-size: 22px; font-weight: 600; color: var(--text); text-decoration: none; }
+  .logo img { width: 34px; height: 34px; border-radius: 9px; }
+  nav { display: flex; align-items: center; gap: 20px; font-size: 15px; }
+  nav a { color: var(--text2); text-decoration: none; }
+  nav a:hover { color: var(--text); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: 999px; background: var(--action); color: var(--onAction) !important; font-weight: 700; font-size: 16px; text-decoration: none; }
+  .btn:hover { filter: brightness(1.08); }
+  nav .btn { min-height: 38px; padding: 0 16px; font-size: 15px; }
+
+  /* Hero */
+  .hero { background: linear-gradient(90deg, var(--f1) 0%, var(--f2) 45%, var(--f3) 100%), var(--hero) center / cover no-repeat; }
+  .hero .wrap { padding-top: 72px; padding-bottom: 88px; }
+  .hero h1 { font-size: clamp(38px, 6vw, 62px); line-height: 1.08; margin: 0 0 18px; max-width: 14ch; }
+  .hero p { font-size: clamp(18px, 2.2vw, 21px); color: var(--text2); max-width: 36ch; margin: 0 0 28px; }
+  .hero .note { font-size: 14px; margin: 14px 0 0; }
+
+  /* Sections */
+  section { padding: 64px 0; }
+  section h2 { font-size: clamp(28px, 3.6vw, 38px); line-height: 1.15; margin: 0 0 12px; }
+  .lede { color: var(--text2); max-width: 52ch; margin: 0 0 32px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1.5px solid var(--rule); border-radius: 20px; padding: 22px; }
+  .card h3 { font-size: 20px; margin: 0 0 6px; }
+  .card p { margin: 0; color: var(--text2); font-size: 16px; }
+  .cleo { background: var(--tint); }
+  .cleo .grid .card { background: var(--surface); }
+  .quote { font-family: "Fraunces", Georgia, serif; font-size: 19px; line-height: 1.45; }
+  .quote span { display: block; font-family: "DM Sans", sans-serif; font-size: 14px; color: var(--text2); margin-top: 10px; }
+  .trust ul { padding-left: 20px; margin: 0; }
+  .trust li { margin: 8px 0; color: var(--text2); }
+  .trust li strong { color: var(--text); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; gap: 8px; } nav .hide-sm { display: none; } }
+
+  /* Footer */
+  footer { border-top: 1px solid var(--rule); padding: 28px 0 40px; font-size: 14px; color: var(--text2); }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
+  footer nav { gap: 18px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="/"><img src="/icon-192.png" alt="" />HerNest</a>
+    <nav>
+      <a class="hide-sm" href="#cleo">Cleo</a>
+      <a class="hide-sm" href="#privacy">Privacy</a>
+      <a class="btn" href="https://hernest-v2.vercel.app">Open HerNest</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <h1>The household, handled.</h1>
+      <p>HerNest brings your family's calendar, school, meals, bills and to-dos into one calm place, with Cleo, an assistant who knows your household.</p>
+      <a class="btn" href="https://hernest-v2.vercel.app">Open HerNest</a>
+      <p class="note">Works in your browser. The iPhone app is in testing now.</p>
+    </div>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <h2>Everything the family runs on</h2>
+      <p class="lede">Five tabs cover the whole week, so nothing lives in your head or in ten different apps.</p>
+      <div class="grid">
+        <div class="card"><h3>Today</h3><p>A morning briefing with what's on, what's due, birthdays coming up and the one thing worth your attention.</p></div>
+        <div class="card"><h3>Plan</h3><p>The family calendar, tasks, school dates and the week's meals, with a grocery list built from the meal plan.</p></div>
+        <div class="card"><h3>Bills</h3><p>Bills and due dates in one list, with reminders before they're due and a simple view of spending.</p></div>
+        <div class="card"><h3>Me</h3><p>A quick wellness check-in, and the details of your family that help everything else work.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cleo" id="cleo">
+    <div class="wrap">
+      <h2>Meet Cleo</h2>
+      <p class="lede">Cleo knows your household's schedule, people and plans, so you can ask in plain words and get something useful back.</p>
+      <div class="grid">
+        <div class="card quote">"What's on this week, and does anything clash?"<span>Cleo lists the week and flags the overlaps.</span></div>
+        <div class="card quote">"Add the dentist Thursday at 3."<span>Added, with an undo. For Google or iPhone calendars she asks first.</span></div>
+        <div class="card quote">"Here's the school flyer."<span>Snap a photo and Cleo pulls out the dates for you to add.</span></div>
+        <div class="card quote">"Draft a note to the coach about Saturday."<span>Cleo writes the draft. You decide whether to send it.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="trust" id="privacy">
+    <div class="wrap two">
+      <div>
+        <h2>Your family's information stays yours</h2>
+        <p class="lede">HerNest doesn't sell data or show ads. You choose what to connect, and you can disconnect, or delete your account and everything in it, from inside the app.</p>
+        <p><a href="/privacy">Read the privacy policy</a> · <a href="/terms">Terms of service</a></p>
+      </div>
+      <div>
+        <h3>How HerNest uses Google data</h3>
+        <ul>
+          <li><strong>Google Calendar:</strong> shows the calendars you pick in HerNest, and adds an event to Google only when you ask Cleo and approve it.</li>
+          <li><strong>Gmail, read-only:</strong> finds dates and to-dos in mail from schools, activities, doctors and travel companies. HerNest keeps what it finds, never the email itself, and never sends or deletes mail.</li>
+          <li>Google data is never used for ads, never sold, and never used to train AI models.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 HerNest</span>
+    <nav>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a href="mailto:support@gethernest.com">support@gethernest.com</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>

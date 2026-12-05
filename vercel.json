@@ -1,5 +1,33 @@
 {
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.gethernest.com"
+        }
+      ],
+      "destination": "https://gethernest.com/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "gethernest.com"
+        }
+      ],
+      "destination": "/home",
+      "permanent": false
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/home",
+      "destination": "/home.html"
+    },
     {
       "source": "/privacy",
       "destination": "/privacy.html"
