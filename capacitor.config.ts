@@ -10,10 +10,8 @@ const config: CapacitorConfig = {
   appId: "com.hernest.app",
   appName: "HerNest",
   webDir: "dist",
-  backgroundColor: "#F4EEE0",
   ios: {
-    contentInset: "always",
-    backgroundColor: "#F4EEE0",
+    contentInset: "never",
   },
   plugins: {
     // Native Google Sign-In. Google blocks OAuth inside embedded webviews, so
