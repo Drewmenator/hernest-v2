@@ -5,6 +5,10 @@ Tick each box when it behaves as described. Note the build shown under
 Me → Notifications & account → Account → Support (for example "2.0.0 · a1b2c3d")
 at the top of your notes.
 
+**New in build 21:** Cleo ends setup by doing one real thing, Cleo shows her steps and keeps today's chat,
+starter prompts that fit the moment, Try again after errors, the mic on iPhone, the partner loop and Hand off,
+the Fridge Door (snap any family paper), text that follows the phone's text size, a "You" view in Me,
+quieter Bills, smarter morning push, evening "Tomorrow, sorted" and the weekly recap.
 **New in build 20:** Found in your email (Bills), the privacy summary (Settings), error reports
 (Sentry). **New in build 19:** flyer photos, drafts, web questions, meal plans into a grocery
 list, moving or cancelling events, asking another adult, overscroll fix.
@@ -18,10 +22,30 @@ list, moving or cancelling events, asking another adult, overscroll fix.
 - [ ] Existing account goes straight to **Today**, no re-onboarding
 - [ ] Sign out returns to sign-in; signing back in, the data is still there
 
+## New in build 21
+- [ ] **Setup ends with one real thing** (new account): Cleo offers school run / next bill / plan tomorrow and "Maybe later"; the result shows with Undo, then Open HerNest
+- [ ] A child's name with "and" in it (e.g. Alexander) stays one name in setup
+- [ ] **Cleo's steps:** while she works, short lines show what she's doing, then fold into one line above her reply. No empty bubble ever appears
+- [ ] **Starter prompts** match the time of day (morning vs evening) and mention a bill due soon or a birthday if there is one
+- [ ] **Try again:** turn on Airplane Mode, ask Cleo something: a friendly line with **Try again** appears; turn it off, tap Try again, the reply comes
+- [ ] **Today's chat stays:** leave the Cleo tab and come back, the chat is still there; tomorrow it starts fresh; signing out clears it
+- [ ] **Saying Yes to a memory** shows a "Saved: ..." chip that opens What Cleo knows
+- [ ] **Mic on iPhone:** tap the mic, iOS asks for microphone and speech permission, your words appear, it sends after a short pause
+- [ ] **Fridge Door:** Cleo header → Fridge Door → snap a flyer or slip. Cards to approve appear; a bill opens the Bills form filled in; the item shows "From a photo" and opens the photo
+- [ ] **Long-press the app icon:** "Snap a flyer" opens the capture straight away (also from a closed app)
+- [ ] **Partner loop** (needs two accounts in one household): ask Cleo to ask your partner something. You see "Asked Sam: ..." with status; they see "Alex asked you" with Done / I'm on it / Can't do it; you get a push when it's done
+- [ ] **Hand off:** on an event or task, Hand off bundles related to-dos and a note; the partner takes it all in one tap; both see "1 of 3 done"
+- [ ] **Text size:** iPhone Settings → Display & Brightness → Text Size, make it larger, reopen HerNest: text is bigger and nothing is cut off (check Today, Plan, Cleo, Bills, Me)
+- [ ] **Me → You** holds About you, Your family, Connections, Notifications & account, What Cleo knows; tapping your avatar on Today goes there
+- [ ] **Plan** shows today first; the ring counts today only
+- [ ] **Bills:** marking paid shows a green tick and "Paid. One less thing."
+- [ ] **Settings → Notifications:** "Tomorrow, sorted" (off) and "Weekly recap" (on) switches save
+- [ ] **Morning push** starts with one specific thing ("Sam's dentist at 3pm. Plus 2 more things today.") in your currency
+
 ## Navigation & look
 - [ ] All 5 tabs load: **Today, Plan, Cleo, Bills, Me**
 - [ ] Plan's segments all load: **Calendar, Tasks, School, Meals**
-- [ ] Me shows **Wellness** and **Style**, and its menu opens About you, Your family, Connections, Notifications & account, and What Cleo knows
+- [ ] Me shows **Wellness**, **Style** and **You**; You opens About you, Your family, Connections, Notifications & account, and What Cleo knows
 - [ ] Today's **Full briefing** link opens the briefing; an upcoming trip opens Trips
 - [ ] No screen shows a blank or broken card on first run (friendly empty states instead)
 - [ ] **Overscroll:** pull down past the top and push up past the bottom of a long screen: no white or pale strip at either edge, in light and dark mode
@@ -111,5 +135,7 @@ list, moving or cancelling events, asking another adult, overscroll fix.
 
 ## Known limits (don't log as bugs yet)
 - Bank accounts (Plaid) show **Coming soon**
+- Sharing into HerNest from the iPhone share sheet isn't built yet
+- The school run from setup is four weeks of separate events, not a repeating one
 - **Upgrading to Pro** isn't reachable in the app yet, and payments run in Stripe **test mode**
 - Google shows the **unverified app** screen, and allows at most 100 users, until Google verification is done
