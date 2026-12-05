@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HerNest Directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --page: #ECE9E4; --ink: #1D1A17; --muted: #6B645C; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--page); color: var(--ink); font-family: Inter, system-ui, sans-serif; padding: 32px 16px 80px; }
+  .intro { max-width: 1180px; margin: 0 auto 28px; }
+  .intro h1 { font-size: 28px; letter-spacing: -0.02em; margin-bottom: 6px; }
+  .intro p { color: var(--muted); font-size: 15px; line-height: 1.5; max-width: 720px; }
+  section.dir { max-width: 1180px; margin: 0 auto 48px; }
+  .dir-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .dir-head h2 { font-size: 22px; letter-spacing: -0.01em; }
+  .tag { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .dir-desc { color: var(--muted); font-size: 15px; line-height: 1.5; max-width: 760px; margin-bottom: 18px; }
+  .phones { display: flex; gap: 24px; flex-wrap: wrap; }
+  .phone { width: 375px; max-width: 100%; height: 760px; border-radius: 44px; overflow: hidden; position: relative; box-shadow: 0 20px 50px rgba(0,0,0,.12), 0 0 0 10px #111; margin: 10px; }
+  .scroll { height: 100%; overflow: hidden; padding: 54px 20px 100px; }
+  .status { position: absolute; top: 0; left: 0; right: 0; height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 0 28px; font-size: 15px; font-weight: 600; z-index: 3; }
+  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: 84px; display: flex; padding: 8px 6px 0; z-index: 3; }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; }
+  .tab svg { width: 25px; height: 25px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .grow { flex: 1; min-width: 0; }
+
+  /* ═════ A: Calm and clear (Apple-style) ═════ */
+  .A { --bg: #F4F2EF; --card: #FFFFFF; --ink: #1C1C1E; --sub: #6E6A66; --line: #E7E3DE; --accent: #B4532F; --ok: #2F8F5B; --okbg: #E5F3EA; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  .A .status { color: var(--ink); }
+  .A .date { font-size: 15px; font-weight: 600; color: var(--sub); }
+  .A h3.big { font-size: 34px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.1; margin: 2px 0 18px; }
+  .A .note { background: var(--card); border-radius: 18px; padding: 16px; margin-bottom: 22px; }
+  .A .note .who { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 6px; }
+  .A .note .dot { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 12px; }
+  .A .note p { font-size: 17px; line-height: 1.4; }
+  .A .sec { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; margin: 0 4px 8px; display: flex; justify-content: space-between; align-items: baseline; }
+  .A .sec a { font-size: 15px; font-weight: 500; color: var(--accent); text-decoration: none; }
+  .A .group { background: var(--card); border-radius: 16px; margin-bottom: 22px; overflow: hidden; }
+  .A .item { padding: 13px 16px; display: flex; align-items: center; gap: 12px; font-size: 17px; }
+  .A .item { position: relative; }
+  .A .item + .item::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; border-top: 0.5px solid var(--line); }
+  .A .item.flat + .item.flat::before { left: 16px; }
+  .A .check { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #C9C3BC; flex: none; }
+  .A .item .meta { font-size: 15px; color: var(--sub); }
+  .A .time { width: 52px; font-size: 15px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .A .pill { font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 99px; }
+  .A .pill.ok { color: var(--ok); background: var(--okbg); }
+  .A .btn { font-size: 15px; font-weight: 600; padding: 7px 14px; border-radius: 99px; background: #F1ECE7; color: var(--accent); border: none; }
+  .A .sum { background: var(--card); border-radius: 18px; padding: 18px; margin-bottom: 22px; }
+  .A .sum .k { font-size: 15px; color: var(--sub); }
+  .A .sum .v { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; margin: 2px 0; }
+  .A .tabbar { background: rgba(249,248,246,.82); backdrop-filter: blur(20px) saturate(180%); border-top: 0.5px solid rgba(0,0,0,.08); color: #8E8A86; }
+  .A .tab.on { color: var(--accent); }
+  .A .add { display: flex; gap: 10px; margin-bottom: 22px; }
+  .A .add div { flex: 1; background: var(--card); border-radius: 14px; padding: 12px 10px; font-size: 15px; font-weight: 600; text-align: center; color: var(--accent); }
+
+  /* ═════ B: Warm and refined (keeps the brand) ═════ */
+  .B { --bg: #F7F3EC; --card: #FFFDF9; --ink: #2A1F18; --sub: #75685C; --line: #EDE5D8; --accent: #2A1F18; --gold: #9A7420; --goldbg: #F3E9D2; --ok: #3E7F5A; --okbg: #E7F0E6; font-family: Inter, system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  .B .serif { font-family: Fraunces, Georgia, serif; font-weight: 500; letter-spacing: -0.015em; }
+  .B .date { font-size: 14px; font-weight: 500; color: var(--sub); }
+  .B h3.big { font-size: 34px; line-height: 1.12; margin: 4px 0 18px; }
+  .B .note { background: var(--accent); color: #F7F0E3; border-radius: 22px; padding: 18px; margin-bottom: 22px; }
+  .B .note .who { font-size: 13px; font-weight: 600; color: #D9BE7E; margin-bottom: 8px; }
+  .B .note p { font-family: Fraunces, Georgia, serif; font-size: 20px; line-height: 1.35; letter-spacing: -0.01em; }
+  .B .note .wx { font-size: 14px; color: #CBBBA6; margin-top: 10px; }
+  .B .sec { font-size: 17px; font-weight: 600; margin: 0 2px 10px; display: flex; justify-content: space-between; align-items: baseline; }
+  .B .sec a { font-size: 15px; font-weight: 500; color: var(--gold); text-decoration: none; }
+  .B .card { background: var(--card); border-radius: 18px; padding: 4px 16px; margin-bottom: 20px; box-shadow: 0 1px 2px rgba(42,31,24,.05), 0 4px 14px rgba(42,31,24,.05); }
+  .B .item { padding: 13px 0; display: flex; align-items: center; gap: 12px; font-size: 16px; }
+  .B .item + .item { border-top: 1px solid var(--line); }
+  .B .check { width: 22px; height: 22px; border-radius: 7px; border: 1.75px solid #CDBFAD; flex: none; }
+  .B .item .meta { font-size: 14px; color: var(--sub); margin-top: 1px; }
+  .B .time { width: 50px; font-size: 14px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .B .pill { font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 99px; }
+  .B .pill.ok { color: var(--ok); background: var(--okbg); }
+  .B .btn { font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 12px; background: var(--goldbg); color: #6E5214; border: none; }
+  .B .sum { background: var(--card); border-radius: 22px; padding: 18px; margin-bottom: 20px; box-shadow: 0 1px 2px rgba(42,31,24,.05), 0 4px 14px rgba(42,31,24,.05); }
+  .B .sum .k { font-size: 14px; color: var(--sub); }
+  .B .sum .v { font-size: 34px; margin: 4px 0 2px; }
+  .B .tabbar { background: rgba(255,253,249,.85); backdrop-filter: blur(20px) saturate(160%); border-top: 1px solid rgba(42,31,24,.06); color: #9A8C7E; }
+  .B .tab.on { color: var(--ink); }
+  .B .add { display: flex; gap: 10px; margin-bottom: 20px; }
+  .B .add div { flex: 1; background: var(--card); border-radius: 14px; padding: 12px 8px; font-size: 14px; font-weight: 600; text-align: center; box-shadow: 0 1px 2px rgba(42,31,24,.05), 0 4px 14px rgba(42,31,24,.05); }
+
+  /* ═════ C: Bright and friendly ═════ */
+  .C { --bg: #FBFAF8; --ink: #1F1B2D; --sub: #6B6779; --line: #EEEBF3; --accent: #5B4BDB; --plan: #EAF1FF; --bills: #E8F6EE; --cleo: #F1EDFF; --warm: #FFF1E6; font-family: "Plus Jakarta Sans", Inter, system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  .C .date { font-size: 14px; font-weight: 600; color: var(--sub); }
+  .C h3.big { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin: 4px 0 18px; }
+  .C .note { background: var(--cleo); border-radius: 24px; padding: 18px; margin-bottom: 18px; }
+  .C .note .who { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+  .C .note .dot { width: 26px; height: 26px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 13px; }
+  .C .note p { font-size: 17px; font-weight: 600; line-height: 1.4; }
+  .C .sec { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; margin: 0 2px 10px; display: flex; justify-content: space-between; align-items: baseline; }
+  .C .sec a { font-size: 14px; font-weight: 700; color: var(--accent); text-decoration: none; }
+  .C .tile { border-radius: 22px; padding: 6px 16px; margin-bottom: 18px; }
+  .C .tile.plan { background: var(--plan); }
+  .C .tile.bills { background: var(--bills); }
+  .C .tile.warm { background: var(--warm); }
+  .C .item { padding: 12px 0; display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600; }
+  .C .item + .item { border-top: 1px solid rgba(31,27,45,.07); }
+  .C .check { width: 24px; height: 24px; border-radius: 8px; background: #fff; border: 2px solid rgba(31,27,45,.15); flex: none; }
+  .C .item .meta { font-size: 14px; font-weight: 500; color: var(--sub); margin-top: 1px; }
+  .C .time { width: 50px; font-size: 14px; font-weight: 700; color: #3A64C8; }
+  .C .pill { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 99px; background: #fff; }
+  .C .pill.ok { color: #23824F; }
+  .C .btn { font-size: 14px; font-weight: 700; padding: 8px 14px; border-radius: 12px; background: var(--ink); color: #fff; border: none; }
+  .C .sum { background: var(--bills); border-radius: 24px; padding: 18px; margin-bottom: 18px; }
+  .C .sum .k { font-size: 14px; font-weight: 600; color: #3F6B52; }
+  .C .sum .v { font-size: 34px; font-weight: 800; letter-spacing: -0.03em; margin: 2px 0; }
+  .C .tabbar { background: rgba(255,255,255,.88); backdrop-filter: blur(20px); border-top: 1px solid var(--line); color: #9A96A6; }
+  .C .tab.on { color: var(--accent); }
+  .C .add { display: flex; gap: 10px; margin-bottom: 18px; }
+  .C .add div { flex: 1; border-radius: 16px; padding: 12px 8px; font-size: 14px; font-weight: 700; text-align: center; }
+  .C .add div:nth-child(1) { background: var(--plan); color: #2F56B0; }
+  .C .add div:nth-child(2) { background: var(--bills); color: #23824F; }
+  .C .add div:nth-child(3) { background: var(--cleo); color: var(--accent); }
+
+  .before { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  .before .shot { width: 240px; border-radius: 28px; box-shadow: 0 10px 30px rgba(0,0,0,.12), 0 0 0 6px #111; margin: 6px; overflow: hidden; background: #F6F1E8; font-family: Georgia, serif; }
+  .issues { list-style: none; max-width: 640px; }
+  .issues li { font-size: 15px; line-height: 1.5; padding: 6px 0 6px 22px; position: relative; color: #3B352F; }
+  .issues li::before { content: ""; position: absolute; left: 4px; top: 14px; width: 7px; height: 7px; border-radius: 50%; background: #B4532F; }
+  @media (max-width: 500px) { .phone { margin: 10px 0; } }
+</style>
+</head>
+<body>
+
+<div class="intro">
+  <h1>HerNest: three ways it could look</h1>
+  <p>Same family, same day, same two screens (Today and Bills) in each direction. Nothing in the app has changed yet. Pick the one that feels most like HerNest, or mix parts ("A's layout with B's colors").</p>
+</div>
+
+<section class="dir">
+  <div class="dir-head"><h2>What's wrong today</h2></div>
+  <ul class="issues">
+    <li>Too much tiny text: lots of 10 to 11 point all-caps labels ("THIS WEEK", "NEEDS YOU") that are hard to read at a glance.</li>
+    <li>Italic serif almost everywhere, so nothing stands out as the headline.</li>
+    <li>Every block is a bordered beige card, and two heavy dark cards compete for attention.</li>
+    <li>About ten bright accent colors plus emoji icons mixed with line icons, so it feels busy and not calm.</li>
+    <li>Body text is 13 points; iPhone's comfortable reading size is 17.</li>
+  </ul>
+</section>
+
+<!-- ═══════════════ A ═══════════════ -->
+<section class="dir">
+  <div class="dir-head"><h2>A. Calm and clear</h2><span class="tag">Feels like a built-in iPhone app</span></div>
+  <p class="dir-desc">iPhone's own fonts and big bold titles, simple white lists on a soft warm gray, and one warm accent color (terracotta). The quietest and easiest to read. Closest to Apple's Reminders and Health apps, so it feels instantly familiar.</p>
+  <div class="phones">
+    <div class="phone A">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll">
+        <div class="date">Wednesday, October 21</div>
+        <h3 class="big">Good evening, Sam</h3>
+        <div class="note">
+          <div class="who"><span class="dot">✦</span>Cleo</div>
+          <p>Soccer at 5, then the parent-teacher conference tomorrow at 3:30. Rent is due Friday.</p>
+        </div>
+        <div class="sec">Needs you <a>See all</a></div>
+        <div class="group">
+          <div class="item"><span class="check"></span><div class="grow">Sign Mia's field trip form<div class="meta">Today</div></div></div>
+          <div class="item"><span class="check"></span><div class="grow">Order groceries for pickup<div class="meta">Today</div></div></div>
+        </div>
+        <div class="sec">This week <a>Plan</a></div>
+        <div class="group">
+          <div class="item flat"><span class="time">5:00</span><div class="grow">Soccer practice<div class="meta">Today</div></div></div>
+          <div class="item flat"><span class="time">3:30</span><div class="grow">Parent-teacher conference<div class="meta">Tomorrow</div></div></div>
+          <div class="item flat"><span class="time"></span><div class="grow">2 bills due · $2,290</div><span style="color:#C4BEB8">›</span></div>
+        </div>
+      </div>
+      <div class="tabbar">
+        <div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 3 10v10h6v-6h6v6h6V10z"/></svg>Today</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Plan</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z"/></svg>Cleo</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="6" width="17" height="12" rx="3"/><path d="M3.5 10h17"/></svg>Bills</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5"/></svg>Me</div>
+      </div>
+    </div>
+
+    <div class="phone A">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll">
+        <h3 class="big">Bills</h3>
+        <div class="sum">
+          <div class="k">Due in the next 7 days</div>
+          <div class="v">$2,290</div>
+          <div class="k">2 bills · about $2,407 a month</div>
+        </div>
+        <div class="add"><div>Add bill</div><div>From a photo</div></div>
+        <div class="sec">Next 7 days</div>
+        <div class="group">
+          <div class="item flat"><div class="grow">Rent<div class="meta">Friday · $2,150</div></div><button class="btn">Mark paid</button></div>
+          <div class="item flat"><div class="grow">Electric<div class="meta">Tuesday · about $140</div></div><span class="pill ok">Autopay</span></div>
+        </div>
+        <div class="sec">Coming up</div>
+        <div class="group">
+          <div class="item flat"><div class="grow">Netflix<div class="meta">In 14 days · $15.49</div></div><span class="pill ok">Autopay</span></div>
+          <div class="item flat"><div class="grow">Car insurance<div class="meta">In 20 days · $612</div></div><button class="btn">Mark paid</button></div>
+        </div>
+      </div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3.5 4 10v9.5h5v-5.5h6v5.5h5V10z"/></svg>Today</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Plan</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z"/></svg>Cleo</div>
+        <div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 9V8.5A2.5 2.5 0 0 1 6 6h12a2.5 2.5 0 0 1 2.5 2.5V9zM3.5 11h17v4.5A2.5 2.5 0 0 1 18 18H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg>Bills</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5"/></svg>Me</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ B ═══════════════ -->
+<section class="dir">
+  <div class="dir-head"><h2>B. Warm and refined</h2><span class="tag">Keeps HerNest's espresso-and-gold feel, cleaned up</span></div>
+  <p class="dir-desc">The brand you have now, done properly: one upright serif just for titles and Cleo's note, clean sans-serif for everything else, softer cards without borders, and gold used sparingly. Feels like a premium lifestyle app. The least jarring change for anyone already using it.</p>
+  <div class="phones">
+    <div class="phone B">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll">
+        <div class="date">Wednesday, October 21</div>
+        <h3 class="big serif">Good evening, Sam</h3>
+        <div class="note">
+          <div class="who">✦ Cleo's note for today</div>
+          <p>Soccer at 5, then the parent-teacher conference tomorrow at 3:30. Rent is due Friday.</p>
+          <div class="wx">70°F and clear tonight</div>
+        </div>
+        <div class="sec">Needs you <a>See all</a></div>
+        <div class="card">
+          <div class="item"><span class="check"></span><div class="grow">Sign Mia's field trip form<div class="meta">Today</div></div></div>
+          <div class="item"><span class="check"></span><div class="grow">Order groceries for pickup<div class="meta">Today</div></div></div>
+        </div>
+        <div class="sec">This week <a>Plan</a></div>
+        <div class="card">
+          <div class="item"><span class="time">5:00</span><div class="grow">Soccer practice<div class="meta">Today</div></div></div>
+          <div class="item"><span class="time">3:30</span><div class="grow">Parent-teacher conference<div class="meta">Tomorrow</div></div></div>
+        </div>
+      </div>
+      <div class="tabbar">
+        <div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 3 10v10h6v-6h6v6h6V10z"/></svg>Today</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Plan</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z"/></svg>Cleo</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="6" width="17" height="12" rx="3"/><path d="M3.5 10h17"/></svg>Bills</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5"/></svg>Me</div>
+      </div>
+    </div>
+
+    <div class="phone B">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll">
+        <h3 class="big serif">Bills</h3>
+        <div class="sum">
+          <div class="k">Due in the next 7 days</div>
+          <div class="v serif">$2,290</div>
+          <div class="k">2 bills · about $2,407 a month</div>
+        </div>
+        <div class="add"><div>Add bill</div><div>From a photo</div></div>
+        <div class="sec">Next 7 days</div>
+        <div class="card">
+          <div class="item"><div class="grow">Rent<div class="meta">Friday · $2,150</div></div><button class="btn">Mark paid</button></div>
+          <div class="item"><div class="grow">Electric<div class="meta">Tuesday · about $140</div></div><span class="pill ok">Autopay</span></div>
+        </div>
+        <div class="sec">Coming up</div>
+        <div class="card">
+          <div class="item"><div class="grow">Netflix<div class="meta">In 14 days · $15.49</div></div><span class="pill ok">Autopay</span></div>
+          <div class="item"><div class="grow">Car insurance<div class="meta">In 20 days · $612</div></div><button class="btn">Mark paid</button></div>
+        </div>
+      </div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3.5 4 10v9.5h5v-5.5h6v5.5h5V10z"/></svg>Today</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Plan</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z"/></svg>Cleo</div>
+        <div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 9V8.5A2.5 2.5 0 0 1 6 6h12a2.5 2.5 0 0 1 2.5 2.5V9zM3.5 11h17v4.5A2.5 2.5 0 0 1 18 18H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg>Bills</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5"/></svg>Me</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ C ═══════════════ -->
+<section class="dir">
+  <div class="dir-head"><h2>C. Bright and friendly</h2><span class="tag">Modern, playful, color-coded</span></div>
+  <p class="dir-desc">A rounder, bolder font and soft color tiles: blue for plans, green for money, lavender for Cleo, so you can tell areas apart without reading. Feels like a modern family app (think Cozi or Notion, but softer). Most energetic, and the biggest change from today.</p>
+  <div class="phones">
+    <div class="phone C">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll">
+        <div class="date">Wednesday, October 21</div>
+        <h3 class="big">Good evening, Sam 👋</h3>
+        <div class="note">
+          <div class="who"><span class="dot">✦</span>Cleo</div>
+          <p>Soccer at 5, then the parent-teacher conference tomorrow at 3:30. Rent is due Friday.</p>
+        </div>
+        <div class="add"><div>+ Task</div><div>+ Bill</div><div>Ask Cleo</div></div>
+        <div class="sec">Needs you <a>See all</a></div>
+        <div class="tile warm">
+          <div class="item"><span class="check"></span><div class="grow">Sign Mia's field trip form<div class="meta">Today</div></div></div>
+          <div class="item"><span class="check"></span><div class="grow">Order groceries for pickup<div class="meta">Today</div></div></div>
+        </div>
+        <div class="sec">This week <a>Plan</a></div>
+        <div class="tile plan">
+          <div class="item"><span class="time">5:00</span><div class="grow">Soccer practice<div class="meta">Today</div></div></div>
+          <div class="item"><span class="time">3:30</span><div class="grow">Parent-teacher conference<div class="meta">Tomorrow</div></div></div>
+        </div>
+      </div>
+      <div class="tabbar">
+        <div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 3 10v10h6v-6h6v6h6V10z"/></svg>Today</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Plan</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z"/></svg>Cleo</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="6" width="17" height="12" rx="4"/><path d="M3.5 10h17"/></svg>Bills</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5"/></svg>Me</div>
+      </div>
+    </div>
+
+    <div class="phone C">
+      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scroll">
+        <h3 class="big">Bills</h3>
+        <div class="sum">
+          <div class="k">Due in the next 7 days</div>
+          <div class="v">$2,290</div>
+          <div class="k">2 bills · about $2,407 a month</div>
+        </div>
+        <div class="row" style="gap:10px;margin-bottom:18px"><button class="btn" style="flex:1;padding:12px">Add bill</button><button class="btn" style="flex:1;padding:12px;background:#fff;color:#1F1B2D;border:1px solid #E6E2EC">From a photo</button></div>
+        <div class="sec">Next 7 days</div>
+        <div class="tile warm">
+          <div class="item"><div class="grow">Rent<div class="meta">Friday · $2,150</div></div><button class="btn">Mark paid</button></div>
+          <div class="item"><div class="grow">Electric<div class="meta">Tuesday · about $140</div></div><span class="pill ok">Autopay</span></div>
+        </div>
+        <div class="sec">Coming up</div>
+        <div class="tile bills">
+          <div class="item"><div class="grow">Netflix<div class="meta">In 14 days · $15.49</div></div><span class="pill ok">Autopay</span></div>
+          <div class="item"><div class="grow">Car insurance<div class="meta">In 20 days · $612</div></div><button class="btn">Mark paid</button></div>
+        </div>
+      </div>
+      <div class="tabbar">
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3.5 4 10v9.5h5v-5.5h6v5.5h5V10z"/></svg>Today</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Plan</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z"/></svg>Cleo</div>
+        <div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 9V8.5A2.5 2.5 0 0 1 6 6h12a2.5 2.5 0 0 1 2.5 2.5V9zM3.5 11h17v4.5A2.5 2.5 0 0 1 18 18H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg>Bills</div>
+        <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5"/></svg>Me</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>
