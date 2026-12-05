@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   localParts, wallClockNow, pickTimeZone, morningDue, userTimeZones,
-  hourlyTriggerAlive, claimMorning, HOURLY_STALE_MS,
+  briefingZone, FALLBACK_TIME_ZONE, claimMorning,
 } from "./localTime.js";
 
 // 21 Oct 2026: New York is UTC-4 (EDT), Sydney UTC+11 (AEDT), India UTC+5:30.
@@ -87,14 +87,21 @@ describe("pickTimeZone / userTimeZones", () => {
   });
 });
 
-describe("hourlyTriggerAlive", () => {
-  const now = Date.parse("2026-10-21T06:00:00Z");
-  it("is alive if seen within 3 hours", () => {
-    expect(hourlyTriggerAlive(now - 60 * 60 * 1000, now)).toBe(true);
+describe("briefingZone (no zone never means UTC)", () => {
+  it("keeps a valid device zone", () => {
+    expect(briefingZone("Africa/Lagos", "America/New_York")).toBe("Africa/Lagos");
   });
-  it("is dead if stale or never seen (daily run then covers everyone)", () => {
-    expect(hourlyTriggerAlive(now - HOURLY_STALE_MS, now)).toBe(false);
-    expect(hourlyTriggerAlive(undefined, now)).toBe(false);
+  it("uses the configured default when the device has none", () => {
+    expect(briefingZone(null, "America/New_York")).toBe("America/New_York");
+    expect(briefingZone("Not/AZone", "America/New_York")).toBe("America/New_York");
+  });
+  it("falls back to America/Chicago when the default is missing or bad", () => {
+    expect(briefingZone(null, undefined)).toBe(FALLBACK_TIME_ZONE);
+    expect(briefingZone(undefined, "garbage")).toBe(FALLBACK_TIME_ZONE);
+  });
+  it("an unzoned user is not due at 06:00 UTC (midnight in Houston)", () => {
+    const now = new Date("2026-12-04T06:05:00Z");
+    expect(morningDue({ timeZone: briefingZone(null, undefined), now, lastSentDate: null }).send).toBe(false);
   });
 });
 

@@ -77,10 +77,13 @@ export function userTimeZones(rows) {
   return new Map([...byUid].map(([uid, devices]) => [uid, pickTimeZone(devices)]));
 }
 
-// The hourly trigger counts as running if it was seen in the last 3 hours.
-export const HOURLY_STALE_MS = 3 * 60 * 60 * 1000;
-export function hourlyTriggerAlive(lastHourlyAt, nowMs) {
-  return typeof lastHourlyAt === "number" && nowMs - lastHourlyAt < HOURLY_STALE_MS;
+// Zone used for a user's briefing: their device's zone, else a default
+// (DEFAULT_TIME_ZONE env var, or America/Chicago) so nobody with an older
+// build is pushed on UTC's clock, which is the middle of the night in the US.
+export const FALLBACK_TIME_ZONE = "America/Chicago";
+export function briefingZone(tz, fallback = process.env.DEFAULT_TIME_ZONE) {
+  if (isValidTimeZone(tz)) return tz;
+  return isValidTimeZone(fallback) ? fallback : FALLBACK_TIME_ZONE;
 }
 
 // Claim today's briefing for this user BEFORE sending, in a transaction, so two
