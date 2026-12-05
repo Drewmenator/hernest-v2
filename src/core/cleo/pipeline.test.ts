@@ -59,6 +59,39 @@ beforeEach(() => {
   stubFetch(() => ({ status: "ok" }));
 });
 
+describe("pipeline: untrusted content (web results, photos)", () => {
+  it("after a web search, a normally automatic change becomes a card she approves", async () => {
+    const run = newRun("u1", "x", "t");
+    const r = await runToolCall(run, "u1", "add_task", { title: "Pay electric" }, { untrusted: "web" });
+    expect(r.outcome.status).toBe("ok");
+    expect(r.text).toMatch(/NOT done yet/);
+    expect(r.text).toMatch(/web results/);
+    expect(createItem).not.toHaveBeenCalled();
+    expect(run.done).toHaveLength(0);
+    const p = run.proposals[0];
+    expect(p.rung).toBe("propose");
+    expect(p.details.join(" ")).toMatch(/after reading a web page/);
+    const a = await approveProposal("u1", run.id, p.id);
+    expect(a.ok).toBe(true);
+    expect(createItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("a photo in the conversation does the same for the HerNest calendar", async () => {
+    store.calendar_choice = { cleoTarget: "hernest" };
+    const run = newRun("u1", "x", "t");
+    await runToolCall(run, "u1", "create_calendar_event", { title: "Concert", date: "2026-12-17", start: "18:00" }, { untrusted: "photo" });
+    expect(store.calendar?.events || []).toHaveLength(0);
+    expect(run.proposals[0].details.join(" ")).toMatch(/after reading a photo/);
+  });
+
+  it("read-only tools still run straight away", async () => {
+    const run = newRun("u1", "x", "t");
+    const r = await runToolCall(run, "u1", "get_events", { from: "2026-12-05" }, { untrusted: "web" });
+    expect(r.text).not.toMatch(/NOT done yet/);
+    expect(run.proposals).toHaveLength(0);
+  });
+});
+
 describe("pipeline: validation and auto tools", () => {
   it("rejects input that breaks the schema, without running anything", async () => {
     const run = newRun("u1", "x", "t");

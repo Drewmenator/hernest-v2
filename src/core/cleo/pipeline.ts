@@ -29,7 +29,12 @@ function hash(s: string): string {
 
 export interface CallResult { text: string; endsTurn: boolean; outcome: ToolOutcome }
 
-export async function runToolCall(run: AssistantRun, uid: string, name: string, rawInput: unknown): Promise<CallResult> {
+// Where untrusted content entered the conversation. Web pages and photos can
+// carry text written to steer Cleo, so once either is in play every change
+// waits for her tap, whatever the tool's usual rung.
+export type Untrusted = "web" | "photo";
+
+export async function runToolCall(run: AssistantRun, uid: string, name: string, rawInput: unknown, opts: { untrusted?: Untrusted } = {}): Promise<CallResult> {
   const t0 = Date.now();
   const def = getTool(name);
   const finish = (outcome: ToolOutcome, endsTurn = false): CallResult => {
@@ -53,7 +58,9 @@ export async function runToolCall(run: AssistantRun, uid: string, name: string, 
     }
   }
 
-  const rung: Rung = def.rungFor ? def.rungFor(input) : def.rung;
+  let rung: Rung = def.rungFor ? def.rungFor(input) : def.rung;
+  const tainted = !!opts.untrusted && !def.readOnly && rung === "auto";
+  if (tainted) rung = "propose";
   if (rung === "auto") {
     const idempotencyKey = `${run.id}:${name}:${hash(JSON.stringify(input))}`;
     let outcome: ToolOutcome;
@@ -72,7 +79,10 @@ export async function runToolCall(run: AssistantRun, uid: string, name: string, 
     id: `pr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     tool: name, rung, input,
     title: def.preview ? def.preview(input, ctx) : name,
-    details: def.details ? def.details(input, ctx) : [],
+    details: [
+      ...(def.details ? def.details(input, ctx) : []),
+      ...(tainted ? [`Suggested after reading ${opts.untrusted === "web" ? "a web page" : "a photo"}. Check it before you add it.`] : []),
+    ],
     state: "pending",
     idempotencyKey: "",
     createdAt: Date.now(),
@@ -83,7 +93,7 @@ export async function runToolCall(run: AssistantRun, uid: string, name: string, 
   trace(run, { kind: "proposal", name, status: "pending" });
   return finish({
     status: "ok",
-    message: `Prepared, NOT done yet: she sees a card ("${proposal.title}") with ${rung === "confirm" ? "Confirm" : "Add"}${name === "create_calendar_event" ? " / Edit" : ""} / Not now. Tell her in one short sentence what you prepared and that it's waiting for her tap. Never say it's added.${(() => { const o = proposal.details.find(d => d.startsWith("Overlaps:")); return o ? ` It clashes with something (${o}): say so plainly and offer another time.` : ""; })()}`,
+    message: `Prepared, NOT done yet: she sees a card ("${proposal.title}") with ${rung === "confirm" ? "Confirm" : "Add"}${name === "create_calendar_event" ? " / Edit" : ""} / Not now. Tell her in one short sentence what you prepared and that it's waiting for her tap. Never say it's added.${tainted ? ` (This conversation includes ${opts.untrusted === "web" ? "web results" : "a photo"}, so every change waits for her approval.)` : ""}${(() => { const o = proposal.details.find(d => d.startsWith("Overlaps:")); return o ? ` It clashes with something (${o}): say so plainly and offer another time.` : ""; })()}`,
     data: { proposalId: proposal.id },
   });
 }

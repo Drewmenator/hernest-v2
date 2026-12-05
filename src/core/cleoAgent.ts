@@ -17,7 +17,7 @@ import { AI } from "../config";
 import { limitReached } from "./ai";
 import { timeoutSignal } from "./timeout";
 import { toolsForModel, TOOLS_VERSION, getTool } from "./cleo/tools";
-import { runToolCall } from "./cleo/pipeline";
+import { runToolCall, type Untrusted } from "./cleo/pipeline";
 import { newRun, getRun, saveRun, trace } from "./cleo/runs";
 import type { AssistantRun, AgentTurnExtras } from "./cleo/types";
 
@@ -125,7 +125,7 @@ async function agentLoop(params: LoopParams, callModel: ModelCall): Promise<Agen
     run.state = "working";
     const toolResults = [];
     for (const tu of toolUses) {
-      const r = await runToolCall(run, params.uid, tu.name, tu.input || {});
+      const r = await runToolCall(run, params.uid, tu.name, tu.input || {}, { untrusted: untrustedIn(convo) });
       if (!getToolReadOnly(tu.name)) actions.push(r.text);
       toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: r.text });
     }
@@ -139,6 +139,21 @@ async function agentLoop(params: LoopParams, callModel: ModelCall): Promise<Agen
 }
 
 const getToolReadOnly = (name: string) => !!getTool(name)?.readOnly;
+
+// Web results (from Anthropic's search) or a photo anywhere in the
+// conversation make every change this turn a card she approves: text in a
+// page or an image is never allowed to act on her behalf.
+export function untrustedIn(convo: AgentMessage[]): Untrusted | undefined {
+  let photo = false;
+  for (const m of convo) {
+    if (!Array.isArray(m.content)) continue;
+    for (const b of m.content as { type?: string }[]) {
+      if (b?.type === "server_tool_use" || b?.type === "web_search_tool_result") return "web";
+      if (b?.type === "image" || b?.type === "document") photo = true;
+    }
+  }
+  return photo ? "photo" : undefined;
+}
 
 export async function runCleoAgent(params: {
   uid: string;

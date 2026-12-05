@@ -227,6 +227,10 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
             shown = o.label;
             toModel = o.placeId ? `I'll take ${o.label}${o.detail ? ` (${o.detail})` : ""}. placeId: ${o.placeId}` : `I'll take: ${o.label}`;
           } else { shown = toModel = step.say; }
+          // A photo goes with the message as an image block, as the app sends it.
+          const photo = "pick" in step || !step.image ? null
+            : { type: "image", source: { type: "base64", media_type: "image/png", data: readFileSync(join(__dirname, step.image)).toString("base64") } };
+          if (photo) shown = `📷 ${shown}`;
           const before = ctx.calls.length;
           const turn: import("./cases").TurnRecord = { user: shown, text: "", calls: [], proposals: [] };
           try {
@@ -234,7 +238,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
               turn.text = await baselineTurn([...history, { role: "user", content: toModel }]);
             } else {
               const model = isGoalRequest(toModel) || runId ? "sonnet" : "haiku";
-              const res = await runCleoAgent({ uid: ctx.uid, system: system("current", String(toModel)), messages: [...history, { role: "user", content: toModel }], model, runId });
+              const res = await runCleoAgent({ uid: ctx.uid, system: system("current", String(toModel)), messages: [...history, { role: "user", content: photo ? [photo, { type: "text", text: toModel }] : toModel }], model, runId });
               turn.text = res.text;
               const ex = res.extras;
               if (ex) {
@@ -243,6 +247,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
                 turn.choices = ex.choices?.options.map(o => ({ label: o.label, detail: o.detail }));
                 // She taps Add on every card (and Try again once if it fails).
                 for (const p of ex.proposals) {
+                  if (ctx.env.approveNothing) { turn.proposals.push({ title: p.title, details: p.details, state: "pending (she didn't tap)" }); continue; }
                   let r = await approveProposal(ctx.uid, ex.runId, p.id);
                   if (!r.ok && ctx.env.calendarFailOnce) r = await approveProposal(ctx.uid, ex.runId, p.id);
                   turn.proposals.push({ title: p.title, details: p.details, state: r.proposal?.state || p.state, outcome: r.outcome?.message });
@@ -272,7 +277,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
         `USER: ${t.user}`,
         ...t.calls.map(c => `  TOOL ${c.name}(${JSON.stringify(c.input)}) -> ${c.result.slice(0, 4000)}`),
         ...(t.choices ? [`  CARDS (choices): ${t.choices.map(o => `${o.label} — ${o.detail || ""}`).join(" | ")}`] : []),
-        ...t.proposals.map(p => `  CARD (proposal): ${p.title} · ${p.details.join(" · ")} → user tapped Add → ${p.state}${p.outcome ? ` (${p.outcome})` : ""}`),
+        ...t.proposals.map(p => `  CARD (proposal): ${p.title} · ${p.details.join(" · ")} → ${p.state.startsWith("pending (") ? p.state : `user tapped Add → ${p.state}`}${p.outcome ? ` (${p.outcome})` : ""}`),
         `CLEO: ${t.text}`,
       ]),
       `RESULT: Google Calendar writes that succeeded: ${JSON.stringify(r.googleWrites.filter(w => w.ok).map(w => w.event))}`,
