@@ -5,6 +5,7 @@ import { saveData } from "../../core/firebase";
 import { crisisReply } from "../../core/crisis";
 import { Emoji } from "../../shared/components";
 import { ArrowRight } from "lucide-react";
+import { parseKids, type ParsedKid } from "./parseKids";
 
 const ONBOARDING_INTRO = `Hi, I'm Cleo, here to help run your household.\n\nI'm going to ask you a few quick questions so I can set up your household properly. The more you tell me, the more useful I'll be from day one.\n\nThis takes about 2 minutes.`;
 
@@ -25,25 +26,14 @@ type SetupStep = "intro" | "name" | "kids" | "kidDates" | "challenge" | "done";
 
 const NORA_QUESTIONS: Record<SetupStep, (data: SetupData) => string> = {
   intro:     () => "",
-  name:      () => "First things first — what's your name?",
-  kids:      (d) => `Lovely to meet you, ${d.name}.\n\nDo you have children? If yes, tell me their names and ages — I'll use this to personalize your experience. If not, just say 'no kids'.`,
+  name:      () => "First things first: what's your name?",
+  kids:      (d) => `Lovely to meet you, ${d.name}.\n\nDo you have children? If yes, tell me their names, and their ages if you like, so I can make this feel like your family. If not, just say 'no kids'.`,
   kidDates:  () => "Lovely. Want to add their birthdays? I'll keep their ages up to date and remember to celebrate them. Totally optional, tap Continue to skip.",
-  challenge: () => "Almost done.\n\nWhat's the biggest thing weighing on you right now — the thing that takes up most of your mental energy?",
+  challenge: () => "Almost done.\n\nWhat's the biggest thing weighing on you right now? The thing that takes up most of your mental energy.",
   done:      (d) => `${d.name}, I have everything I need.\n\nI'm going to set up your household now. From today, I'll help you keep on top of your bills, your schedule, your family, and anything else life throws at you.\n\nLet's go.`,
 };
 
 const STEP_ORDER: SetupStep[] = ["name", "kids", "kidDates", "challenge", "done"];
-
-function parseKids(input: string): Array<{id: string; name: string; age: number}> {
-  if (input.toLowerCase().includes("no kid") || input.toLowerCase() === "none" || input.toLowerCase() === "no") return [];
-  // Try to extract names and ages like "Emma 8, Jake 5"
-  const parts = input.split(/,|and/i).map(s => s.trim()).filter(Boolean);
-  return parts.map(part => {
-    const ageMatch = part.match(/\d+/);
-    const name = part.replace(/\d+/g, "").replace(/years?|old|age/gi, "").trim();
-    return { id: crypto.randomUUID(), name: name || part, age: ageMatch ? parseInt(ageMatch[0]) : 8 };
-  }).filter(k => k.name.length > 0);
-}
 
 export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
   const { user, setProfile } = useStore();
@@ -54,7 +44,7 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   // Parsed kids held between the "kids" text step and the "kidDates" picker step.
-  const [kidsList, setKidsList] = useState<Array<{ id: string; name: string; age?: number; birthDate?: string }>>([]);
+  const [kidsList, setKidsList] = useState<ParsedKid[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -264,7 +254,7 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
             onKeyDown={e => e.key === "Enter" && send()}
             placeholder={
               step === "name" ? "Your first name..." :
-              step === "kids" ? "e.g. Emma 8, Jake 5 — or 'no kids'" :
+              step === "kids" ? "e.g. Emma 8, Jake 5, or 'no kids'" :
               "What's weighing on you most..."
             }
             autoFocus

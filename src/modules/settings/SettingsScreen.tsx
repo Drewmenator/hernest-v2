@@ -252,7 +252,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
               real but did nothing; per-type on/off can come back once the
               server reads a preference.) */}
           {[
-            { label:"Morning briefing", desc:"Around 7am your time" },
+            { label:"Morning briefing", desc:"Between 7 and 10am your time" },
             { label:"Bill reminders",   desc:"Before each bill is due. Change them on each bill in the Bills tab" },
             { label:"Birthdays",        desc:"On the day" },
           ].map((n, idx)=>(
@@ -264,7 +264,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
         <Card>
           {label("Support", "We're here to help.")}
           <a
-            href={`mailto:support@gethernest.com?subject=${encodeURIComponent("HerNest feedback")}&body=${encodeURIComponent(`What happened:\n\nWhat I expected:\n\n—\nBuild: 2.0.0 · ${typeof __BUILD_SHA__ !== "undefined" ? __BUILD_SHA__ : "dev"}\nScreen: ${window.innerWidth}×${window.innerHeight}\nDevice: ${navigator.userAgent}`)}`}
+            href={`mailto:support@gethernest.com?subject=${encodeURIComponent("HerNest feedback")}&body=${encodeURIComponent(`What happened:\n\nWhat I expected:\n\n---\nBuild: 2.0.0 · ${typeof __BUILD_SHA__ !== "undefined" ? __BUILD_SHA__ : "dev"}\nScreen: ${window.innerWidth}×${window.innerHeight}\nDevice: ${navigator.userAgent}`)}`}
             style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:6, background:T.action, color:T.onAction, borderRadius:12, padding:"0 20px", fontFamily:F.sans, fontSize:TYPE.body, fontWeight:600, textDecoration:"none", marginBottom:S.xs, minHeight:50, boxSizing:"border-box" }}>
             <Emoji e="✦" size={16} color={T.onAction} /> Send feedback
           </a>
@@ -282,7 +282,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
             <span style={{ color:T.danger }}>Delete</span> account
           </p>
           <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:T.text2, margin:`0 0 ${S.lg}px`, lineHeight:1.6 }}>
-            This will permanently delete your account and all data — profile, tasks, budget, memories, everything. This cannot be undone.
+            This permanently deletes your account and everything in it: your profile and family details, tasks, bills, calendar and school dates, meal plans, trips, wellness and style notes, your chats with Cleo and what she remembers. Your connected accounts are disconnected and any subscription is cancelled. This cannot be undone.
           </p>
           {!showDeleteFlow ? (
             <Button variant="secondary" onClick={()=>setShowDeleteFlow(true)} style={{ color:T.danger, border:`1.5px solid ${T.danger}`, background:"transparent" }}>
