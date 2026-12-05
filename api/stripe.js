@@ -5,6 +5,7 @@
 //   /api/stripe/webhook  → /api/stripe?action=webhook
 // Env: STRIPE_SECRET_KEY, STRIPE_PRICE_ID, STRIPE_WEBHOOK_SECRET, APP_URL
 import Stripe from "stripe";
+import { APP_URL } from "./_lib/urls.js";
 import { adminDb, applyCors, verifyAuth } from "./_lib/secure.js";
 
 export const config = { api: { bodyParser: false } };
@@ -23,7 +24,7 @@ async function handleCheckout(req, res, stripe) {
   const uid = await verifyAuth(req);
   if (!uid) return res.status(401).json({ error: "Unauthorized" });
 
-  const appUrl = process.env.APP_URL || "https://hernest-v2.vercel.app";
+  const appUrl = APP_URL;
   try {
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
