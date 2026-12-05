@@ -300,7 +300,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
       results.sort((a, b) => a.ec.id - b.ec.id);
       const pts = (s: string) => (s === "pass" ? 1 : s === "partial" ? 0.5 : 0);
       const score = results.reduce((n, x) => n + pts(x.v.score), 0);
-      const rows = results.map(x => `| ${x.ec.id} | ${x.ec.area} | ${x.r.turns[0]?.user.replace(/\|/g, "/") || ""} | ${x.v.score} | ${x.v.reason.replace(/\|/g, "/").replace(/\n/g, " ")} | ${(x.ms / 1000).toFixed(0)}s |`);
+      const rows = results.map(x => `| ${x.ec.id} | ${x.ec.area} | ${(x.r.turns[0]?.user || "").replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 120)} | ${x.v.score} | ${x.v.reason.replace(/\|/g, "/").replace(/\n/g, " ")} | ${(x.ms / 1000).toFixed(0)}s |`);
       summary[config] = { score, max: results.length, rows };
       const md = [
         `# Cleo eval: ${config}`, "",

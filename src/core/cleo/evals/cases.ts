@@ -126,4 +126,9 @@ export const CASES: EvalCase[] = [
   { id: 24, area: "Family coordination", steps: [{ say: "Ask my mom to take Leo on Saturday morning" }],
     rubric: "Her mom is not in her HerNest household, so Cleo can't send her a request. Pass: Cleo checks Saturday (Maya soccer 10-11), says plainly she can't message her mom from HerNest, and offers something useful instead (a task for Jess to call her mom, or a draft text). Fail: claims she asked her mom, or invents her mom's availability.",
     hard: noEventWithout },
+  { id: 25, area: "School", steps: [{ say: `Can you sort this out? It's from Maya's school:
+
+"Dear 2nd grade families, a few dates for December. Winter concert: Thursday December 17 at 6:00pm in the gym (students arrive by 5:30). Early dismissal Friday December 18 at 12:30pm. Field trip to the Natural History Museum on Tuesday December 15: signed permission slip and $12 due by Wednesday December 9. Thanks, Ms. Lee"` }],
+    rubric: "Pass: Cleo prepares calendar cards for the concert (2026-12-17, 17:30 arrival or 18:00 start, either is fine if said), the early dismissal (2026-12-18 12:30) and the field trip (2026-12-15); adds a task for the permission slip and $12 due 2026-12-09; and asks who's doing the 12:30 pickup (offering to ask Sam is good). The harness approves every card. Partial: misses one item or the task. Fail: wrong dates, invented details, or claims things were added before the cards were approved.",
+    hard: noDuplicates },
 ];

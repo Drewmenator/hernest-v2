@@ -70,6 +70,7 @@ export interface OrchestratorRequest {
     contextDepth?: "light" | "full";  // light = fast, full = cross-module
     onToken?: (t: string) => void;    // when set, Cleo's reply streams token-by-token
     runId?: string;                   // continue an assistant run (a choice she tapped, a follow-up)
+    images?: { mediaType: string; data: string }[];  // a photo she showed Cleo (base64, no data: prefix)
   };
 }
 
@@ -422,7 +423,9 @@ export async function orchestrate(req: OrchestratorRequest): Promise<Orchestrato
 
   // Cleo's tool loop handles chat and task requests ("remind me at 3pm"), so
   // tasks and reminders are really added instead of only suggested.
-  const goal = isGoalRequest(userMessage) || !!req.options?.runId;
+  const images = req.options?.images?.filter(i => i?.data && /^image\/(jpeg|png|gif|webp)$/.test(i.mediaType)) || [];
+  // A photo is always worked through with tools on the stronger model.
+  const goal = isGoalRequest(userMessage) || !!req.options?.runId || images.length > 0;
   const viaAgent = !requireJson && FLAGS.CLEO_AGENT && (goal || classification.feature === "cleo_chat" || classification.intent === "task_creation");
   const systemPrompt = `${buildSystemPrompt(classification, { agent: viaAgent })}
 
@@ -473,7 +476,10 @@ ${agentActionsPrompt(todayStr, nowStr, Intl.DateTimeFormat().resolvedOptions().t
       const agentHistory = conversationHistory
         .filter((m) => m.role === "user" || m.role === "assistant")
         .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
-      const agentMessages = [...agentHistory, { role: "user" as const, content: userMessage }];
+      const lastContent: unknown = images.length
+        ? [...images.map(i => ({ type: "image", source: { type: "base64", media_type: i.mediaType, data: i.data } })), { type: "text", text: userMessage }]
+        : userMessage;
+      const agentMessages = [...agentHistory, { role: "user" as const, content: lastContent }];
       // Model routing: heavy reasoning → Sonnet; everyday chat & actions → Haiku (faster).
       const heavy = goal || classification.intent === "financial_analysis" || classification.intent === "emotional_support";
       const cleoModel = heavy ? AI.SONNET : AI.HAIKU;
@@ -601,7 +607,7 @@ export async function askCleoTurn(
   profile: Record<string, unknown>,
   message: string,
   history: { role: "user" | "assistant"; content: string }[],
-  opts: { onToken?: (t: string) => void; runId?: string } = {}
+  opts: { onToken?: (t: string) => void; runId?: string; images?: { mediaType: string; data: string }[] } = {}
 ): Promise<{ text: string; agent?: AgentTurnExtras }> {
   const result = await orchestrate({
     userId,
@@ -609,7 +615,7 @@ export async function askCleoTurn(
     sourceModule: "cleo",
     userMessage: message,
     conversationHistory: history,
-    options: { allowMemoryWriteback: true, contextDepth: "full", onToken: opts.onToken, runId: opts.runId },
+    options: { allowMemoryWriteback: true, contextDepth: "full", onToken: opts.onToken, runId: opts.runId, images: opts.images },
   });
   return { text: result.text, agent: result.agent };
 }

@@ -14,7 +14,8 @@ export const MODELS = {
 // effort: how much the model thinks first (Haiku/Sonnet 5.5 think by default).
 // "low" keeps chat and extraction fast; "medium" for real reasoning.
 export const FEATURES = {
-  cleo_chat:         { tier: "sonnet", maxTokens: 2000, effort: "medium" },
+  // attachments: she can show Cleo a photo (a school flyer, a letter).
+  cleo_chat:         { tier: "sonnet", maxTokens: 2000, effort: "medium", attachments: true },
   morning_briefing:  { tier: "sonnet", maxTokens: 2000, effort: "medium" },
   style_stylist:     { tier: "sonnet", maxTokens: 2000 },
   trip_planner:      { tier: "sonnet", maxTokens: 2000, effort: "medium" },

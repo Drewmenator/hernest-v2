@@ -37,10 +37,11 @@ describe("buildUpstreamBody", () => {
     expect(buildUpstreamBody({ messages: [{ role: "user", content: big + "x" }], feature: "cleo_chat" }).status).toBe(413);
   });
 
-  it("allows attachments only on document features", () => {
+  it("allows attachments only on document features and Cleo's chat (a photo she shows her)", () => {
     const content = [{ type: "image", source: { type: "base64", media_type: "image/png", data: "abc" } }];
     expect(buildUpstreamBody({ messages: [{ role: "user", content }], feature: "school_calendar" }).upstream).toBeTruthy();
-    expect(buildUpstreamBody({ messages: [{ role: "user", content }], feature: "cleo_chat" }).error).toBe("attachments_not_allowed");
+    expect(buildUpstreamBody({ messages: [{ role: "user", content }], feature: "cleo_chat" }).upstream).toBeTruthy();
+    expect(buildUpstreamBody({ messages: [{ role: "user", content }], feature: "cleo_checkin" }).error).toBe("attachments_not_allowed");
   });
 
   it("rejects bad roles", () => {
