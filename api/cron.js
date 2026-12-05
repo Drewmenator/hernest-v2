@@ -4,14 +4,15 @@
 // calendar_synced doc, so the morning briefing is fresh BEFORE the app is
 // opened. Also clears the cached briefing so it regenerates on next open.
 //
-// ?mode=hourly (called by GitHub Actions every hour) skips the calendar
-// refresh and only sends morning briefings to users whose local time is 7am.
+// ?mode=hourly (GitHub Actions hourly, plus a second daily Vercel cron at
+// 13:00 UTC for US mornings) skips the calendar refresh and only sends morning
+// briefings to users whose local time is in the 7-10am window.
 //
 // Auth: Vercel adds `Authorization: Bearer $CRON_SECRET` when CRON_SECRET
 // is set; the GitHub workflow sends the same header. We reject anything else.
 import { adminDb, encryptSecret, openToken } from "./_lib/secure.js";
 import { sendDailyPushesTo } from "./_lib/push.js";
-import { morningDue, localParts, wallClockNow, userTimeZones, hourlyTriggerAlive, claimMorning } from "./_lib/localTime.js";
+import { morningDue, localParts, wallClockNow, userTimeZones, briefingZone, claimMorning } from "./_lib/localTime.js";
 import { freshGoogleToken } from "./_lib/googleToken.js";
 import { scanFamilyMail } from "./_lib/familyMail.js";
 import { fetchGoogleEvents, mergeSyncedEvents, combineFetches, pickedCalendars } from "./_lib/calendarEvents.js";
@@ -109,12 +110,13 @@ async function scanAllGmail(integrationDocs, zones, now = new Date()) {
 // personalized with today's calendar count (built in _lib/push.js). Tapping it
 // opens the briefing tab.
 //
-// Timing: devices store their time zone, and an hourly trigger (GitHub Actions,
-// .github/workflows/morning-push.yml → ?mode=hourly) sends each such user their
-// briefing at local 7am. Users with no stored zone (older app builds) keep the
-// old behaviour: the daily 06:00 UTC run. If the hourly trigger has stopped
-// (no run in 3h), the daily run covers everyone so nobody silently goes without.
-const HOURLY_STATE = "ops/cron_state";
+// Timing: every trigger (the 06:00 UTC daily run, the 13:00 UTC daily run and
+// GitHub's best-effort hourly run) calls the same sendMorningBriefings, which
+// only pushes to users whose LOCAL time is 7-10am and who haven't had today's
+// briefing. Users with no stored zone use briefingZone's default. There is no
+// "send to everyone" fallback: GitHub's hourly schedule often skips hours, and
+// the old fallback then pushed US users at midnight.
+export const BRIEFING_ONLY_SCHEDULE = "0 13 * * *";
 
 async function deviceZonesByUser() {
   const deviceSnap = await adminDb.collectionGroup("devices").limit(2000).get();
@@ -122,56 +124,29 @@ async function deviceZonesByUser() {
 }
 
 async function sendMorningTo(uid, timeZone, now, localDate) {
-  if (localDate) {
-    const prev = await claimMorning(adminDb, uid, localDate);
-    if (prev === undefined) return false;
-    try {
-      const r = await sendDailyPushesTo(uid, timeZone ? wallClockNow(now, timeZone) : now);
-      return r.digest > 0 || r.birthday > 0;
-    } catch (e) {
-      // Release the claim so the next hourly run retries.
-      await adminDb.doc(`users/${uid}/data/push_state`).set({ morningSentDate: prev }, { merge: true }).catch(() => {});
-      throw e;
-    }
+  const prev = await claimMorning(adminDb, uid, localDate);
+  if (prev === undefined) return false;
+  try {
+    const r = await sendDailyPushesTo(uid, wallClockNow(now, timeZone));
+    return r.digest > 0 || r.birthday > 0;
+  } catch (e) {
+    // Release the claim so the next run retries.
+    await adminDb.doc(`users/${uid}/data/push_state`).set({ morningSentDate: prev }, { merge: true }).catch(() => {});
+    throw e;
   }
-  const r = await sendDailyPushesTo(uid, now);
-  return r.digest > 0 || r.birthday > 0;
 }
 
-// Hourly: users whose local time is in the morning window and who haven't had
-// today's briefing.
-async function sendLocalMorningBriefings(now = new Date()) {
-  await adminDb.doc(HOURLY_STATE).set({ lastHourlyAt: now.getTime() }, { merge: true });
-  const zones = await deviceZonesByUser();
+async function sendMorningBriefings(now = new Date(), zones = null) {
+  zones = zones || await deviceZonesByUser();
   let pushed = 0;
-  for (const [uid, timeZone] of zones) {
-    if (!timeZone) continue;
+  for (const [uid, deviceZone] of zones) {
+    const timeZone = briefingZone(deviceZone);
     try {
       // Cheap pre-check on the clock alone; claimMorning does the real dedupe.
       const { send, localDate } = morningDue({ timeZone, now, lastSentDate: null });
       if (send && await sendMorningTo(uid, timeZone, now, localDate)) pushed++;
     } catch (e) {
-      console.error("[Cron] hourly push failed:", e?.message);
-    }
-  }
-  return pushed;
-}
-
-// Daily (06:00 UTC): users with no stored zone, plus everyone if the hourly
-// trigger looks dead. Zoned users are still deduped by their local date.
-async function sendMorningBriefings(now = new Date()) {
-  const zones = await deviceZonesByUser();
-  const lastHourlyAt = (await adminDb.doc(HOURLY_STATE).get()).data()?.lastHourlyAt;
-  const fallback = !hourlyTriggerAlive(lastHourlyAt, now.getTime());
-  if (fallback) console.warn("[Cron] hourly trigger not seen in 3h; daily run sends to everyone");
-  let pushed = 0;
-  for (const [uid, timeZone] of zones) {
-    if (timeZone && !fallback) continue;
-    try {
-      const localDate = timeZone ? localParts(now, timeZone)?.date : null;
-      if (await sendMorningTo(uid, timeZone, now, localDate)) pushed++;
-    } catch (e) {
-      console.error("[Cron] daily push failed:", e?.message);
+      console.error("[Cron] morning push failed:", e?.message);
     }
   }
   return pushed;
@@ -183,9 +158,13 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  if (req.query?.mode === "hourly") {
+  // The 13:00 UTC Vercel cron (US mornings) only sends briefings; Vercel
+  // names the schedule that fired in this header.
+  const briefingOnly = req.query?.mode === "hourly"
+    || req.headers["x-vercel-cron-schedule"] === BRIEFING_ONLY_SCHEDULE;
+  if (briefingOnly) {
     try {
-      const pushed = await sendLocalMorningBriefings();
+      const pushed = await sendMorningBriefings();
       console.log(`[Cron] hourly: pushed ${pushed}`);
       return res.json({ mode: "hourly", pushed });
     } catch (e) {
@@ -253,7 +232,7 @@ export default async function handler(req, res) {
     // Morning briefing push — after the refresh so counts are fresh. Non-fatal.
     let pushed = 0;
     try {
-      pushed = await sendMorningBriefings();
+      pushed = await sendMorningBriefings(new Date(), zones.size ? zones : null);
     } catch (e) {
       console.error("[Cron] morning push pass failed:", e?.message);
     }
