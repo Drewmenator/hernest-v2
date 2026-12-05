@@ -12,15 +12,18 @@
 // Descriptions tell the model to act ONLY on an explicit request. Any failure
 // falls back to plain chat in the orchestrator.
 
-import { auth, loadData, saveData } from "./firebase";
-import { bus } from "./events";
-import { createItem, listItems } from "./householdItems";
+import { auth } from "./firebase";
 import { AI } from "../config";
 import { limitReached } from "./ai";
-import { reminderFromToolInput, formatRemindAt } from "./taskReminders";
 import { timeoutSignal } from "./timeout";
+import { toolsForModel, TOOLS_VERSION, getTool } from "./cleo/tools";
+import { runToolCall } from "./cleo/pipeline";
+import { newRun, getRun, saveRun, trace } from "./cleo/runs";
+import type { AssistantRun, AgentTurnExtras } from "./cleo/types";
 
-const MAX_ITERS = 5;
+// search → choose → propose can take a few rounds; the cap keeps a confused
+// loop from spending the household's AI allowance.
+const MAX_ITERS = 8;
 
 export interface AgentMessage {
   role: "user" | "assistant";
@@ -31,145 +34,39 @@ export interface AgentResult {
   text: string;
   actions: string[];   // human-readable summary of what Cleo did
   usedTools: boolean;
+  extras?: AgentTurnExtras;  // choices, proposals and done actions for the cards
 }
 
-// ─── Tool definitions (Anthropic tool-use schema) ───────────────
-const TOOLS = [
-  {
-    name: "add_task",
-    description:
-      "Add a to-do item to the household Plan list. Use ONLY when the user explicitly asks to add, create, note down, or be reminded of a task/chore/errand. Do not use for questions or hypotheticals.",
-    input_schema: {
-      type: "object",
-      properties: {
-        title: { type: "string", description: "The task, phrased as a clear action (e.g. 'Call the dentist')" },
-        dueDate: { type: "string", description: "Due date as YYYY-MM-DD if a date is given or implied (resolve relative dates like 'tomorrow' using today's date from the system prompt)" },
-        priority: { type: "string", enum: ["critical", "high", "medium", "low"], description: "Priority; default medium" },
-        category: { type: "string", enum: ["family", "work", "home", "travel", "personal", "School"], description: "Category; default personal" },
-        remindAt: { type: "string", description: "Only when the user asks to be reminded at a time: the local date and time as YYYY-MM-DDTHH:mm (24-hour). Resolve relative times from the current date and time in the system prompt. 'Morning' = 09:00, 'afternoon' = 14:00, 'evening' = 18:00, 'tonight' = 20:00. If they give a day but no time, use 09:00." },
-        askPerson: { type: "string", description: "First name of another adult in the household to ASK to take this task (e.g. 'Sam'). Only when the user explicitly says to give it to, ask, or assign it to that person. This only sends them a request; they accept or decline themselves. Omit for the user's own tasks and for kids." },
-      },
-      required: ["title"],
-    },
-  },
-  {
-    name: "complete_task",
-    description:
-      "Mark an existing open task as done. Use when the user says they finished/completed/did a task. Match by the task's wording.",
-    input_schema: {
-      type: "object",
-      properties: {
-        title: { type: "string", description: "The title (or a close substring) of the open task to complete" },
-      },
-      required: ["title"],
-    },
-  },
-  {
-    name: "add_calendar_event",
-    description:
-      "Add an event to the household calendar. Use ONLY when the user asks to schedule, add, book, or put something on the calendar. Requires a date.",
-    input_schema: {
-      type: "object",
-      properties: {
-        title: { type: "string", description: "Event title" },
-        date: { type: "string", description: "Event date as YYYY-MM-DD (resolve relative dates using today's date from the system prompt)" },
-        time: { type: "string", description: "Time like '3pm' or '15:00', optional" },
-        location: { type: "string", description: "Location, optional" },
-      },
-      required: ["title", "date"],
-    },
-  },
-];
+// ─── Tools ─────────────────────────────────────────────────────
+// Tools, their rungs and execution live in the registry (./cleo/tools) and
+// the pipeline (./cleo/pipeline): auto tools run here, propose/confirm tools
+// become cards the person approves. Every call is traced on the run.
+const TOOLS = toolsForModel();
 
-// ─── Tool execution (operates on the user's real data) ──────────
-async function executeTool(uid: string, name: string, input: Record<string, unknown>): Promise<string> {
-  switch (name) {
-    case "add_task": {
-      const title = String(input.title || "").trim();
-      if (!title) return "I couldn't add that — no task description was given.";
-      const reminder = reminderFromToolInput(input);
-      const task = {
-        id: crypto.randomUUID(),
-        title,
-        createdBy: uid,
-        category: (input.category as string) || "personal",
-        priority: (input.priority as string) || "medium",
-        status: "pending",
-        source: "cleo",
-        // AI-created tasks await user confirmation — Plan surfaces these with
-        // a "Confirm" affordance (same flow as school-extracted tasks).
-        // Exception: "remind me at 3" is her explicit ask, so it is saved
-        // confirmed; otherwise the alert would wait behind Confirm.
-        userConfirmed: !!reminder.remindAt,
-        ...(input.dueDate ? { dueDate: String(input.dueDate) } : {}),
-        ...(reminder.remindAt ? { remindAt: reminder.remindAt } : {}),
-        createdAt: Date.now(),
-      };
-      // Cleo can ask another adult to take it, but never accept on their
-      // behalf: the task starts as "asked" and they say yes or no themselves.
-      const askName = String(input.askPerson || "").trim();
-      if (askName) {
-        const { findAdult, proposeNewTask } = await import("./taskActions");
-        const adult = findAdult(askName);
-        if (adult && adult.uid !== uid) {
-          // The user asked for this hand-off in words, so it doesn't wait for their own Confirm.
-          await proposeNewTask({ ...task, userConfirmed: true }, adult);
-          return `Asked ${adult.name} to take "${title}"${input.dueDate ? ` (due ${input.dueDate})` : ""}. It shows as "Waiting for ${adult.name}" in Plan until ${adult.name} accepts or declines.${reminder.remindAt ? ` If they accept, their phone reminds them ${formatRemindAt(reminder.remindAt)}.` : ""}`;
-        }
-        await createItem(uid, "tasks", task);
-        await bus.publish("plan.task.created", task, { userId: uid, source: "cleo" }).catch(() => {});
-        return `I added "${title}" to your own list. I couldn't ask ${askName}, because they aren't in your HerNest household yet (invite them from Your family).`;
-      }
-      await createItem(uid, "tasks", task);
-      await bus.publish("plan.task.created", task, { userId: uid, source: "cleo" }).catch(() => {});
-      if (reminder.remindAt) {
-        // Ask for notification permission now, the first time she sets one.
-        const on = await import("./localNotifications").then(m => m.ensureReminderPermission(uid)).catch(() => null);
-        return `Added task "${title}" and set a reminder for ${formatRemindAt(reminder.remindAt)}. Tell the user exactly when you'll remind them.${on !== false ? "" : " (Phone notifications are off on this device, so mention they can turn them on in Settings to get the alert.)"}`;
-      }
-      const note = reminder.problem ? ` No reminder was set: ${reminder.problem}. Ask the user for the time.` : "";
-      return `Added task "${title}"${input.dueDate ? ` (due ${input.dueDate})` : ""} — it's waiting for your confirmation in Plan.${note}`;
-    }
+async function startRun(uid: string, runId: string | undefined, goal: string, model: string): Promise<AssistantRun> {
+  const existing = runId ? await getRun(uid, runId) : null;
+  const run = existing || newRun(uid, goal, TOOLS_VERSION);
+  run.versions.model = model;
+  if (run.state === "awaiting_choice" || run.state === "completed") run.state = "working";
+  return run;
+}
 
-    case "complete_task": {
-      const q = String(input.title || "").trim().toLowerCase();
-      if (!q) return "I couldn't tell which task to complete.";
-      const existing = await listItems<any>(uid, "tasks");
-      // Fuzzy matching completed the WRONG task when several titles overlapped.
-      // Only act on an unambiguous match; otherwise ask instead of guessing.
-      const matches = existing.filter(
-        (t: any) => t.status !== "completed" && String(t.title || "").toLowerCase().includes(q)
-      );
-      if (matches.length === 0) return `I couldn't find an open task matching "${input.title}".`;
-      if (matches.length > 1) return `A few tasks match "${input.title}": ${matches.slice(0, 3).map((t: any) => `"${t.title}"`).join(", ")}. Which one did you mean?`;
-      const match = matches[0];
-      const { setTaskDone } = await import("./taskActions");
-      await setTaskDone(match, true);
-      return `Marked "${match.title}" complete.`;
-    }
-
-    case "add_calendar_event": {
-      const title = String(input.title || "").trim();
-      const date = String(input.date || "").trim();
-      if (!title || !date) return "I couldn't add that event — it needs a title and a date.";
-      const existing = ((await loadData(uid, "calendar"))?.events as any[]) || [];
-      const event = {
-        id: crypto.randomUUID(),
-        title,
-        date,
-        source: "manual",
-        allDay: !input.time,
-        ...(input.time ? { time: String(input.time) } : {}),
-        ...(input.location ? { location: String(input.location) } : {}),
-      };
-      await saveData(uid, "calendar", { events: [...existing, event] });
-      await bus.publish("plan.calendar.event.added", event, { userId: uid, source: "cleo" }).catch(() => {});
-      return `Added "${title}" to the calendar on ${date}${input.time ? ` at ${input.time}` : ""}.`;
-    }
-
-    default:
-      return `Unknown action "${name}".`;
+function lastUserText(messages: AgentMessage[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === "user" && typeof messages[i].content === "string") return messages[i].content as string;
   }
+  return "";
+}
+
+// What this turn produced for the screen: the newest choice set, proposals
+// and done actions created during the turn.
+function turnExtras(run: AssistantRun, choicesBefore: number, proposalsBefore: number, doneBefore: number): AgentTurnExtras {
+  return {
+    runId: run.id,
+    choices: run.choices.length > choicesBefore ? run.choices[run.choices.length - 1] : undefined,
+    proposals: run.proposals.slice(proposalsBefore),
+    done: run.done.slice(doneBefore),
+  };
 }
 
 async function getIdToken(): Promise<string | null> {
@@ -182,25 +79,73 @@ async function getIdToken(): Promise<string | null> {
 }
 
 // ─── The agent loop ─────────────────────────────────────────────
-// Returns text + a list of actions taken. On a non-OK response, throws so the
-// orchestrator can fall back to single-shot chat. An empty text with no tools
-// signals "nothing handled" so the caller can also fall back.
+// One loop for both transports. Each tool call goes through the pipeline
+// (validate → rung → run now or propose). Returns text + what happened; on a
+// non-OK response throws so the orchestrator can fall back to plain chat.
+type ModelCall = (convo: AgentMessage[]) => Promise<{ content: any[]; stopReason: string | null }>;
+
+interface LoopParams { uid: string; messages: AgentMessage[]; model?: string; runId?: string }
+
+async function agentLoop(params: LoopParams, callModel: ModelCall): Promise<AgentResult> {
+  const convo: AgentMessage[] = params.messages.map((m) => ({ role: m.role, content: m.content }));
+  // Anthropic requires the first message to be a user turn.
+  while (convo.length && convo[0].role !== "user") convo.shift();
+  const model = params.model || AI.SONNET;
+  const run = await startRun(params.uid, params.runId, lastUserText(convo), model);
+  const before = [run.choices.length, run.proposals.length, run.done.length] as const;
+  const actions: string[] = [];
+  let usedTools = false;
+  const finish = async (text: string): Promise<AgentResult> => {
+    if (usedTools) await saveRun(run);
+    const extras = turnExtras(run, ...before);
+    const hasCards = !!extras.choices || extras.proposals.length > 0 || extras.done.length > 0;
+    return { text, actions, usedTools, ...(usedTools || hasCards ? { extras } : {}) };
+  };
+
+  for (let i = 0; i < MAX_ITERS; i++) {
+    const t0 = Date.now();
+    let reply: { content: any[]; stopReason: string | null };
+    try { reply = await callModel(convo); }
+    catch (e) { trace(run, { kind: "error", name: "model", note: (e as Error)?.message }); if (usedTools) await saveRun(run); throw e; }
+    trace(run, { kind: "model", name: model, ms: Date.now() - t0, status: reply.stopReason || "" });
+    const content = reply.content;
+    // Record the assistant turn verbatim (text, thinking and tool_use blocks).
+    convo.push({ role: "assistant", content });
+
+    const toolUses = content.filter((b: any) => b?.type === "tool_use");
+    if (reply.stopReason !== "tool_use" || toolUses.length === 0) {
+      return finish(content.filter((b: any) => b?.type === "text").map((b: any) => b.text).join(""));
+    }
+
+    usedTools = true;
+    run.state = "working";
+    const toolResults = [];
+    for (const tu of toolUses) {
+      const r = await runToolCall(run, params.uid, tu.name, tu.input || {});
+      if (!getToolReadOnly(tu.name)) actions.push(r.text);
+      toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: r.text });
+    }
+    convo.push({ role: "user", content: toolResults });
+  }
+
+  // Ran out of iterations: say what happened rather than "done".
+  return finish(actions.length
+    ? "Here's where I got to. Tap a card below, or tell me what to change."
+    : "I started on that but need a bit more detail to finish. Can you tell me the specifics?");
+}
+
+const getToolReadOnly = (name: string) => !!getTool(name)?.readOnly;
+
 export async function runCleoAgent(params: {
   uid: string;
   system: string;
   messages: AgentMessage[];
   model?: string;
+  runId?: string;
 }): Promise<AgentResult> {
   const idToken = await getIdToken();
   if (!idToken) throw new Error("not authenticated");
-
-  const convo: AgentMessage[] = params.messages.map((m) => ({ role: m.role, content: m.content }));
-  // Anthropic requires the first message to be a user turn.
-  while (convo.length && convo[0].role !== "user") convo.shift();
-  const actions: string[] = [];
-  let usedTools = false;
-
-  for (let i = 0; i < MAX_ITERS; i++) {
+  return agentLoop(params, async (convo) => {
     const res = await fetch("/api/claude", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
@@ -215,46 +160,13 @@ export async function runCleoAgent(params: {
       }),
       signal: timeoutSignal(60_000),   // never leave Cleo "thinking" forever
     });
-
     if (res.status === 429) throw new Error(await limitReached(res));
     if (!res.ok) throw new Error(`agent_http_${res.status}`);
-
     const data = await res.json();
     // Server crisis backstop: the model wasn't called (see api/_lib/crisis.js).
     if (data?.crisis) throw new Error("crisis_detected");
-    const content: any[] = Array.isArray(data.content) ? data.content : [];
-    // Record the assistant turn verbatim (text + any tool_use blocks).
-    convo.push({ role: "assistant", content });
-
-    const toolUses = content.filter((b) => b?.type === "tool_use");
-    if (data.stop_reason !== "tool_use" || toolUses.length === 0) {
-      const text = content.filter((b) => b?.type === "text").map((b) => b.text).join("");
-      return { text, actions, usedTools };
-    }
-
-    usedTools = true;
-    const toolResults = [];
-    for (const tu of toolUses) {
-      let result: string;
-      try {
-        result = await executeTool(params.uid, tu.name, (tu.input as Record<string, unknown>) || {});
-      } catch (e: any) {
-        result = `That action failed: ${e?.message || "unknown error"}.`;
-      }
-      actions.push(result);
-      toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: result });
-    }
-    convo.push({ role: "user", content: toolResults });
-  }
-
-  // Ran out of iterations — return what we did with a gentle close.
-  return {
-    text: actions.length
-      ? `Done — ${actions.join(" ")}`
-      : "I started on that but need a bit more detail to finish — can you confirm the specifics?",
-    actions,
-    usedTools,
-  };
+    return { content: Array.isArray(data.content) ? data.content : [], stopReason: data.stop_reason || null };
+  });
 }
 
 // ─── Streaming variant ──────────────────────────────────────────
@@ -332,35 +244,11 @@ async function streamClaude(params: {
 }
 
 export async function runCleoAgentStreaming(params: {
-  uid: string; system: string; messages: AgentMessage[]; model?: string; onToken: (t: string) => void;
+  uid: string; system: string; messages: AgentMessage[]; model?: string; onToken: (t: string) => void; runId?: string;
 }): Promise<AgentResult> {
   const idToken = await getIdToken();
   if (!idToken) throw new Error("not authenticated");
-  const convo: AgentMessage[] = params.messages.map((m) => ({ role: m.role, content: m.content }));
-  while (convo.length && convo[0].role !== "user") convo.shift();
-  const actions: string[] = [];
-  let usedTools = false;
-
-  for (let i = 0; i < MAX_ITERS; i++) {
-    const { content, stopReason } = await streamClaude({
-      idToken, system: params.system, model: params.model || AI.SONNET, messages: convo, onToken: params.onToken,
-    });
-    convo.push({ role: "assistant", content });
-    const toolUses = content.filter((b: any) => b?.type === "tool_use");
-    if (stopReason !== "tool_use" || toolUses.length === 0) {
-      const text = content.filter((b: any) => b?.type === "text").map(b => b.text).join("");
-      return { text, actions, usedTools };
-    }
-    usedTools = true;
-    const toolResults = [];
-    for (const tu of toolUses) {
-      let result: string;
-      try { result = await executeTool(params.uid, tu.name, (tu.input as Record<string, unknown>) || {}); }
-      catch (e: any) { result = `That action failed: ${e?.message || "unknown error"}.`; }
-      actions.push(result);
-      toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: result });
-    }
-    convo.push({ role: "user", content: toolResults });
-  }
-  return { text: actions.length ? `Done — ${actions.join(" ")}` : "I started on that but need a bit more detail to finish.", actions, usedTools };
+  return agentLoop(params, (convo) => streamClaude({
+    idToken, system: params.system, model: params.model || AI.SONNET, messages: convo, onToken: params.onToken,
+  }));
 }

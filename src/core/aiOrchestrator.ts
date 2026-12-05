@@ -15,6 +15,9 @@
 import { ai, aiJSON, type Feature } from "./ai";
 import type { JsonSchema } from "./aiSchema";
 import { runCleoAgent, runCleoAgentStreaming } from "./cleoAgent";
+import type { AgentTurnExtras } from "./cleo/types";
+import { CLEO_BASE, isGoalRequest, agentActionsPrompt } from "./cleo/prompt";
+export { isGoalRequest };
 import { AI, FLAGS } from "../config";
 import { extractFactsFromConversation } from "./memory";
 import { bus }                       from "./events";
@@ -69,6 +72,7 @@ export interface OrchestratorRequest {
     allowMemoryWriteback?: boolean;
     contextDepth?: "light" | "full";  // light = fast, full = cross-module
     onToken?: (t: string) => void;    // when set, Cleo's reply streams token-by-token
+    runId?: string;                   // continue an assistant run (a choice she tapped, a follow-up)
   };
 }
 
@@ -83,6 +87,7 @@ export interface OrchestratorResponse {
   assumptions: string[];      // stated when data was missing
   fallbackUsed: boolean;
   error?: string;
+  agent?: AgentTurnExtras;    // cards for this turn: choices, proposals, done actions
 }
 
 export interface IntentClassification {
@@ -241,24 +246,7 @@ export function classifyIntentLocally(message: string, sourceModule: SourceModul
 // SYSTEM PROMPTS
 // ═══════════════════════════════════════════════════════════════════
 
-const NORA_BASE = `You are Cleo, the AI household intelligence assistant inside HerNest.
-
-You help families reduce mental load, coordinate household life, understand finances, plan ahead, and make better decisions.
-
-Your voice is warm, calm, direct, emotionally aware, and non-judgmental.
-
-You must always:
-- Validate emotional state before solving when the user sounds stressed
-- Avoid shame, fear, or alarmist language
-- Explain recommendations clearly
-- State assumptions when data is incomplete
-- Only state facts about her family, schedule, tasks, bills or money that appear in HOUSEHOLD CONTEXT or this conversation. If it isn't there, say you don't have that yet. Never guess names, dates, times or amounts
-- Change things in the app (add a task or reminder, add a calendar event, mark something done) only by calling a tool, when tools are available in this conversation. If you didn't call one, never say you added, scheduled, completed or will remind her; tell her where to do it in the app instead
-- Don't offer generic parenting or self-care advice, or ask her to log or track things in the app, unless she asks
-- Use plain language and focus on practical next steps
-- Sound consistent whether you're answering from the home screen, finances, or wellness
-
-You are not a bank, lender, tax advisor, therapist, medical professional, or legal advisor.`;
+const NORA_BASE = CLEO_BASE;
 
 const CFO_SYSTEM = `${NORA_BASE}
 
@@ -446,7 +434,8 @@ export async function orchestrate(req: OrchestratorRequest): Promise<Orchestrato
 
   // Cleo's tool loop handles chat and task requests ("remind me at 3pm"), so
   // tasks and reminders are really added instead of only suggested.
-  const viaAgent = !requireJson && FLAGS.CLEO_AGENT && (classification.feature === "cleo_chat" || classification.intent === "task_creation");
+  const goal = isGoalRequest(userMessage) || !!req.options?.runId;
+  const viaAgent = !requireJson && FLAGS.CLEO_AGENT && (goal || classification.feature === "cleo_chat" || classification.intent === "task_creation");
   const systemPrompt = `${buildSystemPrompt(classification, { agent: viaAgent })}
 
 === HOUSEHOLD CONTEXT ===
@@ -461,6 +450,7 @@ ${stateAddendum}`;
   let text = "";
   let parsed: unknown = undefined;
   let fallbackUsed = false;
+  let agentExtras: AgentTurnExtras | undefined;
 
   // Single-shot chat call, used directly and as the agent's fallback.
   const singleShotChat = async () => {
@@ -491,20 +481,21 @@ ${stateAddendum}`;
       const nowStr = new Date().toLocaleString("en-US", { weekday: "long", hour: "numeric", minute: "2-digit" });
       const agentSystem = `${systemPrompt}
 
-=== ACTIONS YOU CAN TAKE ===
-Today is ${todayStr} (${nowStr} now). You can act in the app using tools: add_task, complete_task, add_calendar_event. When the user asks you to add/note/remind, schedule/book, or mark something done, CALL THE TOOL — don't just say you will. Resolve relative dates like "tomorrow" to YYYY-MM-DD using today's date. When the user asks to be reminded at a time ("remind me at 3pm", "tomorrow morning"), pass remindAt to add_task and then say exactly when you'll remind them. After acting, confirm briefly and warmly. For anything that isn't an action request, just answer normally.`;
+${agentActionsPrompt(todayStr, nowStr, Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
       const agentHistory = conversationHistory
         .filter((m) => m.role === "user" || m.role === "assistant")
         .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
       const agentMessages = [...agentHistory, { role: "user" as const, content: userMessage }];
       // Model routing: heavy reasoning → Sonnet; everyday chat & actions → Haiku (faster).
-      const heavy = classification.intent === "financial_analysis" || classification.intent === "emotional_support";
+      const heavy = goal || classification.intent === "financial_analysis" || classification.intent === "emotional_support";
       const cleoModel = heavy ? AI.SONNET : AI.HAIKU;
       try {
         const agentRes = (onToken && FLAGS.CLEO_STREAMING)
-          ? await runCleoAgentStreaming({ uid: userId, system: agentSystem, messages: agentMessages, model: cleoModel, onToken })
-          : await runCleoAgent({ uid: userId, system: agentSystem, messages: agentMessages, model: cleoModel });
+          ? await runCleoAgentStreaming({ uid: userId, system: agentSystem, messages: agentMessages, model: cleoModel, onToken, runId: req.options?.runId })
+          : await runCleoAgent({ uid: userId, system: agentSystem, messages: agentMessages, model: cleoModel, runId: req.options?.runId });
+        agentExtras = agentRes.extras;
         if (agentRes.text) text = agentRes.text;
+        else if (agentExtras && (agentExtras.choices || agentExtras.proposals.length || agentExtras.done.length)) text = agentExtras.choices?.prompt || "Here's what I've got.";
         else await singleShotChat();
       } catch (e) {
         console.warn("[Orchestrator] Cleo agent failed, falling back to chat:", e);
@@ -569,6 +560,7 @@ Today is ${todayStr} (${nowStr} now). You can act in the app using tools: add_ta
     modelUsed: feature,
     text,
     parsed,
+    ...(agentExtras ? { agent: agentExtras } : {}),
     contextModules: modules,
     assumptions,
     fallbackUsed,
@@ -616,4 +608,25 @@ export async function askCleoStreaming(
     options: { allowMemoryWriteback: true, contextDepth: "full", onToken },
   });
   return result.text;
+}
+
+// Chat screen: the reply plus this turn's cards (choices, proposals, done
+// actions with Undo). runId continues an assistant run, e.g. after she taps
+// one of the options Cleo offered.
+export async function askCleoTurn(
+  userId: string,
+  profile: Record<string, unknown>,
+  message: string,
+  history: { role: "user" | "assistant"; content: string }[],
+  opts: { onToken?: (t: string) => void; runId?: string } = {}
+): Promise<{ text: string; agent?: AgentTurnExtras }> {
+  const result = await orchestrate({
+    userId,
+    profile,
+    sourceModule: "cleo",
+    userMessage: message,
+    conversationHistory: history,
+    options: { allowMemoryWriteback: true, contextDepth: "full", onToken: opts.onToken, runId: opts.runId },
+  });
+  return { text: result.text, agent: result.agent };
 }

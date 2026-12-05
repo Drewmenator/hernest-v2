@@ -6,7 +6,9 @@ import { todayLocal } from "../../core/dateAwareness";
 import { Spinner, CleoActionCard, GlowCard, Headline, Detail } from "../../shared/components";
 import { Target, HeartHandshake, Wallet, CalendarDays, MessageCircleHeart, SquarePen, ThumbsUp, ThumbsDown } from "lucide-react";
 import { SparkleIcon, MicIcon, ArrowUpIcon, StopIcon } from "../../shared/components/Icons";
-import { askCleo, askCleoStreaming } from "../../core/aiOrchestrator";
+import { askCleoTurn } from "../../core/aiOrchestrator";
+import type { AgentTurnExtras } from "../../core/cleo/types";
+import { CleoAgentCards } from "./CleoAgentCards";
 import { FLAGS } from "../../config";
 import { bus } from "../../core/events";
 import { saveData, loadData } from "../../core/firebase";
@@ -16,7 +18,7 @@ import { CLEO_PREFILL_KEY } from "../../shared/utils/openCleo";
 import { MemorySuggestionCard } from "./MemorySuggestionCard";
 import type { HouseholdMemory } from "../../core/memoryServiceV2";
 
-interface Msg { role: "user"|"assistant"; content: string; type?: "text"|"task-suggestion"|"crisis"; tasks?: ExtractedTask[]; }
+interface Msg { role: "user"|"assistant"; content: string; type?: "text"|"task-suggestion"|"crisis"; tasks?: ExtractedTask[]; agent?: AgentTurnExtras; }
 interface ExtractedTask { id: string; title: string; category: string; dueDate?: string; confidence: number; }
 
 import { crisisReply } from "../../core/crisis";
@@ -276,7 +278,22 @@ export function CleoScreen() {
     } catch (e) { console.warn("[Cleo] session save failed:", e); }
   };
 
-  const send = async (text?: string) => {
+  // A run still waiting on her (a choice not yet tapped, a card not yet
+  // answered) continues with her next message instead of starting over.
+  const openRunId = (): string | undefined => {
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const a = msgs[i].agent;
+      if (!a) continue;
+      const waiting = (a.choices && !a.choices.chosenId) || a.proposals.some(p => p.state === "pending" || p.state === "failed");
+      return waiting ? a.runId : undefined;
+    }
+    return undefined;
+  };
+
+  const updateAgent = (index: number, next: AgentTurnExtras) =>
+    setMsgs(p => p.map((m, i) => (i === index ? { ...m, agent: next } : m)));
+
+  const send = async (text?: string, opts: { modelText?: string; runId?: string } = {}) => {
     const msg = (text || input).trim();
     if (!msg || loading || !user?.uid) return;
 
@@ -318,18 +335,23 @@ export function CleoScreen() {
       });
 
       const streaming = FLAGS.CLEO_STREAMING;
+      const runId = opts.runId || openRunId();
       let cleoText = "";
+      let agent: AgentTurnExtras | undefined;
       if (streaming) {
         // Live placeholder the tokens flow into; never show raw TASKS_JSON.
         setMsgs(p => [...p, { role: "assistant", type: "text", content: "" }]);
         let buf = "";
-        cleoText = await askCleoStreaming(
-          user.uid, (profile || {}) as Record<string, unknown>, msg, history,
-          (tok) => { buf += tok; updateLastAssistant(buf.split("TASKS_JSON:")[0]); }
+        const r = await askCleoTurn(
+          user.uid, (profile || {}) as Record<string, unknown>, opts.modelText || msg, history,
+          { runId, onToken: (tok) => { buf += tok; updateLastAssistant(buf.split("TASKS_JSON:")[0]); } }
         );
-        if (!cleoText) cleoText = buf;
+        cleoText = r.text || buf;
+        agent = r.agent;
       } else {
-        cleoText = await askCleo(user.uid, (profile || {}) as Record<string, unknown>, msg, history);
+        const r = await askCleoTurn(user.uid, (profile || {}) as Record<string, unknown>, opts.modelText || msg, history, { runId });
+        cleoText = r.text;
+        agent = r.agent;
       }
       const result = { text: cleoText, error: null };
 
@@ -357,6 +379,7 @@ export function CleoScreen() {
           ? `${responseText}\n\nI found ${extracted.length} task${extracted.length>1?"s":""} in that:\n${extracted.map((t,i)=>`${i+1}. ${t.title}${t.dueDate?` (by ${t.dueDate})`:""}${t.category?` · ${t.category}`:""}`).join("\n")}\n\nShall I add ${extracted.length>1?"these":"this"} to your plan?`
           : responseText,
         tasks: extracted.length > 0 ? extracted : undefined,
+        ...(agent ? { agent } : {}),
       };
 
       // When streaming, swap the live placeholder for the finalized message
@@ -487,6 +510,17 @@ export function CleoScreen() {
                   );
                 })}
               </div>
+
+              {m.agent && user?.uid && (
+                <CleoAgentCards uid={user.uid} extras={m.agent} disabled={loading}
+                  onChange={next => updateAgent(i, next)}
+                  onChoose={(o, runId) => send(o.label, {
+                    runId,
+                    modelText: o.placeId
+                      ? `I'll take ${o.label}${o.detail ? ` (${o.detail})` : ""}. placeId: ${o.placeId}`
+                      : `I'll take: ${o.label}`,
+                  })} />
+              )}
 
               {m.role==="assistant" && !crisis && i < msgs.length-1 && (
                 <div style={{ display:"flex", gap:4 }}>

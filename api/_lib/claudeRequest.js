@@ -31,9 +31,16 @@ export const FEATURES = {
   bill_parse:        { tier: "haiku",  maxTokens: 1000 },
 };
 
-// Tools the Cleo agent may call (src/core/cleoAgent.ts TOOLS). Only cleo_chat
-// may send tools at all.
-export const ALLOWED_TOOLS = ["add_task", "complete_task", "add_calendar_event"];
+// Tools the Cleo agent may call: the model-facing tools in the registry
+// (src/core/cleo/tools/index.ts; src/core/cleo/registry.test.ts keeps the two
+// in step). add_calendar_event stays allowed for one release so an app still
+// running the old bundle keeps working. Only cleo_chat may send tools at all.
+export const ALLOWED_TOOLS = [
+  "add_task", "complete_task",
+  "get_events", "create_calendar_event",
+  "search_places", "present_choices",
+  "add_calendar_event",
+];
 
 // Thinking counts against max_tokens, so the answer cap gets this headroom on
 // top; otherwise a long think could cut the answer off mid-sentence.
