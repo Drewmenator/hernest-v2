@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modern Warmth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet">
+<style>
+/* ═══ Modern Warmth tokens (proposed theme.ts values) ═══ */
+:root {
+  --ivory: #F8F6F2; --surface: #FFFFFF; --ink: #282437; --ink-2: #5E5A6E; --ink-3: #8D899B; --line: #ECE8E1;
+  --cleo: #6E5BB2; --cleo-strong: #5A479E; --cleo-soft: #EEEAF8;
+  --sage: #DDEEE5; --sage-ink: #24613F;
+  --peach: #FAE7DC; --peach-ink: #8A4320;
+  --blue: #E6EDF9; --blue-ink: #2D4F8C;
+  --danger: #B3261E; --danger-soft: #FBE9E7;
+  --r-card: 18px; --r-btn: 13px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #E8E5DF; font-family: "DM Sans", system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; padding: 36px 20px 100px; }
+.doc { max-width: 1320px; margin: 0 auto; }
+.doc > h1 { font-size: 34px; font-weight: 800; letter-spacing: -0.03em; }
+.lede { font-size: 16px; color: var(--ink-2); line-height: 1.55; max-width: 760px; margin: 8px 0 32px; }
+.doc h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin: 48px 0 6px; }
+.doc .note { font-size: 15px; color: var(--ink-2); line-height: 1.55; max-width: 780px; margin-bottom: 18px; }
+
+/* swatches + rules */
+.swatches { display: flex; gap: 12px; flex-wrap: wrap; }
+.sw { width: 150px; border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.sw .c { height: 72px; }
+.sw .l { padding: 10px 12px; font-size: 13px; font-weight: 700; }
+.sw .l span { display: block; font-weight: 500; color: var(--ink-3); margin-top: 2px; }
+.type { background: #fff; border-radius: 18px; padding: 20px 22px; margin-top: 14px; max-width: 780px; }
+.type div + div { margin-top: 10px; }
+table { border-collapse: collapse; background: #fff; border-radius: 16px; overflow: hidden; font-size: 14.5px; width: 100%; max-width: 980px; }
+th, td { text-align: left; padding: 11px 14px; vertical-align: top; line-height: 1.45; }
+th { background: #F3F0EA; font-weight: 700; font-size: 13px; color: var(--ink-2); }
+tr + tr td { border-top: 1px solid var(--line); }
+td code { font-size: 13px; background: #F3F0EA; padding: 1px 6px; border-radius: 6px; }
+
+/* device frames */
+.devices { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; }
+.dev-cap { font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 0 0 10px 12px; }
+.phone { position: relative; overflow: hidden; border-radius: 44px; background: var(--ivory); box-shadow: 0 22px 54px rgba(40,36,55,.16), 0 0 0 9px #17151F; margin: 9px; }
+.phone.se { border-radius: 30px; }
+.phone .scr { position: absolute; inset: 0; overflow: hidden; padding: 0 var(--s4); }
+.phone .status { height: 50px; display: flex; justify-content: space-between; align-items: center; padding: 6px 14px 0; font-size: 15px; font-weight: 700; }
+.phone.se .status { height: 24px; padding-top: 2px; font-size: 13px; }
+.island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 118px; height: 33px; border-radius: 20px; background: #000; z-index: 9; }
+.phone.se .island { display: none; }
+
+/* tab bar: fixed position, safe area aware */
+.tabbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 8; display: flex; padding: 7px 4px 0; height: 83px;
+  background: rgba(248,246,242,.86); backdrop-filter: blur(22px) saturate(170%); -webkit-backdrop-filter: blur(22px) saturate(170%); border-top: 1px solid rgba(40,36,55,.07); }
+.phone.se .tabbar { height: 56px; }
+.tab { flex: 1; min-height: 44px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.tab svg { width: 25px; height: 25px; }
+.tab.on { color: var(--cleo); font-weight: 700; }
+
+/* screen type scale */
+.kicker { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.title { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.08; margin-top: 4px; }
+.phone.se .title { font-size: 28px; }
+.subtitle { font-size: 16px; color: var(--ink-2); margin-top: 4px; }
+.h3 { font-size: 18px; font-weight: 800; letter-spacing: -0.015em; }
+.sec { display: flex; justify-content: space-between; align-items: center; margin: var(--s6) 2px var(--s2); min-height: 32px; }
+.link { font-size: 15px; font-weight: 700; color: var(--cleo); min-height: 44px; display: inline-flex; align-items: center; }
+.sec .link { min-height: 32px; }
+
+/* components */
+.card { background: var(--surface); border-radius: var(--r-card); padding: 2px var(--s4); box-shadow: 0 1px 2px rgba(40,36,55,.04), 0 6px 20px rgba(40,36,55,.05); }
+.row { display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: var(--s3) 0; }
+.row + .row { border-top: 1px solid var(--line); }
+.row .t { font-size: 16px; font-weight: 700; letter-spacing: -0.005em; }
+.row .m { font-size: 14px; color: var(--ink-2); margin-top: 2px; }
+.grow { flex: 1; min-width: 0; }
+.check { width: 26px; height: 26px; border-radius: 9px; border: 2px solid #D6D1C8; flex: none; }
+.check.done { background: var(--sage-ink); border-color: var(--sage-ink); display: grid; place-items: center; }
+.btn { font-family: inherit; font-size: 15px; font-weight: 700; border: none; border-radius: var(--r-btn); min-height: 44px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.btn.primary { background: var(--cleo); color: #fff; }
+.btn.ink { background: var(--ink); color: #fff; }
+.btn.soft { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.btn.sm { min-height: 36px; font-size: 14px; padding: 0 13px; border-radius: 11px; }
+.status-chip { font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 99px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.chip-unpaid { background: var(--peach); color: var(--peach-ink); }
+.chip-auto { background: var(--blue); color: var(--blue-ink); }
+.chip-paid { background: var(--sage); color: var(--sage-ink); }
+.chip-overdue { background: var(--danger-soft); color: var(--danger); }
+
+/* Cleo briefing */
+.brief { margin-top: var(--s5); border-radius: 22px; padding: var(--s5); background: var(--cleo); color: #fff; position: relative; overflow: hidden; }
+.brief::after { content: ""; position: absolute; right: -50px; top: -60px; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), transparent 65%); }
+.brief .who { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: rgba(255,255,255,.9); }
+.brief .who i { width: 26px; height: 26px; border-radius: 9px; background: rgba(255,255,255,.18); display: grid; place-items: center; }
+.brief p { font-size: 17px; line-height: 1.45; font-weight: 500; margin-top: var(--s2); position: relative; z-index: 1; }
+.brief .more { display: inline-flex; align-items: center; gap: 4px; margin-top: var(--s3); font-size: 15px; font-weight: 700; min-height: 32px; }
+
+/* quick actions */
+.actions { display: flex; gap: var(--s2); margin-top: var(--s3); }
+.qa { flex: 1; min-height: 52px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14.5px; font-weight: 700; }
+.qa svg { width: 18px; height: 18px; flex: none; }
+.qa.task { background: var(--blue); color: var(--blue-ink); }
+.qa.bill { background: var(--sage); color: var(--sage-ink); }
+.qa.cleo { background: var(--cleo-soft); color: var(--cleo-strong); }
+
+/* handled + space */
+.handled { background: var(--surface); border-radius: var(--r-card); padding: var(--s3) var(--s4); display: flex; align-items: center; gap: var(--s3); box-shadow: 0 1px 2px rgba(40,36,55,.04); }
+.av { width: 34px; height: 34px; border-radius: 50%; background: #4E7FD1; color: #fff; font-size: 14px; font-weight: 800; display: grid; place-items: center; flex: none; }
+.space { margin-top: var(--s3); background: var(--peach); color: var(--peach-ink); border-radius: var(--r-card); padding: var(--s4); }
+.space .t { font-size: 16px; font-weight: 800; color: #6E3417; }
+.space .m { font-size: 15px; line-height: 1.45; margin-top: 4px; }
+
+/* bills summary */
+.summary { margin-top: var(--s5); background: var(--sage); border-radius: 22px; padding: var(--s5); color: var(--sage-ink); }
+.summary .k { font-size: 15px; font-weight: 600; }
+.summary .v { font-size: 38px; font-weight: 800; letter-spacing: -0.035em; color: #163F28; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.phone.se .summary .v { font-size: 34px; }
+.amt { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+.bill-row { flex-wrap: wrap; }
+.bill-acts { width: 100%; display: flex; justify-content: flex-end; gap: 8px; margin-top: -2px; }
+
+/* states */
+.states { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+.state { background: var(--ivory); border-radius: 22px; padding: 18px 16px; }
+.state > .cap { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 12px; }
+.empty { text-align: center; padding: 22px 10px 8px; }
+.empty .ic { width: 56px; height: 56px; border-radius: 18px; background: var(--sage); display: grid; place-items: center; margin: 0 auto 12px; }
+.empty .t { font-size: 18px; font-weight: 800; }
+.empty .m { font-size: 15px; color: var(--ink-2); line-height: 1.45; margin: 6px auto 14px; max-width: 250px; }
+.sk { background: linear-gradient(90deg, #EEEAE3 0%, #F6F3EE 50%, #EEEAE3 100%); background-size: 200% 100%; animation: sh 1.4s ease-in-out infinite; border-radius: 8px; }
+@keyframes sh { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+.cleo-act { background: var(--surface); border-radius: 18px; padding: 12px 14px; box-shadow: inset 0 0 0 1.5px var(--cleo-soft); }
+.cleo-act + .cleo-act { margin-top: 10px; }
+.cleo-act .k { font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--cleo); display: flex; align-items: center; gap: 6px; }
+.cleo-act .t { font-size: 15.5px; font-weight: 700; margin-top: 6px; }
+.spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--cleo-soft); border-top-color: var(--cleo); animation: sp .8s linear infinite; }
+@keyframes sp { to { transform: rotate(360deg) } }
+.toast { background: var(--ink); color: #fff; border-radius: 16px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; }
+.toast b { color: #CFC5F2; margin-left: auto; font-weight: 800; }
+
+/* plan */
+.stage { background: #fff; border-radius: 18px; padding: 18px 20px; max-width: 980px; }
+.stage + .stage { margin-top: 12px; }
+.stage .hd { display: flex; gap: 12px; align-items: baseline; }
+.stage .n { width: 28px; height: 28px; border-radius: 9px; background: var(--cleo); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 14px; flex: none; }
+.stage h3 { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
+.stage p, .stage li { font-size: 15px; line-height: 1.55; color: #3E3A4E; }
+.stage ul { margin: 8px 0 0 58px; } .stage p { margin: 6px 0 0 40px; }
+.stage .ac { margin-top: 10px; margin-left: 40px; background: #F6F4EF; border-radius: 12px; padding: 10px 14px; }
+.stage .ac b { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.stage .ac ul { margin: 6px 0 0 18px; }
+</style>
+</head>
+<body>
+<div class="doc">
+
+<h1>Modern Warmth</h1>
+<p class="lede">HerNest 2.0's visual identity, using Today and Bills as the reference for every other screen. Friendly and clear like option C, restrained and polished like a premium lifestyle app. Everything here is a design reference; no app code has changed yet. Names and amounts are sample data.</p>
+
+<h2>1. Design rules</h2>
+<p class="note">One font family (DM Sans, already loaded by the app), six colors with fixed meanings, and a 4/8 spacing scale. Color never carries meaning alone: every status also has a written label.</p>
+<div class="swatches">
+  <div class="sw"><div class="c" style="background:#F8F6F2;box-shadow:inset 0 -1px 0 #E6E1D8"></div><div class="l">Ivory<span>#F8F6F2 · background</span></div></div>
+  <div class="sw"><div class="c" style="background:#282437"></div><div class="l">Ink<span>#282437 · text</span></div></div>
+  <div class="sw"><div class="c" style="background:#6E5BB2"></div><div class="l">Cleo<span>#6E5BB2 · Cleo, main action</span></div></div>
+  <div class="sw"><div class="c" style="background:#DDEEE5"></div><div class="l">Sage<span>#DDEEE5 · money</span></div></div>
+  <div class="sw"><div class="c" style="background:#FAE7DC"></div><div class="l">Peach<span>#FAE7DC · wellbeing</span></div></div>
+  <div class="sw"><div class="c" style="background:#E6EDF9"></div><div class="l">Powder blue<span>#E6EDF9 · tasks, plans</span></div></div>
+</div>
+<div class="type">
+  <div style="font-size:32px;font-weight:800;letter-spacing:-0.03em">Screen title · 32 / 800 / −3%</div>
+  <div style="font-size:18px;font-weight:800;letter-spacing:-0.015em">Section heading · 18 / 800</div>
+  <div style="font-size:16px;font-weight:700">Row title · 16 / 700</div>
+  <div style="font-size:16px;color:#5E5A6E">Body and Cleo's words · 16 to 17 / 400 to 500</div>
+  <div style="font-size:14px;color:#5E5A6E">Supporting detail · 14 / 400 (smallest text in the app is 13)</div>
+</div>
+
+<h2>2. Today</h2>
+<p class="note">Answers four questions in order: what matters today (Cleo's briefing), what needs me (tasks), what's already handled (partner's accepted tasks, kept small), and is there anything for me (shown only when Cleo has a real suggestion). Shown at iPhone SE, iPhone 15 and iPhone 15 Pro Max sizes; the tab bar stays put and the content scrolls under it.</p>
+<div class="devices" id="today"></div>
+
+<h2>3. Bills</h2>
+<p class="note">Built to be read in five seconds: what's due, what's paid, what needs action. <b>Autopay never means paid.</b> An autopay bill shows "Autopay scheduled" until the payment is confirmed; only a confirmed payment turns green with "Paid".</p>
+<div class="devices" id="bills"></div>
+
+<h2>4. States every screen needs</h2>
+<p class="note">Empty, loading, overdue, Cleo's three action states, and undo. These are built once as shared pieces and reused on all five tabs.</p>
+<div class="states">
+  <div class="state"><div class="cap">Empty</div>
+    <div class="empty"><div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#24613F" stroke-width="2"><rect x="3.5" y="6" width="17" height="12" rx="3"/><path d="M3.5 10h17"/></svg></div>
+    <div class="t">No bills yet</div><div class="m">Add the ones you pay each month and HerNest will remind you before they're due.</div>
+    <button class="btn primary">Add your first bill</button></div>
+  </div>
+  <div class="state"><div class="cap">Loading</div>
+    <div class="sk" style="height:14px;width:45%"></div><div class="sk" style="height:30px;width:70%;margin-top:10px"></div>
+    <div class="sk" style="height:120px;margin-top:18px;border-radius:22px"></div>
+    <div class="card" style="margin-top:14px">
+      <div class="row"><div class="sk" style="width:26px;height:26px;border-radius:9px"></div><div class="grow"><div class="sk" style="height:13px;width:70%"></div><div class="sk" style="height:11px;width:40%;margin-top:8px"></div></div></div>
+      <div class="row"><div class="sk" style="width:26px;height:26px;border-radius:9px"></div><div class="grow"><div class="sk" style="height:13px;width:55%"></div><div class="sk" style="height:11px;width:30%;margin-top:8px"></div></div></div>
+    </div>
+  </div>
+  <div class="state"><div class="cap">Overdue (label, not just color)</div>
+    <div class="card">
+      <div class="row bill-row"><div class="grow"><div class="t">Water</div><div class="m">Was due Monday</div></div><div><div class="amt">$64.20</div><div style="margin-top:4px"><span class="status-chip chip-overdue"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 1 21h22zm-1 7h2v6h-2zm0 8h2v2h-2z"/></svg>Overdue</span></div></div>
+        <div class="bill-acts"><button class="btn sm soft">Remind me tonight</button><button class="btn sm ink">Mark as paid</button></div></div>
+      <div class="row"><div class="grow"><div class="t">Electricity</div><div class="m">Paid Oct 20</div></div><div><div class="amt">$140.00</div><div style="margin-top:4px;text-align:right"><span class="status-chip chip-paid"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Paid</span></div></div></div>
+    </div>
+  </div>
+  <div class="state"><div class="cap">Cleo's actions</div>
+    <div class="cleo-act"><div class="k"><span class="spin"></span>Preparing</div><div class="t">Adding swim lessons to your plan…</div></div>
+    <div class="cleo-act"><div class="k">Waiting for your OK</div><div class="t">Add "Order groceries" every Monday at 8pm?</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm primary">Add it</button><button class="btn sm soft">Not now</button></div></div>
+    <div class="cleo-act" style="box-shadow:inset 0 0 0 1.5px var(--sage)"><div class="k" style="color:var(--sage-ink)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Done</div><div class="t">Added to Monday. You can change it in Plan.</div></div>
+  </div>
+  <div class="state"><div class="cap">Undo after an action</div>
+    <div class="toast">Rent marked as paid <b>Undo</b></div>
+    <p style="font-size:14px;color:var(--ink-2);line-height:1.5;margin-top:12px">Shown for about 5 seconds after marking a bill paid, completing a task or deleting something. Undo is the default; a confirm dialog only for things that can't be undone.</p>
+  </div>
+</div>
+
+<h2>5. Design-only implementation plan</h2>
+<p class="note">Built as reusable components so a change to a button, card or heading carries across all five tabs. One stage at a time; each stage keeps every existing feature working (bill reminders, Cleo actions, calendar sync, household sharing) and ends with screenshots at the three iPhone sizes for your sign-off before the next begins.</p>
+
+<div class="stage"><div class="hd"><span class="n">1</span><h3>Foundations</h3></div>
+  <p>New colors, type scale and spacing in <code>src/config/theme.ts</code>, keeping the old names working so nothing breaks while screens move over. Shared pieces in <code>src/shared/components</code>: Screen header, Section header, Card, List row, Button (primary, soft, ink), Status chip (Paid, Unpaid, Autopay scheduled, Overdue), Quick action, Empty state, Skeleton, Cleo action card, Undo toast. Tab bar restyled with safe-area padding.</p>
+  <div class="ac"><b>Done when</b><ul><li>Every new component appears on one internal preview page at SE, 15 and Pro Max sizes.</li><li>All touch targets are at least 44 × 44 points; text contrast meets WCAG AA; nothing smaller than 13 points.</li><li>Text grows with the iPhone text-size setting without overlapping.</li><li>Tests, typecheck, build and lint pass; no screen behaves differently.</li></ul></div></div>
+
+<div class="stage"><div class="hd"><span class="n">2</span><h3>Today</h3></div>
+  <p>Rebuilt from the shared components: greeting, Cleo's briefing with "View full briefing", quick actions, Needs your attention, Already handled (from accepted task ownership), and "A little space for you" only when Cleo has a real suggestion.</p>
+  <div class="ac"><b>Done when</b><ul><li>Matches section 2 at all three sizes, with sample and real data.</li><li>Empty days, a missing briefing and long names or task titles all look right.</li><li>Already handled stays to at most two rows; the space card disappears when there's nothing to suggest.</li></ul></div></div>
+
+<div class="stage"><div class="hd"><span class="n">3</span><h3>Bills</h3></div>
+  <p>Summary, Needs payment, Coming up, with written statuses. Mark as paid shows an Undo toast.</p>
+  <div class="ac"><b>Done when</b><ul><li>Totals come from real bill states; autopay is shown as scheduled, never as paid, until confirmed.</li><li>Overdue bills say "Overdue" in words; Mark as paid can be undone.</li><li>Reminders and the screenshot and text import still work.</li></ul></div></div>
+
+<div class="stage"><div class="hd"><span class="n">4</span><h3>Plan, Cleo and Me</h3></div>
+  <p>The same components applied to the remaining tabs: blue for plans, violet for Cleo, peach for wellbeing. Cleo's chat uses the action card states and the "Want me to remember that?" card.</p>
+  <div class="ac"><b>Done when</b><ul><li>No screen uses the old colors or the tiny all-caps labels.</li><li>Cleo's add-task, add-event and memory approvals all show preparing, waiting and done.</li></ul></div></div>
+
+<div class="stage"><div class="hd"><span class="n">5</span><h3>Check everything</h3></div>
+  <p>Accessibility, small screens, long text, empty states and a real pilot household's data, on a real iPhone and in the simulator.</p>
+  <div class="ac"><b>Done when</b><ul><li>VoiceOver reads every button clearly; reduced motion turns slides into fades.</li><li>Screenshots of all five tabs at three sizes are signed off.</li></ul></div></div>
+
+</div>
+
+<script>
+const IC = {
+  today: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8 3 10v9.5A1.5 1.5 0 0 0 4.5 21H9v-6h6v6h4.5a1.5 1.5 0 0 0 1.5-1.5V10z"/></svg>',
+  todayO: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3.5 4 10v9.5h5v-5.5h6v5.5h5V10z"/></svg>',
+  plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+  cleo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z"/></svg>',
+  bills: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3.5" y="6" width="17" height="12" rx="4"/><path d="M3.5 10h17"/></svg>',
+  billsF: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 9.5V9A3 3 0 0 1 6.5 6h11a3 3 0 0 1 3 3v.5zM3.5 11.5h17V15a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3z"/></svg>',
+  me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5"/></svg>',
+  spark: '<svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.6 6.4L21 11l-6.4 2.6L12 20l-2.6-6.4L3 11l6.4-2.6z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  cam: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+};
+const tabbar = (on) => `<div class="tabbar">
+  <div class="tab ${on==='today'?'on':''}">${on==='today'?IC.today:IC.todayO}Today</div>
+  <div class="tab">${IC.plan}Plan</div>
+  <div class="tab">${IC.cleo}Cleo</div>
+  <div class="tab ${on==='bills'?'on':''}">${on==='bills'?IC.billsF:IC.bills}Bills</div>
+  <div class="tab">${IC.me}Me</div></div>`;
+const status = `<div class="status"><span>9:41</span><span style="display:flex;gap:5px;align-items:center"><svg width="17" height="11" viewBox="0 0 18 11" fill="currentColor"><rect y="7" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="6" rx="1"/><rect x="10" y="2.5" width="3" height="8.5" rx="1"/><rect x="15" width="3" height="11" rx="1"/></svg><svg width="25" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="8" rx="2" fill="currentColor"/></svg></span></div>`;
+
+const today = `
+  <div class="kicker" style="margin-top:6px">Thursday, October 22</div>
+  <div class="title">Morning, Sarah ☀️</div>
+  <div class="subtitle">Let's make today a little easier.</div>
+  <div class="brief">
+    <div class="who"><i>${IC.spark}</i>Your briefing from Cleo</div>
+    <p>Soccer practice is at 5 PM, the electricity bill is due tomorrow, and Daniel has pickup covered. Two things need you.</p>
+    <div class="more">View full briefing <span aria-hidden="true">›</span></div>
+  </div>
+  <div class="actions">
+    <div class="qa task">${IC.plus}Add task</div>
+    <div class="qa bill">${IC.plus}Add bill</div>
+    <div class="qa cleo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.6 6.4L21 11l-6.4 2.6L12 20l-2.6-6.4L3 11l6.4-2.6z"/></svg>Ask Cleo</div>
+  </div>
+  <div class="sec"><span class="h3">Needs your attention</span><span class="link">See all</span></div>
+  <div class="card">
+    <div class="row"><span class="check"></span><div class="grow"><div class="t">Sign Mia's field trip form</div><div class="m">Due today</div></div></div>
+    <div class="row"><span class="check"></span><div class="grow"><div class="t">Order groceries for pickup</div><div class="m">Today</div></div></div>
+  </div>
+  <div class="sec"><span class="h3">Already handled</span></div>
+  <div class="handled"><div class="av">D</div><div class="grow"><div style="font-size:15.5px;font-weight:700">School pickup</div><div style="font-size:14px;color:var(--ink-2);margin-top:1px">Daniel confirmed he's handling it</div></div><span class="status-chip chip-paid"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Handled</span></div>
+  <div class="space"><div class="t">A little space for you</div><div class="m">You've got a free hour this afternoon. Want to keep it for yourself?</div><div class="link" style="color:#8A4320">Ask Cleo to help ›</div></div>
+  <div style="height:110px"></div>`;
+
+const bills = `
+  <div class="title" style="margin-top:8px">Bills</div>
+  <div class="summary">
+    <div class="k">Due in the next 7 days</div>
+    <div class="v">$2,290.00</div>
+    <div class="k" style="font-weight:500">2 bills coming up · 1 on autopay</div>
+  </div>
+  <div class="actions">
+    <div class="qa bill" style="background:var(--ink);color:#fff">${IC.plus}Add bill</div>
+    <div class="qa" style="background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)">${IC.cam}From a photo</div>
+  </div>
+  <div class="sec"><span class="h3">Needs payment</span></div>
+  <div class="card">
+    <div class="row bill-row"><div class="grow"><div class="t">Rent</div><div class="m">Due Friday</div></div><div><div class="amt">$2,150.00</div><div style="margin-top:4px;text-align:right"><span class="status-chip chip-unpaid">Unpaid</span></div></div>
+      <div class="bill-acts"><button class="btn sm ink">Mark as paid</button></div></div>
+    <div class="row"><div class="grow"><div class="t">Electricity</div><div class="m">Due today</div></div><div><div class="amt">$140.00</div><div style="margin-top:4px;text-align:right"><span class="status-chip chip-auto"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v4h-4"/></svg>Autopay scheduled</span></div></div></div>
+  </div>
+  <div class="sec"><span class="h3">Coming up</span></div>
+  <div class="card">
+    <div class="row"><div class="grow"><div class="t">Netflix</div><div class="m">In 14 days</div></div><div><div class="amt">$15.49</div><div style="margin-top:4px;text-align:right"><span class="status-chip chip-auto">Autopay</span></div></div></div>
+    <div class="row"><div class="grow"><div class="t">Car insurance</div><div class="m">In 20 days</div></div><div class="amt">$612.00</div></div>
+  </div>
+  <div class="sec"><span class="h3">Paid this month</span><span class="link">See all</span></div>
+  <div class="card">
+    <div class="row"><div class="grow"><div class="t">Phone</div><div class="m">Paid Oct 15</div></div><div><div class="amt">$85.00</div><div style="margin-top:4px;text-align:right"><span class="status-chip chip-paid"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Paid</span></div></div></div>
+  </div>
+  <div style="height:110px"></div>`;
+
+const DEVICES = [
+  { cls: 'se', name: 'iPhone SE · 375 × 667', w: 375, h: 667 },
+  { cls: '', name: 'iPhone 15 · 393 × 852', w: 393, h: 852 },
+  { cls: '', name: 'iPhone 15 Pro Max · 430 × 932', w: 430, h: 932 },
+];
+function render(id, content, tab) {
+  document.getElementById(id).innerHTML = DEVICES.map(d => `
+    <div><div class="dev-cap">${d.name}</div>
+    <div class="phone ${d.cls}" style="width:${d.w}px;height:${d.h}px">
+      <div class="island"></div>
+      <div class="scr">${status}${content}</div>
+      ${tabbar(tab)}
+    </div></div>`).join('');
+}
+render('today', today, 'today');
+render('bills', bills, 'bills');
+</script>
+</body>
+</html>
