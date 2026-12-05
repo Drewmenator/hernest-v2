@@ -7,6 +7,7 @@
 //   listItems / subscribeItems   read (subscribe = live, both phones)
 //   createItem / updateItem      write one item / some fields of one item
 //   mutateItem                   read-decide-write in a transaction
+//   mutateItems                  the same for several items, all or nothing
 //   removeItem                   delete one item
 //
 // Before the first read or write of a kind, the old list doc is copied into
@@ -16,7 +17,7 @@ import { db, ownerFor } from "./firebase";
 import { withTimeout, TIMED_OUT } from "./timeout";
 import {
   type ItemKind, type Item, LEGACY, migrateKind, readItems, readLegacyItems, createItemDoc,
-  updateItemDoc, deleteItemDoc, mutateItemDoc, changedFields, toFirestorePatch, clean,
+  updateItemDoc, deleteItemDoc, mutateItemDoc, mutateItemDocs, changedFields, toFirestorePatch, clean,
 } from "./householdItemsCore";
 
 export type { ItemKind, Item } from "./householdItemsCore";
@@ -158,5 +159,32 @@ export async function mutateItem<T extends Item>(
     void setDoc(doc(db, "users", o, kind, id), { ...clean(next), ...patch }, { merge: true })
       .catch(err => console.error(`[Items] offline ${kind} write failed`, err));
     return next;
+  }
+}
+
+// Several items in one transaction (a hand-off's tasks): all change together
+// or none do. Offline, `fn` is applied to the `fallback` copies (what the
+// screen shows) and each changed item is queued, like mutateItem.
+export async function mutateItems<T extends Item>(
+  uid: string, kind: ItemKind, ids: string[], fn: (cur: T) => T | null, fallback: T[] = [],
+): Promise<T[]> {
+  await ensureMigrated(uid, kind);
+  dropCache(uid, kind);
+  const o = owner(uid, kind);
+  try {
+    return await mutateItemDocs<T>(db, o, kind, ids, fn);
+  } catch (e) {
+    const code = (e as { code?: string })?.code || "";
+    if (!fallback.length || !["unavailable", "deadline-exceeded", "failed-precondition"].includes(code)) throw e;
+    const out: T[] = [];
+    for (const cur of fallback.filter(f => ids.includes(f.id))) {
+      const next = fn(cur);
+      if (!next) continue;
+      const patch = toFirestorePatch(changedFields(cur as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>));
+      void setDoc(doc(db, "users", o, kind, cur.id), { ...clean(next), ...patch }, { merge: true })
+        .catch(err => console.error(`[Items] offline ${kind} write failed`, err));
+      out.push(next);
+    }
+    return out;
   }
 }

@@ -17,6 +17,8 @@ import { useCalendarEvents, type CalEvent } from "./useCalendarEvents";
 import { buildWeekItems, billDatesInRange, sundayWeekDates, birthdayEvents, ymd, type Chore, type WeekItem } from "./planHelpers";
 import type { Bill } from "../../core/bills";
 import type { Person } from "../../core/familyPeople";
+import type { OwnedTask } from "../../core/taskOwnership";
+import type { HandoffLead } from "../../core/partnerLoop";
 import toast from "react-hot-toast";
 
 const KIND_META: Record<WeekItem["kind"], { icon: string; color: string; label: string }> = {
@@ -49,11 +51,14 @@ function monthGrid(year: number, month: number): string[] {
 const matches = (who: string | undefined, person: string) =>
   !!who && who.toLowerCase().split(/[,&]| and /).some(w => w.trim() && (w.trim() === person.toLowerCase() || w.trim().split(" ")[0] === person.toLowerCase().split(" ")[0]));
 
-export function WeekView({ people, chores, schoolEvents, tasks }: {
+export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
   people: Person[];
   chores: Chore[];
   schoolEvents: CalEvent[];
-  tasks: Array<{ id: string; title: string; dueDate?: string; status?: string; who?: string }>;
+  tasks: Array<{ id: string; title: string; dueDate?: string; status?: string; who?: string } & Partial<OwnedTask>>;
+  // Set when there is another adult to hand things to: events and her own
+  // tasks from today on get a "Hand off" action.
+  onHandOff?: (lead: HandoffLead) => void;
 }) {
   const { user, setActiveTab } = useStore();
   const { events, reload, anyConnected, connectionChecked } = useCalendarEvents(user?.uid, people);
@@ -122,6 +127,7 @@ export function WeekView({ people, chores, schoolEvents, tasks }: {
     const event: CalEvent = {
       id: crypto.randomUUID(), title: title.trim(), date, source: "manual", allDay: !time,
       ...(time ? { time } : {}), ...(who ? { child: who } : {}),
+      createdAt: Date.now(), createdBy: user.uid,
     };
     // Append to what's saved (never rewrite the list from a filtered view).
     const saved = ((await loadData(user.uid, "calendar"))?.events as CalEvent[]) || [];
@@ -142,9 +148,24 @@ export function WeekView({ people, chores, schoolEvents, tasks }: {
 
   const navBtn: React.CSSProperties = { width: 44, height: 44, borderRadius: 22, border: `1px solid ${T.glass}`, background: T.frost, backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", display: "grid", placeItems: "center", color: T.text, cursor: "pointer", boxShadow: SHADOWS.sm, touchAction: "manipulation" };
 
+  // What "Hand off" passes on for this row: an event or school date as it
+  // is, or one of her own open tasks. Nothing for past days or other kinds.
+  const handOffLead = (i: WeekItem): HandoffLead | null => {
+    if (!onHandOff || !i.date || i.date < today) return null;
+    if (i.kind === "event" || i.kind === "school") {
+      return { kind: "event", title: i.title, date: i.date, ...(i.time ? { time: i.time } : {}), eventId: i.id.replace(/^(ev|sc):/, "") };
+    }
+    if (i.kind === "task") {
+      const t = tasks.find(x => `tk:${x.id}` === i.id);
+      return t && !t.assigneeUid ? { kind: "task", task: t } : null;
+    }
+    return null;
+  };
+
   const itemRow = (i: WeekItem, dim: boolean) => {
     const meta = KIND_META[i.kind];
     const color = i.color || meta.color;
+    const lead = handOffLead(i);
     return (
       <div key={i.id} style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 12px", background: T.surface, borderRadius: 14, border: `1px solid ${T.hairline}`, boxShadow: SHADOWS.sm, marginBottom: 6, opacity: dim ? 0.62 : 1 }}>
         <span aria-hidden="true" style={{ width: 4, alignSelf: "stretch", borderRadius: 2, background: color, flexShrink: 0 }} />
@@ -155,6 +176,12 @@ export function WeekView({ people, chores, schoolEvents, tasks }: {
             {[fmtTime(i.time) || "All day", meta.label, i.who].filter(Boolean).join(" · ")}
           </p>
         </div>
+        {lead && (
+          <button onClick={() => onHandOff!(lead)} aria-label={`Hand off ${i.title}`}
+            style={{ background: "none", border: "none", padding: "0 4px", minHeight: 44, flexShrink: 0, fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: T.action, cursor: "pointer", touchAction: "manipulation" }}>
+            Hand off
+          </button>
+        )}
       </div>
     );
   };

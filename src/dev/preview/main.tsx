@@ -1,5 +1,5 @@
 // ─── Design preview ────────────────────────────────────────────────
-// Open /preview.html?tab=home|budget|thrive|plan|cleo (add &flat=1 for no texture) with
+// Open /preview.html?tab=home|budget|thrive|plan|cleo (add &flat=1 for no texture, &partner=1 for a second adult) with
 // `npx vite --config vite.preview.config.ts` to see the real screens with a
 // made-up household, no sign-in needed (also from the iOS Simulator's
 // Safari). Dev only: the app build never includes this file.
@@ -8,7 +8,7 @@ import { useStore } from "../../core/store";
 import { globalStyles } from "../../shared/globalStyles";
 import { AppShell } from "../../AppShell";
 import { LoginScreen } from "../../modules/auth/LoginScreen";
-import { PREVIEW_UID } from "./sampleData";
+import { PREVIEW_UID, PARTNER, PARTNER_UID } from "./sampleData";
 import { startAppearance, setAppearance } from "../../shared/appearance";
 
 const params = new URLSearchParams(location.search);
@@ -23,6 +23,11 @@ if (theme === "dark" || theme === "light") setAppearance(theme); else startAppea
 const s = useStore.getState();
 s.setUser({ uid: PREVIEW_UID, email: "preview@example.com", displayName: "Jess Rivera" });
 s.setProfile({ name: "Jess Rivera", kids: [{ name: "Maya" }, { name: "Leo" }] } as never);
+// ?partner=1: a two-adult household (Jess and Sam), to see asks and hand-offs.
+if (PARTNER) s.setHousehold({ householdId: PREVIEW_UID, role: "owner", members: [
+  { uid: PREVIEW_UID, role: "owner", displayName: "Jess Rivera", joinedAt: 0 },
+  { uid: PARTNER_UID, role: "partner", displayName: "Sam Rivera", joinedAt: 0 },
+] } as never);
 s.setScreen("app");
 s.setActiveTab(tab);
 

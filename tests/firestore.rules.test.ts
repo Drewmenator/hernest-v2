@@ -2,7 +2,7 @@
 // npm run test:rules  (starts the emulator, runs this, tears down)
 // These encode the household security model: your namespace is yours,
 // members share ONLY the whitelisted collections, invites are server-only.
-import { describe, it, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import {
   initializeTestEnvironment,
   assertSucceeds,
@@ -10,7 +10,7 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import { readFileSync } from "fs";
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit } from "firebase/firestore";
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, runTransaction, collection, query, where, orderBy, limit } from "firebase/firestore";
 
 let env: RulesTestEnvironment;
 
@@ -261,6 +261,47 @@ describe("task ownership", () => {
   it("once accepted, other edits by either person still work", async () => {
     await updateDoc(doc(as(BOB), "users", ALICE, "tasks", "t1"), { state: "accepted" });
     await assertSucceeds(updateDoc(doc(as(ALICE), "users", ALICE, "tasks", "t1"), { dueDate: "2026-10-24" }));
+  });
+});
+
+describe("hand-offs (several tasks, one ask)", () => {
+  const part = (id: string, extra = {}) => ({ id, title: id, createdBy: ALICE, assigneeUid: BOB, state: "proposed", handoffId: "h1", handoffTitle: "Leo's dentist", ...extra });
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), "users", ALICE, "tasks", "h_a"), part("h_a", { handoffLead: true }));
+      await setDoc(doc(ctx.firestore(), "users", ALICE, "tasks", "h_b"), part("h_b"));
+    });
+  });
+  const acceptBoth = (who: string) => {
+    const db = as(who);
+    return runTransaction(db, async tx => {
+      const refs = ["h_a", "h_b"].map(id => doc(db, "users", ALICE, "tasks", id));
+      await Promise.all(refs.map(r => tx.get(r)));
+      refs.forEach(r => tx.update(r, { state: "accepted", acceptedAt: 1 }));
+    });
+  };
+
+  it("the asker can send a hand-off, but only as an ask", async () => {
+    await assertSucceeds(setDoc(doc(as(ALICE), "users", ALICE, "tasks", "h_c"), part("h_c")));
+    await assertFails(setDoc(doc(as(ALICE), "users", ALICE, "tasks", "h_d"), part("h_d", { state: "accepted" })));
+  });
+
+  it("the partner takes all of it in one go; the asker can't do that for them", async () => {
+    await assertFails(acceptBoth(ALICE));
+    expect((await getDoc(doc(as(ALICE), "users", ALICE, "tasks", "h_a"))).data()?.state).toBe("proposed");
+    await assertSucceeds(acceptBoth(BOB));
+    expect((await getDoc(doc(as(ALICE), "users", ALICE, "tasks", "h_b"))).data()?.state).toBe("accepted");
+  });
+
+  it("the partner can pass with a note, and the asker can take it back", async () => {
+    await assertSucceeds(updateDoc(doc(as(BOB), "users", ALICE, "tasks", "h_a"), { state: "declined", declineNote: "Away Thursday" }));
+    await assertSucceeds(updateDoc(doc(as(ALICE), "users", ALICE, "tasks", "h_a"), { state: deleteField(), assigneeUid: deleteField(), handoffId: deleteField(), declineNote: deleteField() }));
+  });
+
+  it("someone outside the household can't read, take or change a hand-off", async () => {
+    await assertFails(getDoc(doc(as(MALLORY), "users", ALICE, "tasks", "h_a")));
+    await assertFails(updateDoc(doc(as(MALLORY), "users", ALICE, "tasks", "h_a"), { state: "done" }));
+    await assertFails(acceptBoth(MALLORY));
   });
 });
 

@@ -5,7 +5,7 @@
 // Real notifications are sent server-side from cron/event handlers via
 // api/_lib/push.js sendPushToUser().
 import { adminDb, applyCors, verifyAuth } from "./_lib/secure.js";
-import { sendPushToUser, sendMorningBriefingTo, sendEveningRecapTo, sendWeeklyRecapTo, notifyHousehold } from "./_lib/push.js";
+import { sendPushToUser, sendMorningBriefingTo, sendEveningRecapTo, sendWeeklyRecapTo, notifyHousehold, householdMemberUids } from "./_lib/push.js";
 import { wallClockNow, briefingZone, pickTimeZone } from "./_lib/localTime.js";
 
 export default async function handler(req, res) {
@@ -39,20 +39,23 @@ export default async function handler(req, res) {
       return res.json({ success: true, ...result });
     }
     // Notify the OTHER household members of something the caller just did.
-    // Body: { summary: "added a task: buy milk", screen?: "plan" }.
+    // Body: { summary: "added a task: buy milk", screen?: "plan", toUid? }.
+    // toUid sends it to that one person (e.g. "Sam finished what you asked"
+    // goes to the asker only); they must be in the caller's household.
     if (action === "household") {
-      const { summary, screen } = req.body || {};
+      const { summary, screen, toUid } = req.body || {};
       if (!summary) return res.status(400).json({ error: "missing_summary" });
+      if (toUid !== undefined) {
+        if (typeof toUid !== "string" || !toUid || toUid === uid) return res.status(400).json({ error: "bad_recipient" });
+        if (!(await householdMemberUids(uid)).includes(toUid)) return res.status(403).json({ error: "not_in_household" });
+      }
       let name = "Someone";
       try {
         const p = (await adminDb.doc(`users/${uid}/data/profile`).get()).data();
         name = p?.name || name;
       } catch { /* default */ }
-      const result = await notifyHousehold(uid, {
-        title: name,
-        body: String(summary).slice(0, 140),
-        data: { screen: screen || "home" },
-      });
+      const message = { title: name, body: String(summary).slice(0, 140), data: { screen: screen || "home" } };
+      const result = toUid ? await sendPushToUser(toUid, message) : await notifyHousehold(uid, message);
       return res.json({ success: true, ...result });
     }
     return res.status(400).json({ error: "unknown_action" });
