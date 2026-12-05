@@ -48,6 +48,7 @@ export const sampleBills: Bill[] = [
 export const sampleTasks = [
   { id: "t1", title: "Sign Maya's field trip form", status: "pending", dueDate: day(0), createdBy: PREVIEW_UID },
   { id: "t2", title: "Book dentist for Leo", status: "pending", dueDate: day(2), createdBy: PREVIEW_UID },
+  { id: "task_demo_1", title: "Return the zoo trip permission slip", status: "pending", dueDate: day(3), createdBy: PREVIEW_UID, userConfirmed: true, captureId: "cap_demo_1" },
   { id: "t3", title: "Pick up dry cleaning", status: "pending", createdBy: "partner", createdByName: "Sam", assigneeUid: "partner", assigneeName: "Sam", state: "accepted" },
   ...(PARTNER ? partnerTasks() : []),
 ];
@@ -59,6 +60,7 @@ export const sampleCalendar = {
     { id: "ev3", title: "Leo's soccer practice", date: day(0), time: "16:30", child: "Leo" },
     { id: "ev4", title: "Family dinner at Grandma's", date: day(0), time: "18:30" },
     { id: "ev5", title: "Parent-teacher conference", date: day(1), time: "15:00" },
+    { id: "ev_demo_1", title: "Class trip to the zoo", date: day(3), time: "09:00", child: "Maya", captureId: "cap_demo_1" },
     { id: "school_maya_a", title: "Picture day", date: day(4), source: "school", child: "Maya", allDay: true, color: "#7A5A9E" },
     { id: "school_maya_b", title: "No school, teacher workday", date: day(9), source: "school", child: "Maya", allDay: true, color: "#7A5A9E" },
     { id: "school_leo_a", title: "Pajama day", date: day(6), source: "school", child: "Leo", allDay: true, color: "#4C7BB8" },

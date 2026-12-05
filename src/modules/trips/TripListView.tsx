@@ -1,5 +1,5 @@
 import React from "react";
-import { T, F, S, TYPE, R, alpha } from "../../config/theme";
+import { T, F, S, TYPE, R, alpha, rem } from "../../config/theme";
 import { Card, PageTitle, SectionHeader, ListRow, Button, Pill, Input, CheckBox, EmptyState, GlowCard, Headline, Detail, Emoji } from "../../shared/components";
 import { safeDate, daysUntil, computeTripState, computeReadiness, normTrip, STATE_CONFIG } from "./tripsShared";
 import type { Trip, Traveller } from "./tripsShared";
@@ -66,15 +66,15 @@ export function TripListView({
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 10, marginBottom: S.md }}>
-            <Input label="Departure" type="date" value={depDate} onChange={setDepDate} style={{ minWidth: 0, padding: "12px 10px", fontSize: 15 }} />
-            <Input label="Return" type="date" value={retDate} onChange={setRetDate} style={{ minWidth: 0, padding: "12px 10px", fontSize: 15 }} />
+            <Input label="Departure" type="date" value={depDate} onChange={setDepDate} style={{ minWidth: 0, padding: "12px 10px", fontSize: rem(15) }} />
+            <Input label="Return" type="date" value={retDate} onChange={setRetDate} style={{ minWidth: 0, padding: "12px 10px", fontSize: rem(15) }} />
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,2fr)", gap: 10, marginBottom: S.lg }}>
             <div>
               <label htmlFor="trip-currency" style={fieldLabel}>Currency</label>
               <select id="trip-currency" value={currency} onChange={e => setCurrency(e.target.value)}
-                style={{ width: "100%", background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px 10px", minHeight: 48, fontFamily: F.sans, fontSize: 16, color: T.text, outline: "none", boxSizing: "border-box" }}>
+                style={{ width: "100%", background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px 10px", minHeight: 48, fontFamily: F.sans, fontSize: rem(16), color: T.text, outline: "none", boxSizing: "border-box" }}>
                 {["USD","GBP","EUR","NGN","CAD","AUD","ZAR"].map(c => <option key={c}>{c}</option>)}
               </select>
             </div>
@@ -98,10 +98,10 @@ export function TripListView({
                 <span style={{ flexShrink: 0, display: "inline-flex", marginLeft: t.fromProfile ? 8 : 0 }}><Emoji e={t.type === "adult" ? "👩" : t.type === "infant" || (t.age ?? 99) < 2 ? "👶" : "🧒"} size={18} /></span>
                 <input value={t.name} onChange={e => setTravellers(prev => prev.map((tt, ti) => ti === i ? { ...tt, name: e.target.value } : tt))}
                   placeholder="Name" aria-label="Traveler name"
-                  style={{ flex: 1, background: "none", border: "none", fontFamily: F.sans, fontSize: 16, color: T.text, outline: "none", minWidth: 0 }} />
+                  style={{ flex: 1, background: "none", border: "none", fontFamily: F.sans, fontSize: rem(16), color: T.text, outline: "none", minWidth: 0 }} />
                 <select value={t.type} onChange={e => setTravellers(prev => prev.map((tt, ti) => ti === i ? { ...tt, type: e.target.value as Traveller["type"] } : tt))}
                   aria-label="Traveler type"
-                  style={{ background: T.sand, border: `1px solid ${T.divider}`, borderRadius: 8, padding: "6px 8px", fontFamily: F.sans, fontSize: 14, color: T.text2 }}>
+                  style={{ background: T.sand, border: `1px solid ${T.divider}`, borderRadius: 8, padding: "6px 8px", fontFamily: F.sans, fontSize: rem(14), color: T.text2 }}>
                   <option value="adult">Adult</option>
                   <option value="child">Child</option>
                   <option value="infant">Infant</option>

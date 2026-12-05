@@ -1,6 +1,6 @@
 import React from "react";
 import { BookOpen, ShieldCheck, FileText, Ticket, HeartPulse, Luggage, Home, Bell } from "lucide-react";
-import { T, F, S, R, TYPE, alpha } from "../../config/theme";
+import { T, F, S, R, TYPE, alpha, rem } from "../../config/theme";
 import { Card, ListRow, StatusChip, CheckBox, AIBadge, ProgressBar, Button, HeroNumber, Headline, Emoji } from "../../shared/components";
 import { estimateBudgetBreakdown, normTrip } from "./tripsShared";
 import type { Trip, ReadinessScore, TripDocument } from "./tripsShared";
@@ -23,7 +23,7 @@ const DOC_STATUS = {
 const fieldLabel: React.CSSProperties = { display: "block", fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 600, color: T.text, margin: "0 0 6px" };
 const fieldStyle: React.CSSProperties = {
   width: "100%", background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px 14px", minHeight: 48,
-  fontFamily: F.sans, fontSize: 16, color: T.text, outline: "none", boxSizing: "border-box", WebkitAppearance: "none", minWidth: 0,
+  fontFamily: F.sans, fontSize: rem(16), color: T.text, outline: "none", boxSizing: "border-box", WebkitAppearance: "none", minWidth: 0,
 };
 
 const barColor = (v: number, hi = 80, mid = 40) => v >= hi ? T.householdInk : v >= mid ? T.warn : T.blush;

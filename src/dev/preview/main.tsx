@@ -1,5 +1,6 @@
 // ─── Design preview ────────────────────────────────────────────────
-// Open /preview.html?tab=home|budget|thrive|plan|cleo (add &flat=1 for no texture, &partner=1 for a second adult) with
+// Open /preview.html?tab=home|budget|thrive|plan|cleo (add &flat=1 for no texture, &partner=1 for a second adult,
+// &textsize=1.35 for a larger phone text size) with
 // `npx vite --config vite.preview.config.ts` to see the real screens with a
 // made-up household, no sign-in needed (also from the iOS Simulator's
 // Safari). Dev only: the app build never includes this file.
@@ -11,6 +12,7 @@ import { LoginScreen } from "../../modules/auth/LoginScreen";
 import { CleoSetupScreen } from "../../modules/onboarding/OnboardingScreen";
 import { PREVIEW_UID, PARTNER, PARTNER_UID } from "./sampleData";
 import { startAppearance, setAppearance } from "../../shared/appearance";
+import { startDynamicType, rootFontSize } from "../../shared/dynamicType";
 
 const params = new URLSearchParams(location.search);
 const tab = params.get("tab") || "home";
@@ -19,6 +21,9 @@ if (params.get("flat")) document.documentElement.classList.add("hn-flat");
 // ?theme=dark|light pins the appearance for screenshots.
 // &plan=week|school|meals opens that Plan segment.
 if (params.get("plan")) { try { sessionStorage.setItem("hn_plan_tab", params.get("plan")!); } catch { /* private mode */ } }
+// &textsize=1.35 shows the screens as they look at a larger phone text size.
+const textSize = Number(params.get("textsize"));
+if (textSize > 0) document.documentElement.style.fontSize = rootFontSize(textSize); else startDynamicType();
 const theme = params.get("theme");
 if (theme === "dark" || theme === "light") setAppearance(theme); else startAppearance();
 const s = useStore.getState();

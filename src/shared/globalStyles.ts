@@ -81,6 +81,8 @@ export const globalStyles = `
     cursor: pointer;
     touch-action: manipulation;
   }
+  /* An icon beside a label keeps its size when larger text needs the room. */
+  button > svg { flex-shrink: 0; }
   
   /* Inputs */
   input, textarea, select {

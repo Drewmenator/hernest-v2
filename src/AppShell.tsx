@@ -6,7 +6,7 @@ import { Toaster } from "react-hot-toast";
 import { useStore } from "./core/store";
 import { ErrorBoundary } from "./shared/components/ErrorBoundary";
 import { Skeleton } from "./shared/components";
-import { F, T, SHADOWS } from "./config/theme";
+import { F, T, SHADOWS, rem } from "./config/theme";
 import { TabBar } from "./shared/components/TabBar";
 import { CrisisSheet } from "./shared/components/CrisisSheet";
 import { backFor, tabFor, TAB_LABEL } from "./shared/components/tabParents";
@@ -25,7 +25,7 @@ function OfflineBanner() {
       width: "calc(100% - 24px)", maxWidth: 406, zIndex: 110, display: "flex", alignItems: "center", gap: 10,
       padding: "10px 14px", borderRadius: 16, background: T.frost, border: `1px solid ${T.glass}`, boxShadow: SHADOWS.md,
       backdropFilter: "blur(20px) saturate(170%)", WebkitBackdropFilter: "blur(20px) saturate(170%)",
-      fontFamily: F.sans, fontSize: 14, color: T.text,
+      fontFamily: F.sans, fontSize: rem(14), color: T.text,
     }}>
       <CloudOff size={18} color={T.text2} strokeWidth={1.9} aria-hidden="true" />
       <span>You're offline. Changes stay on this phone and catch up when you're back online.</span>
@@ -126,7 +126,7 @@ export function AppShell() {
     <div style={{ maxWidth: 430, margin: "0 auto", minHeight: "100svh", position: "relative", paddingTop: "env(safe-area-inset-top, 0px)" }}>
       <div style={{ padding: "16px 20px calc(120px + env(safe-area-inset-bottom, 0px))", animation: "fadeUp .3s ease both" }}>
         {backTo && (
-          <button onClick={() => setActiveTab(backTo)} style={{ background: "none", border: "none", padding: "4px 0", marginBottom: 4, fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: T.goldText, cursor: "pointer", minHeight: 44 }}>
+          <button onClick={() => setActiveTab(backTo)} style={{ background: "none", border: "none", padding: "4px 0", marginBottom: 4, fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, color: T.goldText, cursor: "pointer", minHeight: 44 }}>
             ‹ {TAB_LABEL[backTo] || "Back"}
           </button>
         )}
@@ -137,7 +137,7 @@ export function AppShell() {
       <OfflineBanner />
       <TabBar />
       <CrisisSheet />
-      <Toaster position="bottom-center" containerStyle={{ bottom: "calc(max(env(safe-area-inset-bottom, 0px), 10px) + 84px)" }} toastOptions={{ style: { fontFamily: F.sans, fontSize: 15, fontWeight: 600, background: T.text, color: T.onAction, borderRadius: 16, padding: "12px 16px" } }} />
+      <Toaster position="bottom-center" containerStyle={{ bottom: "calc(max(env(safe-area-inset-bottom, 0px), 10px) + 84px)" }} toastOptions={{ style: { fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, background: T.text, color: T.onAction, borderRadius: 16, padding: "12px 16px" } }} />
     </div>
   );
 }

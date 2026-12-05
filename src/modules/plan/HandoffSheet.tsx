@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
-import { T, F, S, TYPE } from "../../config/theme";
+import { T, F, S, TYPE, rem } from "../../config/theme";
 import { Button, Input, Pill, CheckBox } from "../../shared/components";
 import { PlusIcon } from "../../shared/components/Icons";
 import { todayLocal } from "../../core/dateAwareness";
@@ -94,8 +94,8 @@ export function HandoffSheet({ lead, tasks, adults, names, onClose }: {
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
       style={{ position: "fixed", inset: 0, zIndex: 900, background: "rgba(42,31,24,0.45)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div style={{ background: T.surface, width: "100%", maxWidth: 480, borderRadius: "24px 24px 0 0", padding: "22px 20px calc(20px + env(safe-area-inset-bottom))", maxHeight: "88vh", overflowY: "auto", boxSizing: "border-box" }}>
-        <p style={{ fontFamily: F.sans, fontSize: 13, fontWeight: 700, color: T.planInk, margin: 0 }}>Hand off</p>
-        <p style={{ fontFamily: F.display, fontSize: 24, fontWeight: 500, letterSpacing: "-0.01em", color: T.text, margin: "4px 0 0", lineHeight: 1.2, overflowWrap: "anywhere" }}>{title}</p>
+        <p style={{ fontFamily: F.sans, fontSize: rem(13), fontWeight: 700, color: T.planInk, margin: 0 }}>Hand off</p>
+        <p style={{ fontFamily: F.display, fontSize: rem(24), fontWeight: 500, letterSpacing: "-0.01em", color: T.text, margin: "4px 0 0", lineHeight: 1.2, overflowWrap: "anywhere" }}>{title}</p>
         {when && <p style={{ fontFamily: F.sans, fontSize: TYPE.support, color: T.text2, margin: "4px 0 0" }}>{when}</p>}
         <p style={{ fontFamily: F.sans, fontSize: TYPE.support, color: T.text2, margin: `${S.sm}px 0 0`, lineHeight: 1.45 }}>
           {name} gets all of this as one ask and takes it with one tap. It stays with you until they say yes.
@@ -139,7 +139,7 @@ export function HandoffSheet({ lead, tasks, adults, names, onClose }: {
         <p style={label}>Anything {name} should know? (optional)</p>
         <Input value={note} onChange={v => setNote(v.slice(0, 280))} placeholder="The forms are in the blue folder" />
 
-        <div style={{ display: "flex", gap: 8, marginTop: S.xl }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: S.xl }}>
           <Button onClick={send} disabled={!to || sending} style={{ flex: 2 }}>{sending ? "Sending…" : `Hand off to ${name}${count > 1 ? ` · ${count} things` : ""}`}</Button>
           <Button onClick={onClose} variant="secondary" style={{ flex: 1 }}>Cancel</Button>
         </div>

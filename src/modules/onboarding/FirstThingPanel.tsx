@@ -4,7 +4,7 @@
 // needs, and Cleo does it. The chat bubbles and the result card live in
 // OnboardingScreen; this only collects the choice and reports back.
 import React, { useState } from "react";
-import { T, F } from "../../config/theme";
+import { T, F, rem } from "../../config/theme";
 import { ChevronRight } from "lucide-react";
 import { currencySymbol, getCurrency } from "../../shared/utils/money";
 import { parseTime, sayTime, tomorrowLines, type FirstThingOption, type FirstThingKind } from "./firstThing";
@@ -20,17 +20,17 @@ const ASK: Record<FirstThingKind, string> = {
 
 const field: React.CSSProperties = {
   background: T.surface, border: `1.5px solid ${T.linen}`, borderRadius: 14, padding: "12px 14px",
-  fontFamily: F.sans, fontSize: 16, color: T.esp, outline: "none", minHeight: 48, minWidth: 0, boxSizing: "border-box",
+  fontFamily: F.sans, fontSize: rem(16), color: T.esp, outline: "none", minHeight: 48, minWidth: 0, boxSizing: "border-box",
 };
 const primary = (on: boolean): React.CSSProperties => ({
   width: "100%", padding: 13, background: on ? T.esp : T.linen, border: "none", color: T.onAction, borderRadius: 14,
-  fontFamily: F.sans, fontSize: 15, fontWeight: 600, cursor: on ? "pointer" : "not-allowed", minHeight: 48,
+  fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, cursor: on ? "pointer" : "not-allowed", minHeight: 48,
 });
 const quiet: React.CSSProperties = {
-  background: "none", border: "none", fontFamily: F.sans, fontSize: 14, color: T.taupe, cursor: "pointer",
+  background: "none", border: "none", fontFamily: F.sans, fontSize: rem(14), color: T.taupe, cursor: "pointer",
   padding: "12px 8px", textDecoration: "underline", minHeight: 44,
 };
-const label: React.CSSProperties = { fontFamily: F.sans, fontSize: 12, fontWeight: 600, color: T.taupe, display: "block", marginBottom: 4 };
+const label: React.CSSProperties = { fontFamily: F.sans, fontSize: rem(12), fontWeight: 600, color: T.taupe, display: "block", marginBottom: 4 };
 
 export function FirstThing({ uid, options, kids, finished, onSay, onDone, onLeave }: {
   uid: string;
@@ -84,8 +84,8 @@ export function FirstThing({ uid, options, kids, finished, onSay, onDone, onLeav
               <button key={o.kind} onClick={() => pick(o)}
                 style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: T.surface, border: `1.5px solid ${T.linen}`, borderRadius: 14, padding: "12px 14px", cursor: "pointer", minHeight: 56 }}>
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontFamily: F.sans, fontSize: 15, fontWeight: 600, color: T.esp }}>{o.label}</span>
-                  <span style={{ display: "block", fontFamily: F.sans, fontSize: 12, color: T.taupe, marginTop: 2 }}>{o.sub}</span>
+                  <span style={{ display: "block", fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, color: T.esp }}>{o.label}</span>
+                  <span style={{ display: "block", fontFamily: F.sans, fontSize: rem(12), color: T.taupe, marginTop: 2 }}>{o.sub}</span>
                 </span>
                 <ChevronRight size={18} strokeWidth={2} color={T.taupe} aria-hidden="true" />
               </button>
@@ -149,13 +149,13 @@ export function FirstThing({ uid, options, kids, finished, onSay, onDone, onLeav
       )}
 
       {phase === "working" && (
-        <p role="status" style={{ fontFamily: F.sans, fontSize: 14, color: T.taupe, textAlign: "center", margin: 0, padding: "14px 0" }}>One moment…</p>
+        <p role="status" style={{ fontFamily: F.sans, fontSize: rem(14), color: T.taupe, textAlign: "center", margin: 0, padding: "14px 0" }}>One moment…</p>
       )}
 
       {phase === "done" && (
         finished
           ? <button onClick={onLeave} style={primary(true)}>Open HerNest</button>
-          : <p role="status" style={{ fontFamily: F.sans, fontSize: 14, color: T.taupe, textAlign: "center", margin: 0, padding: "14px 0" }}>One moment…</p>
+          : <p role="status" style={{ fontFamily: F.sans, fontSize: rem(14), color: T.taupe, textAlign: "center", margin: 0, padding: "14px 0" }}>One moment…</p>
       )}
     </div>
   );

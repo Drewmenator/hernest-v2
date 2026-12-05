@@ -5,7 +5,7 @@
 // Get Started shows until setup is done. The picture is a shortcut to Me, You.
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { T, F, S, TYPE, ATMOS, ATMOS_TEXT2 } from "../../config/theme";
+import { T, F, S, TYPE, ATMOS, ATMOS_TEXT2, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
 import { loadData } from "../../core/firebase";
 import { todayLocal } from "../../core/dateAwareness";
@@ -121,7 +121,7 @@ function Briefing({ weather, refreshKey }: { weather: WeatherData | null; refres
       ) : (
         <>
           {briefing.focusWord?.word && (
-            <span style={{ display: "inline-block", fontFamily: F.sans, fontSize: 13, fontWeight: 700, color: ink, background: T.glassStrong, borderRadius: 99, padding: "4px 10px", marginBottom: 10 }}>
+            <span style={{ display: "inline-block", fontFamily: F.sans, fontSize: rem(13), fontWeight: 700, color: ink, background: T.glassStrong, borderRadius: 99, padding: "4px 10px", marginBottom: 10 }}>
               Focus: {briefing.focusWord.word}
             </span>
           )}
@@ -129,15 +129,15 @@ function Briefing({ weather, refreshKey }: { weather: WeatherData | null; refres
           {rest.length > 0 && (
             <div style={{ marginTop: 14, borderTop: `1px solid ${T.hairline}` }}>
               {rest.slice(0, 2).map((p, i) => (
-                <p key={i} style={{ ...body, fontSize: 15, display: "flex", gap: 10, padding: "10px 0 0" }}>
+                <p key={i} style={{ ...body, fontSize: rem(15), display: "flex", gap: 10, padding: "10px 0 0" }}>
                   <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 11, flexShrink: 0, display: "grid", placeItems: "center", background: T.glassStrong, color: ink, fontSize: 12, fontWeight: 800 }}>{i + 1}</span>
                   <span>{p.text}</span>
                 </p>
               ))}
             </div>
           )}
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: S.sm, marginTop: 6 }}>
-            <TextButton color={ink} onClick={() => setActiveTab("briefing")}>{rest.length > 2 ? "See all of it ›" : "Full briefing ›"}</TextButton>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: S.sm, marginTop: 6 }}>
+            <TextButton color={ink} style={{ whiteSpace: "nowrap" }} onClick={() => setActiveTab("briefing")}>{rest.length > 2 ? "See all of it ›" : "Full briefing ›"}</TextButton>
             {weatherLine && <span style={{ fontFamily: F.sans, fontSize: TYPE.support, color: ATMOS_TEXT2 }}>{weatherLine}</span>}
           </div>
         </>
@@ -353,7 +353,7 @@ function NeedsYou({ data, failed, reload }: { data: TodayData | null; failed: bo
               <Button size="sm" onClick={() => pay(it.billId!)} disabled={busy === it.billId} style={{ width: "auto" }} ariaLabel={`Mark ${it.label} as paid`}>
                 {busy === it.billId ? "Saving…" : "Mark paid"}
               </Button>
-            ) : it.askState ? null : <span aria-hidden="true" style={{ color: T.text2, fontSize: 20 }}>›</span>}
+            ) : it.askState ? null : <span aria-hidden="true" style={{ color: T.text2, fontSize: rem(20) }}>›</span>}
             actions={it.askState ? (
               <AskActions waiting={it.askState === "waiting"} handoff={!!it.handoffKey} busy={busy === it.id}
                 fromName={loopOf(it)?.fromName || "them"}
@@ -419,7 +419,7 @@ function ThisWeek({ data }: { data: TodayData | null }) {
         )}
         {rows.map((e, i) => (
           <ListRow key={`${e.date}_${i}`} divider={i > 0}
-            leading={<span style={{ width: 64, flexShrink: 0, fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 600, color: T.planInk, fontVariantNumeric: "tabular-nums" }}>{clockTime(e.time)}</span>}
+            leading={<span style={{ width: "4rem", flexShrink: 0, fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 600, color: T.planInk, fontVariantNumeric: "tabular-nums" }}>{clockTime(e.time)}</span>}
             title={e.title}
             detail={e.day} />
         ))}
@@ -428,14 +428,14 @@ function ThisWeek({ data }: { data: TodayData | null }) {
           leading={<KindIcon kind="bill" />}
           title={w.count === 0 ? "No bills due this week" : `${w.count} bill${w.count > 1 ? "s" : ""} due this week`}
           detail={w.total ? `About ${formatMoney(w.total, currency)}` : undefined}
-          trailing={<span aria-hidden="true" style={{ color: T.text2, fontSize: 20 }}>›</span>} />
+          trailing={<span aria-hidden="true" style={{ color: T.text2, fontSize: rem(20) }}>›</span>} />
         {data.trip && (
           <ListRow divider onClick={() => setActiveTab("trips")}
             ariaLabel="Open Trips"
             leading={<KindIcon kind="trip" />}
             title={`Trip to ${data.trip.dest}`}
             detail={data.trip.days === 0 ? "Today" : `In ${data.trip.days} day${data.trip.days > 1 ? "s" : ""}`}
-            trailing={<span aria-hidden="true" style={{ color: T.text2, fontSize: 20 }}>›</span>} />
+            trailing={<span aria-hidden="true" style={{ color: T.text2, fontSize: rem(20) }}>›</span>} />
         )}
       </Card>
     </>

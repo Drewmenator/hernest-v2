@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { T, F } from "../../config/theme";
+import { T, F, rem } from "../../config/theme";
 import { useStore, type UserProfile } from "../../core/store";
 import { saveData } from "../../core/firebase";
 import { crisisReply } from "../../core/crisis";
@@ -226,11 +226,11 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
       {/* Header */}
       <div style={{ padding: "calc(52px + env(safe-area-inset-top, 0px)) 24px 16px", borderBottom: `1px solid ${T.linen}`, display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
-          <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: 22, color: T.esp, margin: 0 }}>Meet Cleo</p>
-          <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "4px 0 0" }}>Here to help run your household</p>
+          <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: rem(22), color: T.esp, margin: 0 }}>Meet Cleo</p>
+          <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "4px 0 0" }}>Here to help run your household</p>
         </div>
         {!done && (
-          <button onClick={skip} style={{ background: "none", border: "none", fontFamily: F.sans, fontSize: 12, color: T.taupe, cursor: "pointer", padding: "4px 0", textDecoration: "underline", flexShrink: 0 }}>
+          <button onClick={skip} style={{ background: "none", border: "none", fontFamily: F.sans, fontSize: rem(12), color: T.taupe, cursor: "pointer", padding: "4px 0", textDecoration: "underline", flexShrink: 0 }}>
             Skip for now
           </button>
         )}
@@ -253,7 +253,7 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
               borderRadius: msg.role === "user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
               padding: "12px 16px",
               fontFamily: F.sans,
-              fontSize: 14,
+              fontSize: rem(14),
               lineHeight: 1.6,
               border: msg.role === "cleo" ? `1px solid ${T.linen}` : "none",
               whiteSpace: "pre-wrap",
@@ -268,11 +268,11 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
                 <Check size={16} strokeWidth={2.4} aria-hidden="true" />
               </span>
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: "block", fontWeight: 600, fontSize: 14, lineHeight: 1.3, textDecoration: msg.undone ? "line-through" : "none" }}>{msg.receipt.title}</span>
-                <span style={{ display: "block", fontSize: 12, color: T.taupe, lineHeight: 1.4, marginTop: 2 }}>{msg.undone ? "Removed" : msg.receipt.detail}</span>
+                <span style={{ display: "block", fontWeight: 600, fontSize: rem(14), lineHeight: 1.3, textDecoration: msg.undone ? "line-through" : "none" }}>{msg.receipt.title}</span>
+                <span style={{ display: "block", fontSize: rem(12), color: T.taupe, lineHeight: 1.4, marginTop: 2 }}>{msg.undone ? "Removed" : msg.receipt.detail}</span>
               </span>
               {!msg.undone && result && (
-                <button onClick={undoFirstThing} style={{ background: "none", border: `1.5px solid ${T.linen}`, borderRadius: 99, padding: "8px 14px", fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: T.esp, cursor: "pointer", flexShrink: 0, minHeight: 36 }}>
+                <button onClick={undoFirstThing} style={{ background: "none", border: `1.5px solid ${T.linen}`, borderRadius: 99, padding: "8px 14px", fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, color: T.esp, cursor: "pointer", flexShrink: 0, minHeight: 36 }}>
                   Undo
                 </button>
               )}
@@ -304,17 +304,17 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
         <div style={{ padding: "12px 16px 32px", borderTop: `1px solid ${T.linen}`, background: T.cream }}>
           {kidsList.map((k, i) => (
             <div key={k.id} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-              <span style={{ flex: 1, fontFamily: F.sans, fontSize: 14, fontWeight: 600, color: T.esp }}>{k.name}</span>
+              <span style={{ flex: 1, fontFamily: F.sans, fontSize: rem(14), fontWeight: 600, color: T.esp }}>{k.name}</span>
               <input
                 type="date"
                 max={new Date().toISOString().split("T")[0]}
                 value={k.birthDate || ""}
                 onChange={e => setKidsList(list => list.map((x, j) => j === i ? { ...x, birthDate: e.target.value } : x))}
-                style={{ background: T.surface, border: `1.5px solid ${T.linen}`, borderRadius: 12, padding: "10px 12px", fontFamily: F.sans, fontSize: 16, color: T.esp, outline: "none" }}
+                style={{ background: T.surface, border: `1.5px solid ${T.linen}`, borderRadius: 12, padding: "10px 12px", fontFamily: F.sans, fontSize: rem(16), color: T.esp, outline: "none" }}
               />
             </div>
           ))}
-          <button onClick={finishKidDates} style={{ width: "100%", marginTop: 8, padding: "13px", background: T.esp, border: "none", color: T.onAction, borderRadius: 14, fontFamily: F.sans, fontSize: 15, fontWeight: 600, cursor: "pointer", minHeight: 48 }}>
+          <button onClick={finishKidDates} style={{ width: "100%", marginTop: 8, padding: "13px", background: T.esp, border: "none", color: T.onAction, borderRadius: 14, fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, cursor: "pointer", minHeight: 48 }}>
             Continue
           </button>
         </div>
@@ -337,14 +337,14 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
             style={{
               flex: 1, background: T.surface, border: `1.5px solid ${T.linen}`,
               borderRadius: 14, padding: "12px 16px", fontFamily: F.sans,
-              fontSize: 16, color: T.esp, outline: "none",
+              fontSize: rem(16), color: T.esp, outline: "none",
             }}
           />
           <button onClick={send} disabled={!input.trim()} aria-label="Send"
             style={{
               width: 48, height: 48, borderRadius: 14,
               background: input.trim() ? T.esp : T.linen,
-              border: "none", color: T.onAction, fontSize: 18, display: "inline-flex", alignItems: "center", justifyContent: "center",
+              border: "none", color: T.onAction, fontSize: rem(18), display: "inline-flex", alignItems: "center", justifyContent: "center",
               cursor: input.trim() ? "pointer" : "not-allowed", flexShrink: 0,
             }}>
             <ArrowRight size={20} strokeWidth={2} aria-hidden="true" />

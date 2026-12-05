@@ -11,7 +11,7 @@ import { bus } from "./core/events";
 import { bootstrapHousehold, acceptInvite } from "./core/householdService";
 import { isOnboarded } from "./core/onboarding";
 import { ErrorBoundary } from "./shared/components/ErrorBoundary";
-import { F, T } from "./config/theme";
+import { F, T, rem } from "./config/theme";
 import { globalStyles } from "./shared/globalStyles";
 import { AppShell } from "./AppShell";
 import { LoginScreen }      from "./modules/auth/LoginScreen";
@@ -194,15 +194,15 @@ export default function App() {
       <div style={{ height: "100svh", display: "flex", alignItems: "center", justifyContent: "center", background: T.bg }}>
         <style>{globalStyles}</style>
         <div style={{ textAlign: "center" }}>
-          <h1 style={{ fontFamily: F.sans, letterSpacing: "-0.03em", fontSize: 40, color: T.text, fontWeight: 800 }}>HerNest</h1>
-          <p style={{ fontFamily: F.sans, fontSize: 14, color: T.text2, marginTop: 8 }}>Loading…</p>
+          <h1 style={{ fontFamily: F.sans, letterSpacing: "-0.03em", fontSize: rem(40), color: T.text, fontWeight: 800 }}>HerNest</h1>
+          <p style={{ fontFamily: F.sans, fontSize: rem(14), color: T.text2, marginTop: 8 }}>Loading…</p>
           {slowStart && (
             <div role="alert" style={{ marginTop: 20, maxWidth: 300 }}>
-              <p style={{ fontFamily: F.sans, fontSize: 15, color: T.text, margin: "0 0 12px", lineHeight: 1.5 }}>
+              <p style={{ fontFamily: F.sans, fontSize: rem(15), color: T.text, margin: "0 0 12px", lineHeight: 1.5 }}>
                 This is taking longer than usual. Check your connection, then try again.
               </p>
               <button onClick={() => window.location.reload()}
-                style={{ minHeight: 44, padding: "0 22px", borderRadius: 12, border: "none", background: T.action, color: T.onAction, fontFamily: F.sans, fontSize: 15, fontWeight: 600, cursor: "pointer" }}>
+                style={{ minHeight: 44, padding: "0 22px", borderRadius: 12, border: "none", background: T.action, color: T.onAction, fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, cursor: "pointer" }}>
                 Try again
               </button>
             </div>

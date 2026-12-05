@@ -4,7 +4,7 @@
 // profile, family, connections, settings, Extras.
 import React from "react";
 import { Card } from "../../shared/components";
-import { T, F } from "../../config/theme";
+import { T, F, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
 import { setTripsEnabled, useTripsEnabled } from "./extras";
 import { trackEvent } from "../../core/analytics";
@@ -47,15 +47,15 @@ export function YouMenu() {
   };
 
   const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 12, width: "100%", padding: "12px 4px", background: "none", border: "none", borderBottom: `1px solid ${T.linen}`, cursor: "pointer", textAlign: "left", minHeight: 52, touchAction: "manipulation" };
-  const label: React.CSSProperties = { fontFamily: F.sans, fontSize: 14, fontWeight: 600, color: T.esp, margin: 0 };
-  const sub: React.CSSProperties = { fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "1px 0 0" };
+  const label: React.CSSProperties = { fontFamily: F.sans, fontSize: rem(14), fontWeight: 600, color: T.esp, margin: 0 };
+  const sub: React.CSSProperties = { fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "1px 0 0" };
   const icon: React.CSSProperties = { width: 32, height: 32, borderRadius: 10, background: T.goldP, color: T.goldText, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, flexShrink: 0 };
 
   return (
     <div style={{ animation: "fadeUp .35s ease both" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "4px 0 12px" }}>
         <Avatar size={48} />
-        <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: 24, color: T.esp, margin: 0, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{name || "You"}</p>
+        <p style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontWeight: 700, fontSize: rem(24), color: T.esp, margin: 0, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{name || "You"}</p>
       </div>
 
       <Card style={{ padding: "4px 16px" }}>
@@ -63,18 +63,18 @@ export function YouMenu() {
           <button key={r.tab} style={{ ...row, borderBottom: i < ROWS.length - 1 ? row.borderBottom : "none" }} onClick={() => go(r.tab)}>
             <span style={icon}>{r.icon}</span>
             <span style={{ flex: 1 }}><p style={label}>{r.label}</p><p style={sub}>{r.sub}</p></span>
-            <span aria-hidden="true" style={{ color: T.taupe, fontSize: 16 }}>›</span>
+            <span aria-hidden="true" style={{ color: T.taupe, fontSize: rem(16) }}>›</span>
           </button>
         ))}
       </Card>
 
-      <p style={{ fontFamily: F.sans, fontSize: 14, fontWeight: 600, color: T.taupe, margin: "18px 4px 8px" }}>Extras</p>
+      <p style={{ fontFamily: F.sans, fontSize: rem(14), fontWeight: 600, color: T.taupe, margin: "18px 4px 8px" }}>Extras</p>
       <Card style={{ padding: "4px 16px" }}>
         <div style={{ ...row, cursor: "default" }}>
           <span style={icon}><Plane size={18} strokeWidth={1.9} aria-hidden="true" /></span>
           <span style={{ flex: 1 }}>
             <p style={label}>Trips</p>
-            <p style={sub}>{tripsOn ? <>Shows upcoming trips on Today · <button onClick={() => go("trips")} style={{ background: "none", border: "none", padding: 0, color: T.goldText, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Open Trips</button></> : "Plan trips, packing lists and travel days"}</p>
+            <p style={sub}>{tripsOn ? <>Shows upcoming trips on Today · <button onClick={() => go("trips")} style={{ background: "none", border: "none", padding: 0, color: T.goldText, fontWeight: 700, fontSize: rem(12), cursor: "pointer" }}>Open Trips</button></> : "Plan trips, packing lists and travel days"}</p>
           </span>
           <button role="switch" aria-checked={tripsOn} aria-label="Trips" onClick={toggleTrips}
             style={{ width: 48, height: 28, borderRadius: 28, border: "none", padding: 3, cursor: "pointer", background: tripsOn ? T.sage : T.linen, transition: "background .2s", flexShrink: 0 }}>
@@ -85,7 +85,7 @@ export function YouMenu() {
         <button style={{ ...row, borderBottom: "none" }} onClick={() => go("privacy")}>
           <span style={icon}><Lock size={18} strokeWidth={1.9} aria-hidden="true" /></span>
           <span style={{ flex: 1 }}><p style={label}>Account & privacy</p><p style={sub}>Partner sharing, export your data, legal</p></span>
-          <span aria-hidden="true" style={{ color: T.taupe, fontSize: 16 }}>›</span>
+          <span aria-hidden="true" style={{ color: T.taupe, fontSize: rem(16) }}>›</span>
         </button>
       </Card>
     </div>

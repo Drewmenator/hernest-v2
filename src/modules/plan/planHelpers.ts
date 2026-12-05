@@ -70,15 +70,16 @@ export interface WeekItem {
   id: string; date?: string; time?: string; title: string;
   kind: "event" | "school" | "birthday" | "trip" | "chore" | "task" | "bill";
   who?: string; color?: string; done?: boolean;
+  captureId?: string;   // the Fridge Door photo it was read from
 }
 
-interface EventLike { id?: string; title?: string; date?: string; time?: string; source?: string; child?: string; color?: string; }
+interface EventLike { id?: string; title?: string; date?: string; time?: string; source?: string; child?: string; color?: string; captureId?: string; }
 
 export function buildWeekItems(input: {
   events?: EventLike[];
   schoolEvents?: EventLike[];
   chores?: Chore[];
-  tasks?: Array<{ id: string; title: string; dueDate?: string; status?: string; who?: string }>;
+  tasks?: Array<{ id: string; title: string; dueDate?: string; status?: string; who?: string; captureId?: string }>;
   bills?: Array<{ id: string; title: string; date: string; who?: string }>;
   week: string[];
 }): { byDay: Record<string, WeekItem[]>; undated: WeekItem[] } {
@@ -102,7 +103,7 @@ export function buildWeekItems(input: {
     const date = e.date.slice(0, 10);
     const kind: WeekItem["kind"] = e.source === "school" || e.source === "school-term" ? "school"
       : e.source === "birthday" ? "birthday" : e.source === "trip" ? "trip" : "event";
-    put({ id: `ev:${e.id || sig(date, e.title)}`, date, time: e.time, title: e.title, kind, who: e.child, color: e.color });
+    put({ id: `ev:${e.id || sig(date, e.title)}`, date, time: e.time, title: e.title, kind, who: e.child, color: e.color, ...(e.captureId ? { captureId: e.captureId } : {}) });
   }
   for (const e of input.schoolEvents || []) {
     if (!e?.title || !e.date) continue;
@@ -111,7 +112,7 @@ export function buildWeekItems(input: {
   }
   for (const t of input.tasks || []) {
     if (!t.dueDate || t.status === "completed") continue;
-    put({ id: `tk:${t.id}`, date: t.dueDate, title: t.title, kind: "task", who: t.who });
+    put({ id: `tk:${t.id}`, date: t.dueDate, title: t.title, kind: "task", who: t.who, ...(t.captureId ? { captureId: t.captureId } : {}) });
   }
   for (const b of input.bills || []) {
     put({ id: `bl:${b.id}:${b.date}`, date: b.date, title: b.title, kind: "bill", who: b.who });

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { T, F, S, TYPE } from "../../config/theme";
+import { T, F, S, TYPE, rem } from "../../config/theme";
 import { ChevronLeft } from "lucide-react";
 import { useStore } from "../../core/store";
 import { saveData, loadData } from "../../core/firebase";
@@ -328,7 +328,7 @@ Weather: pack for typical ${trip.destination} conditions.`;
   return (
     <div style={{ animation: "fadeUp .45s ease both" }}>
       <button onClick={() => setActiveTrip(null)}
-        style={{ background: "none", border: "none", display: "inline-flex", alignItems: "center", gap: 2, fontFamily: F.sans, fontSize: 15, fontWeight: 600, color: T.action, cursor: "pointer", marginBottom: S.sm, padding: 0, minHeight: 44, touchAction: "manipulation" }}>
+        style={{ background: "none", border: "none", display: "inline-flex", alignItems: "center", gap: 2, fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, color: T.action, cursor: "pointer", marginBottom: S.sm, padding: 0, minHeight: 44, touchAction: "manipulation" }}>
         <ChevronLeft size={18} aria-hidden="true" /> All trips
       </button>
 
@@ -363,7 +363,7 @@ Weather: pack for typical ${trip.destination} conditions.`;
             <button key={t.id} role="tab" aria-selected={on} onClick={() => setDetailTab(t.id)}
               style={{ flex: "none", minHeight: 40, padding: "0 14px", borderRadius: 99, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", touchAction: "manipulation", whiteSpace: "nowrap",
                 border: `1px solid ${on ? T.action : T.divider}`, background: on ? T.action : T.surface, color: on ? T.onAction : T.text,
-                fontFamily: F.sans, fontSize: 14, fontWeight: on ? 600 : 500 }}>
+                fontFamily: F.sans, fontSize: rem(14), fontWeight: on ? 600 : 500 }}>
               <Emoji e={t.icon} size={15} /> {t.label}
             </button>
           );

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { trackEvent } from "../../core/analytics";
-import { T, F, TYPE, ATMOS, ATMOS_TEXT2, SHADOWS, alpha } from "../../config/theme";
+import { T, F, TYPE, ATMOS, ATMOS_TEXT2, SHADOWS, alpha, rem } from "../../config/theme";
 import { useStore, type HouseholdSnapshot } from "../../core/store";
 import { todayLocal } from "../../core/dateAwareness";
 import { Spinner, CleoActionCard, GlowCard, Headline, Detail } from "../../shared/components";
@@ -101,7 +101,7 @@ function Bubble({ text, mine = false, crisis = false }: { text: string; mine?: b
 
 const chip: React.CSSProperties = {
   display:"inline-flex", alignItems:"center", gap:6, maxWidth:"100%", minHeight:32, padding:"4px 12px", borderRadius:99,
-  border:`1px solid ${T.glass}`, background:T.cleoBg, fontFamily:F.sans, fontSize:13, fontWeight:600, color:T.text,
+  border:`1px solid ${T.glass}`, background:T.cleoBg, fontFamily:F.sans, fontSize:rem(13), fontWeight:600, color:T.text,
   cursor:"pointer", touchAction:"manipulation", textAlign:"left",
 };
 
@@ -602,18 +602,18 @@ export function CleoScreen() {
       <header style={{ display:"flex", alignItems:"center", gap:12, marginBottom:14, flexShrink:0 }}>
         <CleoMark size={40} />
         <div style={{ flex:1, minWidth:0 }}>
-          <h1 style={{ fontFamily:F.display, fontSize:26, fontWeight:500, letterSpacing:"-0.015em", color:T.text, margin:0, lineHeight:1.1 }}>Cleo</h1>
-          <p style={{ fontFamily:F.sans, fontSize:TYPE.meta + 1, color:T.text2, margin:"2px 0 0" }}>
+          <h1 style={{ fontFamily:F.display, fontSize:rem(26), fontWeight:500, letterSpacing:"-0.015em", color:T.text, margin:0, lineHeight:1.1 }}>Cleo</h1>
+          <p style={{ fontFamily:F.sans, fontSize:rem(13), color:T.text2, margin:"2px 0 0" }}>
             {householdCtxStr ? "Knows your household" : "Your assistant"}
           </p>
         </div>
         <button onClick={() => openFridge()} aria-label="Fridge Door: your photos of family paper"
-          style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding: opening ? "0 14px" : "0 11px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.frost, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm, flexShrink:0 }}>
+          style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding: opening ? "0 14px" : "0 11px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.frost, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", fontFamily:F.sans, fontSize:rem(14), fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm, flexShrink:0 }}>
           <Refrigerator size={16} strokeWidth={1.9} aria-hidden="true" />{opening && " Fridge Door"}
         </button>
         {!opening && (
           <button onClick={newChat}
-            style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding:"0 14px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.frost, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm }}>
+            style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding:"0 14px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.frost, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", fontFamily:F.sans, fontSize:rem(14), fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm }}>
             <SquarePen size={16} strokeWidth={1.9} aria-hidden="true" /> New chat
           </button>
         )}
@@ -632,7 +632,7 @@ export function CleoScreen() {
                 const Icon = STARTER_ICONS[icon];
                 return (
                 <button key={id} onClick={()=>{ trackEvent("cleo_starter_tapped", { id }); send(text); }}
-                  style={{ display:"inline-flex", alignItems:"center", gap:8, padding:"8px 14px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.glassStrong, fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", minHeight:44, textAlign:"left" }}>
+                  style={{ display:"inline-flex", alignItems:"center", gap:8, padding:"8px 14px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.glassStrong, fontFamily:F.sans, fontSize:rem(14), fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", minHeight:44, textAlign:"left" }}>
                   <Icon size={16} color={ATMOS.cleo.ink} strokeWidth={1.9} aria-hidden="true" style={{ flexShrink:0 }} />{text}
                 </button>
                 );
@@ -660,7 +660,7 @@ export function CleoScreen() {
 
               {canRetry && (
                 <button onClick={()=>retry(i)}
-                  style={{ display:"inline-flex", alignItems:"center", gap:8, minHeight:44, padding:"0 16px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.glassStrong, fontFamily:F.sans, fontSize:14, fontWeight:700, color:T.action, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm }}>
+                  style={{ display:"inline-flex", alignItems:"center", gap:8, minHeight:44, padding:"0 16px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.glassStrong, fontFamily:F.sans, fontSize:rem(14), fontWeight:700, color:T.action, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm }}>
                   <RotateCw size={15} strokeWidth={2.2} aria-hidden="true" /> Try again
                 </button>
               )}
@@ -694,7 +694,7 @@ export function CleoScreen() {
                     const Icon = kind==="up" ? ThumbsUp : ThumbsDown;
                     return (
                       <button key={kind} onClick={()=>saveFeedback(i,kind,m.content)} aria-pressed={on}
-                        style={{ display:"inline-flex", alignItems:"center", gap:5, background:on?T.cleoBg:"none", border:"none", borderRadius:99, padding:"4px 10px", minHeight:32, fontFamily:F.sans, fontSize:12, fontWeight:600, color:on?T.action:T.text2, cursor:"pointer" }}>
+                        style={{ display:"inline-flex", alignItems:"center", gap:5, background:on?T.cleoBg:"none", border:"none", borderRadius:99, padding:"4px 10px", minHeight:32, fontFamily:F.sans, fontSize:rem(12), fontWeight:600, color:on?T.action:T.text2, cursor:"pointer" }}>
                         <Icon size={13} strokeWidth={2} aria-hidden="true" />{kind==="up" ? "Helpful" : "Not helpful"}
                       </button>
                     );
@@ -748,11 +748,11 @@ export function CleoScreen() {
         {photo && (
           <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:8 }}>
             <img src={photo.url} alt="Photo to send to Cleo" style={{ width:56, height:56, objectFit:"cover", borderRadius:12, border:`1px solid ${T.divider}` }} />
-            <span style={{ fontFamily:F.sans, fontSize:14, color:T.text2, flex:1, minWidth:0 }}>Send it with a note, or let Cleo file it.</span>
+            <span style={{ fontFamily:F.sans, fontSize:rem(14), color:T.text2, flex:1, minWidth:0 }}>Send it with a note, or let Cleo file it.</span>
             <button onClick={filePhoto} disabled={loading} aria-label="File it: Cleo works out what it is and keeps the photo"
-              style={{ minHeight:44, padding:"0 14px", borderRadius:22, background:T.cleoBg, border:`1px solid ${T.glass}`, cursor:"pointer", color:T.action, fontFamily:F.sans, fontSize:14, fontWeight:700, flexShrink:0, touchAction:"manipulation" }}>File it</button>
+              style={{ minHeight:44, padding:"0 14px", borderRadius:22, background:T.cleoBg, border:`1px solid ${T.glass}`, cursor:"pointer", color:T.action, fontFamily:F.sans, fontSize:rem(14), fontWeight:700, flexShrink:0, touchAction:"manipulation" }}>File it</button>
             <button onClick={()=>setPhoto(null)} aria-label="Remove photo"
-              style={{ minWidth:44, height:44, borderRadius:22, background:"transparent", border:"none", cursor:"pointer", color:T.text2, fontFamily:F.sans, fontSize:14 }}>Remove</button>
+              style={{ minWidth:44, height:44, borderRadius:22, background:"transparent", border:"none", cursor:"pointer", color:T.text2, fontFamily:F.sans, fontSize:rem(14) }}>Remove</button>
           </div>
         )}
         <input ref={photoInput} type="file" accept="image/*" hidden onChange={e=>{ pickPhoto(e.target.files?.[0]); e.target.value=""; }} />
@@ -766,7 +766,7 @@ export function CleoScreen() {
             aria-label="Message Cleo"
             rows={1}
             disabled={loading}
-            style={{ flex:1, background:"transparent", border:"none", padding:"10px 8px 10px 14px", fontFamily:F.sans, fontSize:16, color:T.text, outline:"none", resize:"none", lineHeight:1.5, minHeight:44, WebkitOverflowScrolling:"touch" as never }}
+            style={{ flex:1, background:"transparent", border:"none", padding:"10px 8px 10px 14px", fontFamily:F.sans, fontSize:rem(16), color:T.text, outline:"none", resize:"none", lineHeight:1.5, minHeight:44, WebkitOverflowScrolling:"touch" as never }}
           />
           <button onClick={()=>photoInput.current?.click()} disabled={loading} aria-label="Show Cleo a photo"
             style={{ width:44, height:44, borderRadius:22, background:"transparent", border:"none", cursor:"pointer", flexShrink:0, touchAction:"manipulation", display:"grid", placeItems:"center" }}>

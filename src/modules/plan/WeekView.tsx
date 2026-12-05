@@ -5,7 +5,7 @@
 // and the chosen day's list under it. Filter by person to see one kid's
 // (or one adult's) things. (Export name kept: PlanScreen renders WeekView.)
 import { useEffect, useMemo, useState } from "react";
-import { T, F, TYPE, S, R, SHADOWS, alpha } from "../../config/theme";
+import { T, F, TYPE, S, R, SHADOWS, alpha, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
 import { Card, Button, Input, Pill, Segmented, Emoji, TextButton } from "../../shared/components";
 import { ChevronLeft, ChevronRight, Plus, Sparkles } from "lucide-react";
@@ -14,6 +14,7 @@ import { bus } from "../../core/events";
 import { todayLocal } from "../../core/dateAwareness";
 import { openCleo } from "../../shared/utils/openCleo";
 import { useCalendarEvents, type CalEvent } from "./useCalendarEvents";
+import { FromPhoto } from "../capture/FromPhoto";
 import { buildWeekItems, billDatesInRange, sundayWeekDates, birthdayEvents, ymd, type Chore, type WeekItem } from "./planHelpers";
 import type { Bill } from "../../core/bills";
 import type { Person } from "../../core/familyPeople";
@@ -55,7 +56,7 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
   people: Person[];
   chores: Chore[];
   schoolEvents: CalEvent[];
-  tasks: Array<{ id: string; title: string; dueDate?: string; status?: string; who?: string } & Partial<OwnedTask>>;
+  tasks: Array<{ id: string; title: string; dueDate?: string; status?: string; who?: string; captureId?: string } & Partial<OwnedTask>>;
   // Set when there is another adult to hand things to: events and her own
   // tasks from today on get a "Hand off" action.
   onHandOff?: (lead: HandoffLead) => void;
@@ -171,14 +172,15 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
         <span aria-hidden="true" style={{ width: 4, alignSelf: "stretch", borderRadius: 2, background: color, flexShrink: 0 }} />
         <Emoji e={meta.icon} tile size={15} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ fontFamily: F.sans, fontSize: 15, fontWeight: 600, color: T.text, margin: 0, lineHeight: 1.3, overflowWrap: "anywhere" }}>{i.title}</p>
-          <p style={{ fontFamily: F.sans, fontSize: 13, color: T.text2, margin: "2px 0 0" }}>
+          <p style={{ fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, color: T.text, margin: 0, lineHeight: 1.3, overflowWrap: "anywhere" }}>{i.title}</p>
+          <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.text2, margin: "2px 0 0" }}>
             {[fmtTime(i.time) || "All day", meta.label, i.who].filter(Boolean).join(" · ")}
           </p>
+          <FromPhoto captureId={i.captureId} style={{ marginTop: 6 }} />
         </div>
         {lead && (
           <button onClick={() => onHandOff!(lead)} aria-label={`Hand off ${i.title}`}
-            style={{ background: "none", border: "none", padding: "0 4px", minHeight: 44, flexShrink: 0, fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: T.action, cursor: "pointer", touchAction: "manipulation" }}>
+            style={{ background: "none", border: "none", padding: "0 4px", minHeight: 44, flexShrink: 0, fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, color: T.action, cursor: "pointer", touchAction: "manipulation" }}>
             Hand off
           </button>
         )}
@@ -195,8 +197,8 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
         <button onClick={() => setOffset(o => o - 1)} aria-label={`Previous ${mode}`} style={navBtn}><ChevronLeft size={20} strokeWidth={2} /></button>
         <div style={{ textAlign: "center", minWidth: 0 }}>
-          <p style={{ fontFamily: F.display, fontWeight: 500, fontSize: 22, letterSpacing: "-0.01em", color: T.text, margin: 0 }}>{title_}</p>
-          <p style={{ fontFamily: F.sans, fontSize: 13, color: T.text2, margin: "2px 0 0" }}>{[sub, `${total} thing${total === 1 ? "" : "s"}${foldEarlier ? " from today" : ""}`].filter(Boolean).join(" · ")}</p>
+          <p style={{ fontFamily: F.display, fontWeight: 500, fontSize: rem(22), letterSpacing: "-0.01em", color: T.text, margin: 0 }}>{title_}</p>
+          <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.text2, margin: "2px 0 0" }}>{[sub, `${total} thing${total === 1 ? "" : "s"}${foldEarlier ? " from today" : ""}`].filter(Boolean).join(" · ")}</p>
         </div>
         <button onClick={() => setOffset(o => o + 1)} aria-label={`Next ${mode}`} style={navBtn}><ChevronRight size={20} strokeWidth={2} /></button>
       </div>
@@ -213,7 +215,7 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
         <Button onClick={() => { setShowAdd(!showAdd); setDate(mode === "month" ? selected : today); }} style={{ flex: 1 }}><Plus size={18} strokeWidth={2.2} aria-hidden="true" /> Add event</Button>
         <Button variant="gentle" onClick={askCleo} style={{ flex: 1 }}><Sparkles size={17} strokeWidth={1.9} aria-hidden="true" /> Ask Cleo</Button>
       </div>
@@ -222,8 +224,8 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
         <Card>
           <Input label="What's happening?" value={title} onChange={setTitle} placeholder="Soccer practice" />
           <div style={{ display: "flex", gap: 8, margin: "10px 0" }}>
-            <input type="date" aria-label="Date" value={date} onChange={e => setDate(e.target.value)} style={{ flex: 1, minWidth: 0, background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px", fontFamily: F.sans, fontSize: 16, color: T.text, outline: "none", minHeight: 48 }} />
-            <input type="time" aria-label="Time (optional)" value={time} onChange={e => setTime(e.target.value)} style={{ flex: 1, minWidth: 0, background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px", fontFamily: F.sans, fontSize: 16, color: T.text, outline: "none", minHeight: 48 }} />
+            <input type="date" aria-label="Date" value={date} onChange={e => setDate(e.target.value)} style={{ flex: 1, minWidth: 0, background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px", fontFamily: F.sans, fontSize: rem(16), color: T.text, outline: "none", minHeight: 48 }} />
+            <input type="time" aria-label="Time (optional)" value={time} onChange={e => setTime(e.target.value)} style={{ flex: 1, minWidth: 0, background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px", fontFamily: F.sans, fontSize: rem(16), color: T.text, outline: "none", minHeight: 48 }} />
           </div>
           {names.length > 0 && (
             <>
@@ -233,7 +235,7 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
               </div>
             </>
           )}
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <Button onClick={addEvent} disabled={!title.trim() || !date} style={{ flex: 1 }}>Add</Button>
             <Button onClick={() => setShowAdd(false)} variant="secondary" style={{ flex: 1 }}>Cancel</Button>
           </div>
@@ -245,7 +247,7 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
           <Card style={{ padding: "12px 10px" }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginBottom: 4 }}>
               {["S", "M", "T", "W", "T", "F", "S"].map((l, i) => (
-                <span key={i} aria-hidden="true" style={{ textAlign: "center", fontFamily: F.sans, fontSize: 12, fontWeight: 700, color: T.text2 }}>{l}</span>
+                <span key={i} aria-hidden="true" style={{ textAlign: "center", fontFamily: F.sans, fontSize: rem(12), fontWeight: 700, color: T.text2 }}>{l}</span>
               ))}
             </div>
             <div role="grid" aria-label={title_} style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", rowGap: 2 }}>
@@ -258,7 +260,7 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
                     aria-label={`${dayLong(d)}${items.length ? `, ${items.length} thing${items.length === 1 ? "" : "s"}` : ", nothing planned"}`}
                     style={{ minHeight: 48, padding: "6px 0 4px", border: "none", borderRadius: 14, cursor: "pointer", touchAction: "manipulation",
                       background: isSel ? T.action : isToday ? alpha(T.action, 0.12) : "transparent", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                    <span style={{ fontFamily: F.sans, fontSize: 15, fontWeight: isToday || isSel ? 800 : 500, color: isSel ? T.onAction : other ? alpha(T.text2, 0.55) : T.text, fontVariantNumeric: "tabular-nums" }}>
+                    <span style={{ fontFamily: F.sans, fontSize: rem(15), fontWeight: isToday || isSel ? 800 : 500, color: isSel ? T.onAction : other ? alpha(T.text2, 0.55) : T.text, fontVariantNumeric: "tabular-nums" }}>
                       {Number(d.slice(8))}
                     </span>
                     <span aria-hidden="true" style={{ display: "flex", gap: 3, height: 6 }}>
@@ -269,11 +271,11 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
               })}
             </div>
           </Card>
-          <p style={{ fontFamily: F.display, fontSize: 19, fontWeight: 500, color: T.text, margin: `${S.md}px 2px 8px` }}>
+          <p style={{ fontFamily: F.display, fontSize: rem(19), fontWeight: 500, color: T.text, margin: `${S.md}px 2px 8px` }}>
             {dayLong(selected)}{selected === today ? " · Today" : ""}
           </p>
           {filtered(byDay[selected] || []).length === 0
-            ? <p style={{ fontFamily: F.sans, fontSize: 14, color: T.text2, margin: "0 2px 12px" }}>Nothing planned{person ? ` for ${person.split(" ")[0]}` : ""}.</p>
+            ? <p style={{ fontFamily: F.sans, fontSize: rem(14), color: T.text2, margin: "0 2px 12px" }}>Nothing planned{person ? ` for ${person.split(" ")[0]}` : ""}.</p>
             : filtered(byDay[selected] || []).map(i => itemRow(i, false))}
         </>
       ) : <>
@@ -290,11 +292,11 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
         const isPast = d < today;
         return (
           <div key={d} style={{ marginBottom: 12 }}>
-            <p style={{ fontFamily: F.sans, fontSize: 14, fontWeight: 700, color: isToday ? T.action : T.text2, margin: "0 2px 6px", opacity: isPast ? 0.7 : 1 }}>
+            <p style={{ fontFamily: F.sans, fontSize: rem(14), fontWeight: 700, color: isToday ? T.action : T.text2, margin: "0 2px 6px", opacity: isPast ? 0.7 : 1 }}>
               {dayLong(d)}{isToday ? " · Today" : ""}
             </p>
             {items.length === 0
-              ? <p style={{ fontFamily: F.sans, fontSize: 13, color: T.text2, margin: "0 2px 4px", opacity: 0.8 }}>Nothing planned</p>
+              ? <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.text2, margin: "0 2px 4px", opacity: 0.8 }}>Nothing planned</p>
               : items.map(i => itemRow(i, isPast))}
           </div>
         );
@@ -305,13 +307,13 @@ export function WeekView({ people, chores, schoolEvents, tasks, onHandOff }: {
         <Card>
           <p style={{ fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 700, color: T.text, margin: "0 0 8px", display: "flex", alignItems: "center", gap: 8 }}><Emoji e="🧺" size={16} /> Chores this week</p>
           {undated.map(i => (
-            <p key={i.id} style={{ fontFamily: F.sans, fontSize: 14, color: T.text, margin: "0 0 6px" }}>{i.title} <span style={{ color: T.text2 }}>· {i.who}</span></p>
+            <p key={i.id} style={{ fontFamily: F.sans, fontSize: rem(14), color: T.text, margin: "0 0 6px" }}>{i.title} <span style={{ color: T.text2 }}>· {i.who}</span></p>
           ))}
         </Card>
       )}
 
       {connectionChecked && !anyConnected && (
-        <button onClick={() => setActiveTab("connections")} style={{ width: "100%", padding: "12px", background: T.frost, border: `1.5px dashed ${T.border}`, borderRadius: 14, fontFamily: F.sans, fontSize: 14, color: T.text2, cursor: "pointer", minHeight: 44, marginTop: 4 }}>
+        <button onClick={() => setActiveTab("connections")} style={{ width: "100%", padding: "12px", background: T.frost, border: `1.5px dashed ${T.border}`, borderRadius: 14, fontFamily: F.sans, fontSize: rem(14), color: T.text2, cursor: "pointer", minHeight: 44, marginTop: 4 }}>
           Add your Google, Outlook or iPhone calendar in Connections
         </button>
       )}

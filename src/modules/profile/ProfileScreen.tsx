@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { T, F, S, TYPE, alpha } from "../../config/theme";
+import { T, F, S, TYPE, alpha, rem } from "../../config/theme";
 import { currencySymbol, getCurrency } from "../../shared/utils/money";
 import { useStore, type UserProfile } from "../../core/store";
 import { Card, PageTitle, ListRow, Button, Input, Pill, Segmented, GlowCard, Headline, Detail, Emoji } from "../../shared/components";
@@ -153,7 +153,7 @@ export function ProfileScreen() {
         <div style={{ display:"flex", alignItems:"center", gap:S.lg }}>
           <div style={{ width:64, height:64, flexShrink:0, borderRadius:"50%", background:`linear-gradient(135deg,${T.action},${T.actionPress})`, display:"flex", alignItems:"center", justifyContent:"center", color:T.onAction }}>
             {name.trim()
-              ? <span aria-hidden="true" style={{ fontFamily:F.display, fontSize:28, fontWeight:500, color:T.onAction }}>{name.trim().charAt(0).toUpperCase()}</span>
+              ? <span aria-hidden="true" style={{ fontFamily:F.display, fontSize:rem(28), fontWeight:500, color:T.onAction }}>{name.trim().charAt(0).toUpperCase()}</span>
               : <Emoji e="👩" size={30} color={T.onAction} />}
           </div>
           <div style={{ minWidth:0 }}>

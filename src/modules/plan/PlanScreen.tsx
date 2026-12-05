@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { trackEvent } from "../../core/analytics";
-import { T, F, S, TYPE, ATMOS, ATMOS_TEXT2, alpha } from "../../config/theme";
+import { T, F, S, TYPE, ATMOS, ATMOS_TEXT2, alpha, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
 import { Card, PageTitle, Pill, Button, Input, AIBadge, Emoji, GlowCard, Headline, ProgressRing, EmptyState, Segmented, CheckBox, StatusChip, SectionHeader, ListRow, TextButton } from "../../shared/components";
 import { PlusIcon, SparkleIcon } from "../../shared/components/Icons";
@@ -26,6 +26,7 @@ import { DAYS_OF_WEEK, PLAN_TAB_KEY, weekDates, choresToTasks, choreIdOf, family
 import type { Person } from "../../core/familyPeople";
 import { ensurePeopleMerged } from "../../core/familyPeopleSync";
 import type { CalEvent } from "./useCalendarEvents";
+import { FromPhoto } from "../capture/FromPhoto";
 
 // ── Types per blueprint ────────────────────────────────────────────
 interface Task extends OwnedTask {
@@ -41,6 +42,7 @@ interface Task extends OwnedTask {
   createdAt: number;
   who?: string;         // chores: who does it
   isChore?: boolean;    // a chore record (users/{owner}/chores), not a task
+  captureId?: string;   // the Fridge Door photo this task was read from
 }
 
 interface SchoolEvent {
@@ -88,7 +90,7 @@ const OWNERSHIP_STATUS: Record<string, "dueSoon" | "neutral" | "overdue" | "hand
 const ASK_CHIP = { waiting: "neutral", warn: "overdue", ok: "handled", done: "handled" } as const;
 const INVITE_HINT_KEY = "hn_handoff_invite_hint";
 
-const REMIND_INPUT: React.CSSProperties = { minHeight:36, padding:"6px 12px", borderRadius:99, border:`1px solid ${T.divider}`, background:T.surface, fontFamily:F.sans, fontSize:16, color:T.text, outline:"none" };
+const REMIND_INPUT: React.CSSProperties = { minHeight:36, padding:"6px 12px", borderRadius:99, border:`1px solid ${T.divider}`, background:T.surface, fontFamily:F.sans, fontSize:rem(16), color:T.text, outline:"none" };
 
 export function PlanScreen() {
   const { user, profile } = useStore();
@@ -514,6 +516,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
               Hand off
             </button>
           )}
+          <FromPhoto captureId={t.captureId} />
         </span>}
         actions={remindEdit?.id===t.id ? <>
           <input type="datetime-local" aria-label="Reminder date and time" value={remindEdit.value} onChange={e=>setRemindEdit({ id:t.id, value:e.target.value })} style={REMIND_INPUT}/>
@@ -533,7 +536,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
       <GlowCard tint="plan" reveal={false} style={{ padding:"16px 20px" }}>
         <div style={{ display:"flex", alignItems:"center", gap:S.lg }}>
           <ProgressRing value={ring.value} size={76} stroke={7} color={ATMOS.plan.chart} track={ATMOS.plan.chartSoft}>
-            <span style={{ fontFamily:F.sans, fontSize:18, fontWeight:800, color:T.text, fontVariantNumeric:"tabular-nums" }}>{ring.center}</span>
+            <span style={{ fontFamily:F.sans, fontSize:rem(18), fontWeight:800, color:T.text, fontVariantNumeric:"tabular-nums" }}>{ring.center}</span>
           </ProgressRing>
           <div style={{ minWidth:0 }}>
             <Headline size={21}>{ring.headline}</Headline>
@@ -546,7 +549,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
       {urgentSchool > 0 && (
         <div role="status" style={{ background:T.warnBg, borderRadius:R_CARD, padding:"12px 16px", marginBottom:S.md, display:"flex", alignItems:"center", gap:S.sm }}>
           <StatusChip status="dueSoon">Needs you</StatusChip>
-          <p style={{ fontFamily:F.sans, fontSize:15, color:T.text, margin:0 }}>{urgentSchool} school item{urgentSchool>1?"s":""} need{urgentSchool>1?"":"s"} action</p>
+          <p style={{ fontFamily:F.sans, fontSize:rem(15), color:T.text, margin:0 }}>{urgentSchool} school item{urgentSchool>1?"s":""} need{urgentSchool>1?"":"s"} action</p>
         </div>
       )}
 
@@ -570,7 +573,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           {/* Priority — 2 levels */}
           <div style={{ display:"flex", gap:8, marginBottom:10 }}>
             {([{ id:"must", label:"Must do" }, { id:"nice", label:"Nice to do" }] as const).map(p=>(
-              <button key={p.id} onClick={()=>setPriority(p.id)} aria-pressed={priority===p.id} style={{ flex:1, minHeight:44, padding:"10px", borderRadius:12, border:`1.5px solid ${priority===p.id?T.planInk:T.divider}`, background:priority===p.id?T.planBg:T.surface, color:priority===p.id?T.planInk:T.text, fontFamily:F.sans, fontSize:14, fontWeight:priority===p.id?700:500, cursor:"pointer", touchAction:"manipulation" }}>
+              <button key={p.id} onClick={()=>setPriority(p.id)} aria-pressed={priority===p.id} style={{ flex:1, minHeight:44, padding:"10px", borderRadius:12, border:`1.5px solid ${priority===p.id?T.planInk:T.divider}`, background:priority===p.id?T.planBg:T.surface, color:priority===p.id?T.planInk:T.text, fontFamily:F.sans, fontSize:rem(14), fontWeight:priority===p.id?700:500, cursor:"pointer", touchAction:"manipulation" }}>
                 {p.label}
               </button>
             ))}
@@ -580,13 +583,13 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
             {CATS.map(c=>(
               <Pill key={c} label={c.charAt(0).toUpperCase()+c.slice(1)} active={cat===c} onClick={()=>setCat(c)} color={T.planInk} />
             ))}
-            <input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)} aria-label="Due date" style={{ minHeight:36, padding:"6px 12px", borderRadius:99, border:`1px solid ${T.divider}`, background:T.surface, fontFamily:F.sans, fontSize:16, color:T.text, outline:"none" }}/>
+            <input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)} aria-label="Due date" style={{ minHeight:36, padding:"6px 12px", borderRadius:99, border:`1px solid ${T.divider}`, background:T.surface, fontFamily:F.sans, fontSize:rem(16), color:T.text, outline:"none" }}/>
           </div>
           {/* Reminder: an alert on her phone at this time (tasks only, not family chores) */}
           {(!who || who.startsWith("uid:")) && (
             <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginTop:10 }}>
               {remindAt ? <>
-                <span style={{ fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text2 }}>Remind me:</span>
+                <span style={{ fontFamily:F.sans, fontSize:rem(14), fontWeight:600, color:T.text2 }}>Remind me:</span>
                 <input type="datetime-local" aria-label="Reminder date and time" value={remindAt} onChange={e=>setRemindAt(e.target.value)} style={REMIND_INPUT}/>
                 <Pill label="No reminder" onClick={()=>setRemindAt("")} color={T.planInk} />
               </> : (
@@ -596,11 +599,11 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
           )}
           {/* Who does it: another adult is asked first; kids and "Everyone" make a family chore */}
           {who.startsWith("uid:") && (
-            <p style={{ fontFamily:F.sans, fontSize: 12, color:T.taupe, margin:"8px 0 0" }}>They'll be asked to accept or decline. It shows as waiting until they say yes.</p>
+            <p style={{ fontFamily:F.sans, fontSize: rem(12), color:T.taupe, margin:"8px 0 0" }}>They'll be asked to accept or decline. It shows as waiting until they say yes.</p>
           )}
           {whoOptions.length > 1 && (
             <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginTop:10 }}>
-              <span style={{ fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text2 }}>Who:</span>
+              <span style={{ fontFamily:F.sans, fontSize:rem(14), fontWeight:600, color:T.text2 }}>Who:</span>
               {whoOptions.map(o=>(
                 <Pill key={o.value||"me"} label={o.label} active={who===o.value} onClick={()=>setWho(o.value)} color={T.planInk} />
               ))}
@@ -739,8 +742,8 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
       {tab==="school" && <>
         <SchoolCalendarUpload people={people} />
         <Card>
-          <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color:T.taupe, margin:"0 0 10px" }}>Paste newsletter text</p>
-          <textarea value={newsletterText} onChange={e=>setNewsletterText(e.target.value)} placeholder="Paste your school newsletter here. Cleo will pull out the events, deadlines, permission slips, payments and things to do..." style={{ width:"100%", minHeight:120, background:T.sand, border:`1.5px solid ${T.linen}`, borderRadius:12, padding:"12px 14px", fontFamily:F.sans, fontSize:16, color:T.esp, outline:"none", resize:"vertical", boxSizing:"border-box", marginBottom:12 }}/>
+          <p style={{ fontFamily:F.sans, fontSize: rem(14), fontWeight: 600, color:T.taupe, margin:"0 0 10px" }}>Paste newsletter text</p>
+          <textarea value={newsletterText} onChange={e=>setNewsletterText(e.target.value)} placeholder="Paste your school newsletter here. Cleo will pull out the events, deadlines, permission slips, payments and things to do..." style={{ width:"100%", minHeight:120, background:T.sand, border:`1.5px solid ${T.linen}`, borderRadius:12, padding:"12px 14px", fontFamily:F.sans, fontSize:rem(16), color:T.esp, outline:"none", resize:"vertical", boxSizing:"border-box", marginBottom:12 }}/>
           <Button onClick={extractFromNewsletter} disabled={!newsletterText.trim()||extracting} variant="gold">
             <Emoji e="✦" size={14} /> {extracting?"Cleo is reading...":"Extract Events & Actions"}
           </Button>
@@ -749,7 +752,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
         {schoolEvents.length>0 && (
           <Card>
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
-              <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color:T.taupe, margin:0 }}>SCHOOL EVENTS ({schoolEvents.length})</p>
+              <p style={{ fontFamily:F.sans, fontSize: rem(14), fontWeight: 600, color:T.taupe, margin:0 }}>SCHOOL EVENTS ({schoolEvents.length})</p>
               <AIBadge label="Extracted by Cleo"/>
             </div>
             {schoolEvents.map(e=>{
@@ -758,23 +761,23 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
                 <div key={e.id} style={{ padding:"12px 0", borderBottom:`1px solid ${T.linen}` }}>
                   <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:8 }}>
                     <div style={{ flex:1 }}>
-                      <p style={{ fontFamily:F.sans, fontSize:13, fontWeight:600, color:T.esp, margin:0 }}>{e.title}</p>
-                      <p style={{ fontFamily:F.sans, fontSize: 12, color:T.taupe, margin:"2px 0 0" }}>
+                      <p style={{ fontFamily:F.sans, fontSize:rem(13), fontWeight:600, color:T.esp, margin:0 }}>{e.title}</p>
+                      <p style={{ fontFamily:F.sans, fontSize: rem(12), color:T.taupe, margin:"2px 0 0" }}>
                         {new Date((e.date||"").includes("T")?e.date:(e.date||"")+"T00:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}
                         {e.child?` · ${e.child}`:""}
                         {e.type && <span style={{ color:typeColors[e.type]||T.taupe }}> · {e.type}</span>}
                       </p>
                       {e.actionDeadline && e.actionDeadline!==e.date && (
-                        <p style={{ fontFamily:F.sans, fontSize: 12, color:T.taupe, margin:"2px 0 0" }}>Needs action by {fmtDate(e.actionDeadline)}</p>
+                        <p style={{ fontFamily:F.sans, fontSize: rem(12), color:T.taupe, margin:"2px 0 0" }}>Needs action by {fmtDate(e.actionDeadline)}</p>
                       )}
                     </div>
                     {e.requiresAction && (
-                      <span style={{ background:`${alpha(T.blush, 0.13)}`, color:T.blush, fontFamily:F.sans, fontSize: 14, fontWeight: 600, padding:"3px 8px", borderRadius:10, flexShrink:0 }}>
+                      <span style={{ background:`${alpha(T.blush, 0.13)}`, color:T.blush, fontFamily:F.sans, fontSize: rem(14), fontWeight: 600, padding:"3px 8px", borderRadius:10, flexShrink:0 }}>
                         {e.actionType||"action"}
                       </span>
                     )}
                   </div>
-                  {e.notes && <p style={{ fontFamily:F.sans, fontSize:12, color:T.taupe, margin:"4px 0 0" }}>{e.notes}</p>}
+                  {e.notes && <p style={{ fontFamily:F.sans, fontSize:rem(12), color:T.taupe, margin:"4px 0 0" }}>{e.notes}</p>}
                 </div>
               );
             })}
@@ -790,7 +793,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
 
         {shownMealPlan && <>
           {shownMealPlan.fromFamily && (
-            <p style={{ fontFamily:F.sans, fontSize:12, color:T.taupe, margin:"0 0 10px", lineHeight:1.5 }}>Your dinner plan from Family. Plan this week's meals to get a fresh plan with a shopping list.</p>
+            <p style={{ fontFamily:F.sans, fontSize:rem(12), color:T.taupe, margin:"0 0 10px", lineHeight:1.5 }}>Your dinner plan from Family. Plan this week's meals to get a fresh plan with a shopping list.</p>
           )}
           {/* Day cards */}
           {shownMealPlan.days.map((day,i)=>{
@@ -798,8 +801,8 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
             return (
               <Card key={i}>
                 <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
-                  <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color:isToday?T.gold:T.taupe, margin:0 }}>{day.dayName}{isToday?" · TODAY":""}</p>
-                  {day.prepTime && <span style={{ fontFamily:F.sans, fontSize: 12, color:T.taupe }}><Emoji e="⏱" size={13} /> {day.prepTime}min</span>}
+                  <p style={{ fontFamily:F.sans, fontSize: rem(14), fontWeight: 600, color:isToday?T.gold:T.taupe, margin:0 }}>{day.dayName}{isToday?" · TODAY":""}</p>
+                  {day.prepTime && <span style={{ fontFamily:F.sans, fontSize: rem(12), color:T.taupe }}><Emoji e="⏱" size={13} /> {day.prepTime}min</span>}
                 </div>
                 {[
                   { label:"B", meal:day.breakfast, color:T.gold },
@@ -808,17 +811,17 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
                   { label:"S", meal:day.snack,     color:T.taupe },
                 ].filter(m=>m.meal).map(m=>(
                   <div key={m.label} style={{ display:"flex", gap:10, padding:"4px 0" }}>
-                    <span style={{ fontFamily:F.sans, fontSize: 12, fontWeight:700, color:m.color, width:14, flexShrink:0 }}>{m.label}</span>
-                    <span style={{ fontFamily:F.sans, fontSize:13, color:T.esp }}>{m.meal}</span>
+                    <span style={{ fontFamily:F.sans, fontSize: rem(12), fontWeight:700, color:m.color, width:"0.875rem", flexShrink:0 }}>{m.label}</span>
+                    <span style={{ fontFamily:F.sans, fontSize:rem(13), color:T.esp }}>{m.meal}</span>
                   </div>
                 ))}
-                {day.prepNotes && <p style={{ fontFamily:F.sans, fontSize: 12, color:T.taupe, margin:"8px 0 0", fontStyle:"italic" }}><Emoji e="💡" size={13} /> {day.prepNotes}</p>}
+                {day.prepNotes && <p style={{ fontFamily:F.sans, fontSize: rem(12), color:T.taupe, margin:"8px 0 0", fontStyle:"italic" }}><Emoji e="💡" size={13} /> {day.prepNotes}</p>}
               </Card>
             );
           })}
 
           {/* Shopping list per blueprint with categories */}
-          {mealPlan && mealPlan.shoppingList.length > 0 && <button onClick={()=>setShowShopping(!showShopping)} style={{ width:"100%", padding:"12px", background:T.esp, color:T.onAction, border:"none", borderRadius:14, fontFamily:F.sans, fontSize:14, fontWeight:600, cursor:"pointer", marginBottom:showShopping?12:0, minHeight:48, touchAction:"manipulation" }}>
+          {mealPlan && mealPlan.shoppingList.length > 0 && <button onClick={()=>setShowShopping(!showShopping)} style={{ width:"100%", padding:"12px", background:T.esp, color:T.onAction, border:"none", borderRadius:14, fontFamily:F.sans, fontSize:rem(14), fontWeight:600, cursor:"pointer", marginBottom:showShopping?12:0, minHeight:48, touchAction:"manipulation" }}>
             <Emoji e="🛒" size={16} /> Shopping List ({mealPlan.shoppingList.length} items)
           </button>}
 
@@ -830,13 +833,13 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
                 const catLabels = { produce:["🥦","Produce"], protein:["🥩","Protein"], pantry:["🥫","Pantry"], dairy:["🥛","Dairy"], frozen:["🧊","Frozen"], other:["📦","Other"] };
                 return (
                   <div key={cat} style={{ marginBottom:12 }}>
-                    <p style={{ fontFamily:F.sans, fontSize: 14, fontWeight: 600, color:T.taupe, margin:"0 0 6px", display:"flex", alignItems:"center", gap:6 }}><Emoji e={catLabels[cat][0]} size={15} /> {catLabels[cat][1]}</p>
+                    <p style={{ fontFamily:F.sans, fontSize: rem(14), fontWeight: 600, color:T.taupe, margin:"0 0 6px", display:"flex", alignItems:"center", gap:6 }}><Emoji e={catLabels[cat][0]} size={15} /> {catLabels[cat][1]}</p>
                     {items.map((item,idx)=>{
                       const globalIdx = mealPlan.shoppingList.indexOf(item);
                       return (
                         <div key={idx} onClick={()=>toggleShoppingItem(globalIdx)} role="button" tabIndex={0} onKeyDown={onEnterSpace} aria-label={`Toggle bought: ${item.item}`} style={{ display:"flex", alignItems:"center", gap:10, padding:"6px 0", cursor:"pointer", touchAction:"manipulation" }}>
                           <div style={{ width:20, height:20, borderRadius:6, border:`2px solid ${item.checked?T.sage:T.linen}`, background:item.checked?T.sage:"transparent", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", color:T.onAction, fontSize:12 }}>{item.checked?<Emoji e="✓" size={13} strokeWidth={2.4} />:""}</div>
-                          <span style={{ fontFamily:F.sans, fontSize:13, color:item.checked?T.taupe:T.esp, textDecoration:item.checked?"line-through":"none" }}>
+                          <span style={{ fontFamily:F.sans, fontSize:rem(13), color:item.checked?T.taupe:T.esp, textDecoration:item.checked?"line-through":"none" }}>
                             {item.quantity} {item.item}
                           </span>
                         </div>
@@ -851,7 +854,7 @@ Never include an ingredient named as an allergy or dislike anywhere in the notes
 
         {!shownMealPlan && !generatingMeals && (
           <Card>
-            <p style={{ fontFamily:F.sans, fontSize:14, color:T.taupe, textAlign:"center", padding:"20px 0", lineHeight:1.6 }}>
+            <p style={{ fontFamily:F.sans, fontSize:rem(14), color:T.taupe, textAlign:"center", padding:"20px 0", lineHeight:1.6 }}>
               Cleo will plan 7 days of meals based on your diet preferences, family size, and energy pattern, with a shopping list sorted by aisle.
             </p>
           </Card>

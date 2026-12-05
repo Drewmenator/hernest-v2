@@ -4,7 +4,7 @@
 // score, so it leads with last night's sleep and compares heart data with her
 // own usual. Tiles and trends with no data are left out, never filled in.
 import React from "react";
-import { T, F, ATMOS, ATMOS_TEXT2, SHADOWS, alpha } from "../../config/theme";
+import { T, F, ATMOS, ATMOS_TEXT2, SHADOWS, alpha, rem } from "../../config/theme";
 import { GlowCard, HeroNumber, Headline, Detail, ProgressRing, TrendChart } from "../../shared/components";
 import { vsUsual, type WearableDay, type WearableDayPoint } from "../../core/wellnessAutoTrack";
 
@@ -29,9 +29,9 @@ function band(score: number | null): { color: string; word: string } {
 function Tile({ label, value, sub, color = T.esp }: { label: string; value: string; sub?: string; color?: string }) {
   return (
     <div style={{ flex: 1, minWidth: 0, background: `linear-gradient(180deg, ${T.surface}, ${alpha(T.surface, 0.78)})`, border: `1px solid ${T.hairline}`, borderRadius: 18, padding: "12px 12px 11px", boxShadow: SHADOWS.sm }}>
-      <p style={{ fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: T.text2, margin: 0 }}>{label}</p>
-      <p style={{ fontFamily: F.sans, letterSpacing: "-0.03em", fontSize: 24, fontWeight: 800, color, margin: "4px 0 0", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{value}</p>
-      {sub && <p style={{ fontFamily: F.sans, fontSize: 12, color: T.text2, margin: "4px 0 0", lineHeight: 1.3 }}>{sub}</p>}
+      <p style={{ fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, color: T.text2, margin: 0 }}>{label}</p>
+      <p style={{ fontFamily: F.sans, letterSpacing: "-0.03em", fontSize: rem(24), fontWeight: 800, color, margin: "4px 0 0", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{value}</p>
+      {sub && <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.text2, margin: "4px 0 0", lineHeight: 1.3 }}>{sub}</p>}
     </div>
   );
 }
@@ -84,7 +84,7 @@ export function ThriveVitals({ w, expanded, onToggle }: { w: WearableDay; expand
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           {hasReadiness ? (
             <ProgressRing value={(w.readiness ?? 0) / 100} size={92} stroke={8} color={a.chart} track={a.chartSoft}>
-              <span style={{ fontFamily: F.sans, fontSize: 30, fontWeight: 800, letterSpacing: "-0.04em", color: T.text }}>{w.readiness}</span>
+              <span style={{ fontFamily: F.sans, fontSize: rem(30), fontWeight: 800, letterSpacing: "-0.04em", color: T.text }}>{w.readiness}</span>
             </ProgressRing>
           ) : (
             <HeroNumber value={w.sleepHours ?? "—"} unit={w.sleepHours != null ? "hours" : undefined} size={56} />
@@ -100,7 +100,7 @@ export function ThriveVitals({ w, expanded, onToggle }: { w: WearableDay; expand
         </div>
         {heroTrend.filter(v => v != null).length >= 2 && (
           <div style={{ marginTop: 14 }}>
-            <p style={{ fontFamily: F.sans, fontSize: 12, fontWeight: 600, color: ATMOS_TEXT2, margin: "0 0 6px" }}>
+            <p style={{ fontFamily: F.sans, fontSize: rem(12), fontWeight: 600, color: ATMOS_TEXT2, margin: "0 0 6px" }}>
               {hasReadiness ? "Readiness, last 7 days" : "Last 7 nights"} · drag to see each one
             </p>
             <TrendChart values={heroTrend} color={a.chart} height={138}
@@ -113,7 +113,7 @@ export function ThriveVitals({ w, expanded, onToggle }: { w: WearableDay; expand
                 : `Sleep over the last ${hist.length} nights, ${w.sleepHours ?? "unknown"} hours last night, against a 7 hour line.`} />
           </div>
         )}
-        <p style={{ fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: a.ink, margin: "12px 0 0" }}>
+        <p style={{ fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, color: a.ink, margin: "12px 0 0" }}>
           {hasReadiness ? "Tap for what's driving it" : "Tap for your heart data"} {expanded ? "▲" : "▾"}
         </p>
       </GlowCard>
@@ -130,9 +130,9 @@ export function ThriveVitals({ w, expanded, onToggle }: { w: WearableDay; expand
             <Row key={k} label={k.replace(/_/g, " ")} value={String(v)} valueColor={(v as number) >= 80 ? T.sage : (v as number) >= 60 ? T.goldText : T.blush} />
           ))}
           {w.avgHrv == null && w.restingHr == null && !w.readinessContributors && (
-            <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: 0 }}>No heart data yet. An Apple Watch adds it automatically.</p>
+            <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: 0 }}>No heart data yet. An Apple Watch adds it automatically.</p>
           )}
-          <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "8px 0 0", fontStyle: "italic" }}>From your {sourceName} · updates each morning</p>
+          <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "8px 0 0", fontStyle: "italic" }}>From your {sourceName} · updates each morning</p>
         </div>
       )}
 
@@ -146,7 +146,7 @@ export function ThriveVitals({ w, expanded, onToggle }: { w: WearableDay; expand
       {/* 7-day trends */}
       {hist.length >= 2 && (
         <div style={{ background: T.surface, borderRadius: 20, padding: "16px 16px 6px", marginBottom: 12, boxShadow: SHADOWS.sm }}>
-          <p style={{ fontFamily: F.sans, fontSize: 16, fontWeight: 700, color: T.text, margin: "0 0 12px" }}>Last 7 days</p>
+          <p style={{ fontFamily: F.sans, fontSize: rem(16), fontWeight: 700, color: T.text, margin: "0 0 12px" }}>Last 7 days</p>
           {enough("sleepHours") && <TrendRow label="Sleep" days={hist.map(p => p.day)} unit={v => `${Math.round(v * 10) / 10} hours`} points={trend("sleepHours")} color={T.navy} last={w.sleepHours != null ? `${w.sleepHours}h` : "—"} />}
           {enough("readiness") && <TrendRow label="Readiness" days={hist.map(p => p.day)} unit={v => `${Math.round(v)}`} points={trend("readiness")} color={T.sage} last={w.readiness != null ? String(w.readiness) : "—"} />}
           {enough("hrv") && <TrendRow label="HRV" days={hist.map(p => p.day)} unit={v => `${Math.round(v)} ms`} points={trend("hrv")} color={T.goldText} last={w.avgHrv != null ? `${w.avgHrv}ms` : "—"} />}
@@ -161,8 +161,8 @@ export function ThriveVitals({ w, expanded, onToggle }: { w: WearableDay; expand
 function Row({ label, value, valueColor = T.esp }: { label: string; value: string; valueColor?: string }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: `1px solid ${T.linen}` }}>
-      <span style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, textTransform: "capitalize" }}>{label}</span>
-      <span style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontSize: 14, fontWeight: 700, color: valueColor }}>{value}</span>
+      <span style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, textTransform: "capitalize" }}>{label}</span>
+      <span style={{ fontFamily: F.serif, letterSpacing: "-0.02em", fontSize: rem(14), fontWeight: 700, color: valueColor }}>{value}</span>
     </div>
   );
 }
@@ -171,13 +171,13 @@ function Row({ label, value, valueColor = T.esp }: { label: string; value: strin
 function TrendRow({ label, points, color, last, days, unit }: { label: string; points: (number | null)[]; color: string; last: string; days: string[]; unit: (v: number) => string }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
-      <span style={{ fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: T.text, width: 72, flexShrink: 0 }}>{label}</span>
+      <span style={{ fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, color: T.text, width: "4.5rem", flexShrink: 0 }}>{label}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <TrendChart compact values={points} color={color} height={36}
           detailLabel={i => dayName(days[i])} format={unit}
           ariaLabel={`${label} over the last ${points.length} days, latest ${last}.`} />
       </div>
-      <span style={{ fontFamily: F.sans, letterSpacing: "-0.02em", fontSize: 15, fontWeight: 800, color: T.text, width: 50, textAlign: "right", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{last}</span>
+      <span style={{ fontFamily: F.sans, letterSpacing: "-0.02em", fontSize: rem(15), fontWeight: 800, color: T.text, width: "3.125rem", textAlign: "right", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{last}</span>
     </div>
   );
 }

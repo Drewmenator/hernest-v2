@@ -1,7 +1,7 @@
 import { loadMemoriesV2, deleteMemory, type HouseholdMemory } from '../../core/memoryServiceV2';
 import React, { useState } from "react";
 import { CleoSetupScreen } from "../onboarding/OnboardingScreen";
-import { T, F, S, TYPE } from "../../config/theme";
+import { T, F, S, TYPE, rem } from "../../config/theme";
 import { useStore, type UserProfile } from "../../core/store";
 import { Capacitor } from "@capacitor/core";
 import { Card, PageTitle, Emoji, Segmented, ListRow, Button, Pill, Input, GlowCard, Headline, Detail } from "../../shared/components";
@@ -188,7 +188,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
         {/* Was in the old Partner tab; the partner invite moved to Your family. */}
         <GlowCard tint="cleo" style={{ marginBottom: S.md }}>
           <ListRow divider={false}
-            title={<span style={{ fontFamily:F.display, fontSize:20, fontWeight:500 }}>Set up with Cleo</span>}
+            title={<span style={{ fontFamily:F.display, fontSize:rem(20), fontWeight:500 }}>Set up with Cleo</span>}
             detail="Update your household info in a conversation with Cleo"
             trailing={<Button size="sm" onClick={() => setShowCleoSetup(true)} style={{ width:"auto", flexShrink:0 }}>Start</Button>} />
         </GlowCard>
@@ -214,7 +214,7 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
               {/^https?:\/\//.test((profile as { avatar?: string } | null)?.avatar || "") ? <img src={(profile as { avatar?: string }).avatar} alt="" style={{ width:"100%", height:"100%", borderRadius:"50%", objectFit:"cover" }} /> : <Emoji e={(profile as { avatar?: string } | null)?.avatar || "👩"} size={24} color={T.onAction} />}
             </div>
             <div style={{ minWidth:0 }}>
-              <p style={{ fontFamily:F.display, fontSize:20, fontWeight:500, color:T.text, margin:0 }}>{profile?.name || "Your name"}</p>
+              <p style={{ fontFamily:F.display, fontSize:rem(20), fontWeight:500, color:T.text, margin:0 }}>{profile?.name || "Your name"}</p>
               <p style={{ fontFamily:F.sans, fontSize:TYPE.support, color:T.text2, margin:"2px 0 0", overflowWrap:"anywhere" }}>{user?.email}</p>
             </div>
           </div>
