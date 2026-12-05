@@ -256,10 +256,26 @@ export async function buildWeeklyLine(uid, now = new Date(), realNow = new Date(
   return weeklyLine(week);
 }
 
-export async function sendWeeklyRecapTo(uid, now = new Date(), realNow = new Date()) {
-  const body = await buildWeeklyLine(uid, now, realNow);
-  if (!body) return { sent: 0, pruned: 0, skipped: "nothing_to_say" };
-  return sendPushToUser(uid, { title: "Handled", body, data: { screen: "home" } });
+// Sunday carries one push at most. When she also has "Tomorrow, sorted" on,
+// the recap brings tomorrow along (and the evening push stays quiet that day,
+// see cron.js). A week with nothing done still gets tomorrow, under its own title.
+export async function buildSundayPush(uid, now = new Date(), realNow = new Date(), { withTomorrow = false } = {}) {
+  const week = await buildWeeklyLine(uid, now, realNow);
+  const tomorrow = withTomorrow ? await buildEveningLine(uid, now) : null;
+  return combineSundayPush(week, tomorrow);
+}
+
+export function combineSundayPush(week, tomorrow) {
+  if (week && tomorrow) return { title: "Handled", body: `${week} ${tomorrow}` };
+  if (week) return { title: "Handled", body: week };
+  if (tomorrow) return { title: "Tomorrow, sorted", body: tomorrow };
+  return null;
+}
+
+export async function sendWeeklyRecapTo(uid, now = new Date(), realNow = new Date(), opts = {}) {
+  const push = await buildSundayPush(uid, now, realNow, opts);
+  if (!push) return { sent: 0, pruned: 0, skipped: "nothing_to_say" };
+  return sendPushToUser(uid, { ...push, data: { screen: "home" } });
 }
 
 // Celebratory birthday push(es) for anyone whose birthday is today. A tap

@@ -14,7 +14,7 @@
 // is set; the GitHub workflow sends the same header. We reject anything else.
 import { adminDb, encryptSecret, openToken } from "./_lib/secure.js";
 import { sendDailyPushesTo, sendEveningRecapTo, sendWeeklyRecapTo, pushPrefs } from "./_lib/push.js";
-import { morningDue, eveningDue, weeklyDue, localParts, wallClockNow, userTimeZones, briefingZone, claimMorning, claimPush } from "./_lib/localTime.js";
+import { morningDue, eveningDue, weeklyDue, localParts, wallClockNow, userTimeZones, briefingZone, claimMorning, claimPush, eveningWanted } from "./_lib/localTime.js";
 import { freshGoogleToken } from "./_lib/googleToken.js";
 import { scanFamilyMail } from "./_lib/familyMail.js";
 import { fetchGoogleEvents, mergeSyncedEvents, combineFetches, pickedCalendars } from "./_lib/calendarEvents.js";
@@ -148,14 +148,21 @@ async function sendMorningTo(uid, timeZone, now, localDate) {
 //   evening  "Tomorrow, sorted", 7-9pm local, only for users who turned it on
 //            (profile.eveningPush === true)
 //   weekly   "Handled", Sundays 5-7pm local, on unless profile.weeklyRecapPush
-//            is false; says nothing on a week with nothing done
+//            is false; says nothing on a week with nothing done. With both on,
+//            Sunday gets one push: the recap plus tomorrow, no evening push
 // The clock is checked first, so outside those two hours a user costs no
 // reads. The date is claimed before sending (push_state.eveningSentDate /
 // weeklySentDate), so overlapping runs can't send twice; a quiet day stays
 // claimed, so it isn't rebuilt on the next run.
+// Only one push on Sundays: when both are on, the weekly recap carries
+// tomorrow's line and the evening push skips that day.
 const EXTRA_PUSHES = [
-  { name: "evening", due: eveningDue, field: "eveningSentDate", wanted: p => p.evening, send: sendEveningRecapTo },
-  { name: "weekly", due: weeklyDue, field: "weeklySentDate", wanted: p => p.weekly, send: sendWeeklyRecapTo },
+  { name: "evening", due: eveningDue, field: "eveningSentDate",
+    wanted: eveningWanted,
+    send: (uid, wall) => sendEveningRecapTo(uid, wall) },
+  { name: "weekly", due: weeklyDue, field: "weeklySentDate",
+    wanted: p => p.weekly,
+    send: (uid, wall, real, p) => sendWeeklyRecapTo(uid, wall, real, { withTomorrow: p.evening }) },
 ];
 
 async function sendExtraPushesTo(uid, timeZone, now) {
@@ -165,11 +172,11 @@ async function sendExtraPushesTo(uid, timeZone, now) {
       const { send, localDate } = extra.due({ timeZone, now, lastSentDate: null });
       if (!send) continue;
       prefs = prefs || await pushPrefs(uid);
-      if (!extra.wanted(prefs)) continue;
+      if (!extra.wanted(prefs, localDate)) continue;
       const prev = await claimPush(adminDb, uid, extra.field, localDate);
       if (prev === undefined) continue;
       try {
-        if ((await extra.send(uid, wallClockNow(now, timeZone), now)).sent > 0) pushed++;
+        if ((await extra.send(uid, wallClockNow(now, timeZone), now, prefs)).sent > 0) pushed++;
       } catch (e) {
         // Release the claim so the next run retries.
         await adminDb.doc(`users/${uid}/data/push_state`).set({ [extra.field]: prev }, { merge: true }).catch(() => {});

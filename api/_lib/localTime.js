@@ -144,3 +144,11 @@ export async function claimPush(db, uid, field, localDate) {
     return prev;
   });
 }
+
+// Only one push on Sundays: with the weekly recap on, it carries tomorrow's
+// line, so "Tomorrow, sorted" stays quiet that day.
+export const isSundayISO = iso => {
+  const [y, m, d] = String(iso).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 0;
+};
+export const eveningWanted = (prefs, localDate) => !!prefs?.evening && !(prefs.weekly && isSundayISO(localDate));
