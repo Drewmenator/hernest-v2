@@ -152,7 +152,8 @@ function ProposalCard({ uid, runId, proposal: p, done, onProposal, onDone }: {
   return (
     <Shell label={p.rung === "confirm" ? "Needs your OK" : "Waiting for your OK"} title={p.title} lines={p.details}>
       <Button size="sm" onClick={() => approve()} style={{ width: "auto" }}>{p.rung === "confirm" ? "Confirm" : "Add"}</Button>
-      <Button size="sm" variant="secondary" onClick={() => setEditing(true)} style={{ width: "auto" }}>Edit</Button>
+      {/* The edit form is for a new event's title and time; a move or cancel is changed by asking Cleo. */}
+      {p.tool === "create_calendar_event" && <Button size="sm" variant="secondary" onClick={() => setEditing(true)} style={{ width: "auto" }}>Edit</Button>}
       <Button size="sm" variant="ghost" onClick={decline} style={{ width: "auto" }}>Not now</Button>
     </Shell>
   );

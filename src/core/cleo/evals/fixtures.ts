@@ -41,11 +41,11 @@ export const MEMORY = { memories: [
 ] };
 
 export const EVENTS = [
-  { id: "e1", title: "Maya soccer", date: "2026-12-05", time: "10:00", endTime: "11:00", source: "google" },
-  { id: "e2", title: "Call with school (Ms. Lee)", date: "2026-12-07", time: "13:00", endTime: "13:30", source: "google" },
-  { id: "e3", title: "Gym class", date: "2026-12-07", time: "15:00", source: "google" },
-  { id: "e4", title: "Leo swim", date: "2026-12-10", time: "15:00", endTime: "15:45", source: "google" },
-  { id: "e5", title: "Sam away", date: "2026-12-12", allDay: true, source: "google" },
+  { id: "google_e1", title: "Maya soccer", date: "2026-12-05", time: "10:00", endTime: "11:00", source: "google" },
+  { id: "google_e2", title: "Call with school (Ms. Lee)", date: "2026-12-07", time: "13:00", endTime: "13:30", source: "google" },
+  { id: "google_e3", title: "Gym class", date: "2026-12-07", time: "15:00", source: "google" },
+  { id: "google_e4", title: "Leo swim", date: "2026-12-10", time: "15:00", endTime: "15:45", source: "google" },
+  { id: "google_e5", title: "Sam away", date: "2026-12-12", allDay: true, source: "google" },
 ];
 
 export const TASKS = [

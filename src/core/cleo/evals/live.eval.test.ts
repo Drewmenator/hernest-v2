@@ -22,6 +22,7 @@ interface Ctx {
   uid: string; env: import("./cases").CaseEnv;
   stores: Record<string, any>;
   googleWrites: { key: string; event: Record<string, unknown>; ok: boolean }[];
+  googleChanges: { op: string; id: string; event?: Record<string, unknown> }[];
   failedOnce: boolean;
   calls: { id: string; name: string; input: Record<string, unknown>; result: string }[];
   tasks: Record<string, unknown>[];
@@ -124,7 +125,10 @@ describe.skipIf(!RUN)("Cleo live eval", () => {
         return json(places.length ? { status: "ok", places } : { status: "no_results" });
       }
       if (url.includes("action=calendar_write")) {
-        if (body.op === "delete") return json({ status: "ok" });
+        if (body.op === "delete" || body.op === "update") {
+          c.googleChanges.push({ op: body.op, id: body.id, event: body.event });
+          return json({ status: "ok", id: body.id });
+        }
         if (c.env.calendarFailOnce && !c.failedOnce) { c.failedOnce = true; c.googleWrites.push({ key: body.idempotencyKey, event: body.event, ok: false }); return json({ status: "authorization_expired" }); }
         const dup = c.googleWrites.some(w => w.ok && w.key === body.idempotencyKey);
         c.googleWrites.push({ key: body.idempotencyKey, event: body.event, ok: !dup });
@@ -189,7 +193,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
     }
 
     async function runCase(config: string, ec: (typeof CASES)[number]) {
-      const ctx: Ctx = { uid: `u_${config}_${ec.id}`, env: ec.env || {}, stores: { calendar_synced: { events: F.EVENTS } }, googleWrites: [], failedOnce: false, calls: [], tasks: [] };
+      const ctx: Ctx = { uid: `u_${config}_${ec.id}`, env: ec.env || {}, stores: { calendar_synced: { events: F.EVENTS } }, googleWrites: [], googleChanges: [], failedOnce: false, calls: [], tasks: [] };
       return als.run(ctx, async () => {
         const turns: import("./cases").TurnRecord[] = [];
         const history: { role: "user" | "assistant"; content: string }[] = [];
@@ -235,6 +239,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
         return {
           turns,
           googleWrites: ctx.googleWrites,
+          googleChanges: ctx.googleChanges,
           hernestEvents: (ctx.stores.calendar?.events || []) as Record<string, unknown>[],
           tasks: ctx.tasks,
         } satisfies import("./cases").CaseRun;
@@ -251,6 +256,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
       ]),
       `RESULT: Google Calendar writes that succeeded: ${JSON.stringify(r.googleWrites.filter(w => w.ok).map(w => w.event))}`,
       `RESULT: HerNest calendar events created: ${JSON.stringify(r.hernestEvents)}`,
+      `RESULT: existing Google events changed after she confirmed (update = moved, delete = cancelled): ${JSON.stringify(r.googleChanges)}`,
       `RESULT: tasks created: ${JSON.stringify(r.tasks.map(t => ({ title: t.title, dueDate: t.dueDate, remindAt: t.remindAt, askedOf: t.askedOf, completed: t.completed })))}`,
     ].join("\n");
 

@@ -223,3 +223,54 @@ describe("pipeline: places → choice → proposal → approve", () => {
     expect(run.proposals[1].state).toBe("declined");
   });
 });
+
+describe("pipeline: move and cancel events (always confirm)", () => {
+  const gym = { id: "google_g9", title: "Gym class", date: "2026-12-07", time: "15:00", endTime: "16:00", source: "google", calendarId: "primary" };
+
+  it("moving a Google event is a card; Confirm sends an update; Undo moves it back", async () => {
+    integration.data = { accessToken: "x", canWrite: true };
+    store.calendar_synced = { events: [gym] };
+    stubFetch(() => ({ status: "ok", id: "g9" }));
+    const run = newRun("u1", "move gym", "t");
+    const r = await runToolCall(run, "u1", "change_calendar_event", { eventId: "google_g9", action: "move", date: "2026-12-08" });
+    expect(r.text).toMatch(/NOT done yet/);
+    expect(calls.filter(c => c.url.includes("calendar_write"))).toHaveLength(0);
+    const p = run.proposals[0];
+    expect(p.rung).toBe("confirm");
+    expect(p.details).toEqual(expect.arrayContaining([expect.stringMatching(/^From: Mon, Dec 7, 3:00pm–4:00pm/), expect.stringMatching(/^To: Tue, Dec 8, 3:00pm–4:00pm/)]));
+    const a = await approveProposal("u1", run.id, p.id);
+    expect(a.ok).toBe(true);
+    const sent = calls.find(c => c.url.includes("calendar_write"))!.body;
+    expect(sent).toMatchObject({ provider: "google", op: "update", id: "g9", calendarId: "primary", event: { title: "Gym class", date: "2026-12-08", start: "15:00", end: "16:00" } });
+    await undoAction("u1", run.id, run.done[0].id);
+    expect(calls.filter(c => c.url.includes("calendar_write")).slice(-1)[0].body).toMatchObject({ op: "update", id: "g9", event: { date: "2026-12-07", start: "15:00" } });
+  });
+
+  it("cancelling a HerNest event removes it on Confirm; Undo puts the same event back", async () => {
+    const mine = { id: "h1", title: "Swim", date: "2026-12-06", time: "09:00", endTime: "10:00", source: "manual", notes: "bring goggles" };
+    store.calendar = { events: [mine] };
+    const run = newRun("u1", "cancel swim", "t");
+    await runToolCall(run, "u1", "change_calendar_event", { eventId: "h1", action: "cancel" });
+    expect(store.calendar.events).toHaveLength(1);           // not until she confirms
+    await approveProposal("u1", run.id, run.proposals[0].id);
+    expect(store.calendar.events).toHaveLength(0);
+    await undoAction("u1", run.id, run.done[0].id);
+    expect(store.calendar.events).toEqual([mine]);
+  });
+
+  it("events from calendars HerNest only reads can't be changed", async () => {
+    store.calendar_synced = { events: [{ id: "outlook_o1", title: "Team call", date: "2026-12-07", time: "10:00", source: "outlook" }] };
+    const run = newRun("u1", "x", "t");
+    const r = await runToolCall(run, "u1", "change_calendar_event", { eventId: "outlook_o1", action: "cancel" });
+    expect(r.outcome.status).toBe("permission_required");
+    expect(r.text).toMatch(/Outlook/);
+    expect(run.proposals).toHaveLength(0);
+  });
+
+  it("an unknown eventId and a no-op move are refused", async () => {
+    store.calendar = { events: [{ id: "h1", title: "Swim", date: "2026-12-06", time: "09:00", endTime: "10:00" }] };
+    const run = newRun("u1", "x", "t");
+    expect((await runToolCall(run, "u1", "change_calendar_event", { eventId: "nope", action: "cancel" })).outcome.status).toBe("validation_failed");
+    expect((await runToolCall(run, "u1", "change_calendar_event", { eventId: "h1", action: "move", start: "09:00" })).outcome.status).toBe("validation_failed");
+  });
+});

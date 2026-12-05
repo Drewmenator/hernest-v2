@@ -37,7 +37,7 @@ export const FEATURES = {
 // running the old bundle keeps working. Only cleo_chat may send tools at all.
 export const ALLOWED_TOOLS = [
   "add_task", "complete_task",
-  "get_events", "create_calendar_event",
+  "get_events", "create_calendar_event", "change_calendar_event",
   "search_places", "present_choices",
   "add_calendar_event",
 ];

@@ -11,7 +11,7 @@ import { DATE_PATTERN, TIME_PATTERN } from "../validate";
 import { resolveTarget, TARGET_LABEL, googleWriteState, type CalendarTarget } from "../calendarTarget";
 import { connectorAction } from "./http";
 
-interface CalEvent { id?: string; title?: string; date?: string; time?: string; endTime?: string; source?: string; location?: string; allDay?: boolean }
+interface CalEvent { id?: string; title?: string; date?: string; time?: string; endTime?: string; source?: string; location?: string; allDay?: boolean; calendarId?: string }
 
 // "13:05", "1pm", "1:30 pm" → minutes after midnight.
 export function toMinutes(t?: string): number | null {
@@ -89,7 +89,7 @@ export const getEvents: ToolDef = {
     if (!events.length) return { status: "ok", message: `Nothing on the calendar from ${from} to ${to}.` };
     return {
       status: "ok",
-      message: events.map(e => `${e.date} ${e.allDay || !e.time ? "all day" : e.time}${e.endTime ? `-${e.endTime}` : ""} · ${e.title || "Event"}${e.location ? ` @ ${e.location}` : ""}`).join("\n"),
+      message: events.map(e => `${e.date} ${e.allDay || !e.time ? "all day" : e.time}${e.endTime ? `-${e.endTime}` : ""} · ${e.title || "Event"}${e.location ? ` @ ${e.location}` : ""}${e.id ? ` [eventId=${e.id}]` : ""}`).join("\n"),
     };
   },
 };
@@ -240,5 +240,199 @@ export const deleteCalendarEvent: ToolDef = {
     const existing = ((await loadData(uid, "calendar"))?.events as CalEvent[]) || [];
     await saveData(uid, "calendar", { events: existing.filter(e => e.id !== id) });
     return { status: "ok", message: "Removed it from the HerNest calendar." };
+  },
+};
+
+// ── Move or cancel an event already on her calendar ─────────────────
+// Always "confirm": she sees exactly what changes and taps Confirm. Works on
+// HerNest's own calendar, Google Calendar (events synced from her Google
+// account) and the iPhone calendar. Outlook, shared/subscribed calendars
+// and school or email dates can't be changed from HerNest.
+type Where = { kind: "hernest" | "google" | "apple"; providerId: string; calendarId?: string; label: string } | { kind: "readonly"; label: string };
+
+function whereIs(e: CalEvent, ownIds: Set<string>): Where {
+  const id = e.id || "";
+  if (ownIds.has(id)) return { kind: "hernest", providerId: id, label: "HerNest calendar" };
+  if (id.startsWith("google_")) return { kind: "google", providerId: id.slice("google_".length), calendarId: e.calendarId, label: "Google Calendar" };
+  if (id.startsWith("device_")) {
+    const rest = id.slice("device_".length);
+    const cut = rest.lastIndexOf("_");
+    return { kind: "apple", providerId: cut > 0 ? rest.slice(0, cut) : rest, label: "iPhone calendar" };
+  }
+  const label = id.startsWith("outlook_") ? "Outlook" : e.source === "school" ? "the school calendar" : e.source === "email" ? "an email HerNest read" : "a calendar HerNest only reads";
+  return { kind: "readonly", label };
+}
+
+async function findEvent(uid: string, eventId: string): Promise<{ event: CalEvent; where: Where } | null> {
+  const own = ((await loadData(uid, "calendar").catch(() => null))?.events as CalEvent[]) || [];
+  const all = await loadAllEvents(uid);
+  const event = all.find(e => e.id === eventId);
+  if (!event) return null;
+  return { event, where: whereIs(event, new Set(own.map(e => e.id || ""))) };
+}
+
+const snapshot = (e: CalEvent) => ({ title: e.title || "Event", date: e.date!, start: e.allDay ? undefined : e.time, end: e.allDay ? undefined : e.endTime, location: e.location });
+
+export const changeCalendarEvent: ToolDef = {
+  name: "change_calendar_event",
+  description:
+    "Move or cancel an event that's already on her calendar. Get its eventId from get_events first. She always confirms on a card before anything changes. For a move, give the new date and/or start; the length stays the same unless you give an end.",
+  rung: "confirm",
+  input_schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      eventId: { type: "string", maxLength: 400, description: "eventId from get_events" },
+      action: { type: "string", enum: ["move", "cancel"] },
+      date: { type: "string", pattern: DATE_PATTERN, description: "New date YYYY-MM-DD (move only; default: same day)" },
+      start: { type: "string", pattern: TIME_PATTERN, description: "New start HH:MM 24-hour (move only; default: same time)" },
+      end: { type: "string", pattern: TIME_PATTERN, description: "New end HH:MM (move only; default: keeps the length)" },
+    },
+    required: ["eventId", "action"],
+  },
+  async prepare(input, ctx) {
+    const found = await findEvent(ctx.uid, String(input.eventId));
+    if (!found) return { status: "validation_failed", message: "No event with that eventId. Call get_events and use an eventId from it." };
+    const { event, where } = found;
+    if (where.kind === "readonly") {
+      return { status: "permission_required", message: `"${event.title}" comes from ${where.label}, which HerNest can't change. Tell her to change it there.` };
+    }
+    if (where.kind === "google" && !(await googleWriteState(ctx.uid)).canWrite) {
+      return { status: "permission_required", message: "Google Calendar is connected without permission for Cleo to change events. Tell her to reconnect Google in Connections." };
+    }
+    const before = snapshot(event);
+    const out: Record<string, unknown> = { ...input, title: before.title, before, where };
+    if (input.action === "move") {
+      const date = String(input.date || before.date);
+      const start = (input.start as string | undefined) || before.start;
+      if (!start && !input.date) return { status: "validation_failed", message: "Give a new date or start time for the move." };
+      let end = input.end as string | undefined;
+      if (start && !end) {
+        const s0 = toMinutes(before.start), e0 = toMinutes(before.end);
+        const len = s0 != null && e0 != null && e0 > s0 ? e0 - s0 : 60;
+        end = fromMinutes(Math.min(toMinutes(start)! + len, 23 * 60 + 59));
+      }
+      if (date === before.date && start === before.start && end === before.end) return { status: "validation_failed", message: "That's the time it already has." };
+      out.after = { ...before, date, start, end };
+      const others = (await loadAllEvents(ctx.uid)).filter(e => e.id !== event.id);
+      out.conflicts = findConflicts(others, date, start, end).map(c => `${c.title || "Event"}${c.time ? ` at ${c.time}` : ""}`);
+    }
+    return out;
+  },
+  preview: (i) => `${i.action === "cancel" ? "Cancel" : "Move"} ${String(i.title)}`,
+  details: (i) => {
+    const b = i.before as ReturnType<typeof snapshot>, a = i.after as ReturnType<typeof snapshot> | undefined;
+    const w = (i.where as { label: string }).label;
+    const lines = i.action === "cancel"
+      ? [`Was: ${formatWhen(b.date, b.start, b.end)}`, `Removes it from your ${w}`]
+      : [`From: ${formatWhen(b.date, b.start, b.end)}`, `To: ${formatWhen(a!.date, a!.start, a!.end)}`, `On your ${w}`];
+    const clashes = Array.isArray(i.conflicts) ? (i.conflicts as string[]) : [];
+    if (clashes.length) lines.push(`Overlaps: ${clashes.join(", ")}`);
+    return lines;
+  },
+  async execute(input, ctx) {
+    const where = input.where as Exclude<Where, { kind: "readonly" }>;
+    const before = input.before as ReturnType<typeof snapshot>;
+    const after = input.after as ReturnType<typeof snapshot> | undefined;
+    const r = await applyChange(ctx, where, before, after, input.action === "cancel" ? "cancel" : "move");
+    if (r.status !== "ok") return r;
+    return {
+      ...r,
+      undo: { tool: "restore_calendar_event", input: {
+        where, before, action: input.action,
+        ...(after ? { after: r.data?.afterId ? { ...after, id: r.data.afterId } : after } : {}),
+        ...(r.data?.removed ? { removed: r.data.removed } : {}),
+      } },
+    };
+  },
+};
+
+async function applyChange(
+  ctx: ToolContext, where: Exclude<Where, { kind: "readonly" }>, before: ReturnType<typeof snapshot>,
+  after: ReturnType<typeof snapshot> | undefined, action: "move" | "cancel",
+): Promise<ToolOutcome> {
+  const title = before.title;
+  if (where.kind === "google") {
+    const r = action === "cancel"
+      ? await connectorAction("calendar_write", { provider: "google", op: "delete", id: where.providerId, calendarId: where.calendarId })
+      : await connectorAction("calendar_write", { provider: "google", op: "update", id: where.providerId, calendarId: where.calendarId, tz: ctx.tz,
+          event: { title, date: after!.date, start: after!.start, end: after!.end, allDay: !after!.start, location: before.location } });
+    if (r.status !== "ok") return { status: r.status, message: r.message || "Google Calendar didn't take the change." };
+    syncSoon(ctx.uid);
+    return { status: "ok", message: action === "cancel" ? `Cancelled on Google Calendar: ${title}.` : `Moved on Google Calendar: ${title} to ${formatWhen(after!.date, after!.start, after!.end)}.` };
+  }
+  if (where.kind === "apple") {
+    const dc = await import("../../deviceCalendar");
+    let newId: string | null = null;
+    if (action === "move") {
+      const s = new Date(`${after!.date}T${after!.start || "00:00"}:00`).getTime();
+      const e = after!.start ? new Date(`${after!.date}T${after!.end || after!.start}:00`).getTime() : s + 86400000;
+      newId = await dc.createDeviceEvent({ title, startDate: s, endDate: e, isAllDay: !after!.start, location: before.location }).catch(() => null);
+      if (!newId) return { status: "permission_required", message: "HerNest can't write to the iPhone calendar. Turn on calendar access for HerNest in iPhone Settings." };
+    }
+    if (!(await dc.deleteDeviceEvent(where.providerId).catch(() => false))) {
+      if (newId) await dc.deleteDeviceEvent(newId).catch(() => false);
+      return { status: "provider_unavailable", message: "The iPhone calendar didn't take the change." };
+    }
+    syncSoon(ctx.uid);
+    return {
+      status: "ok",
+      message: action === "cancel" ? `Cancelled on the iPhone calendar: ${title}.` : `Moved on the iPhone calendar: ${title} to ${formatWhen(after!.date, after!.start, after!.end)}.`,
+      data: newId ? { afterId: newId } : undefined,
+    };
+  }
+  const existing = ((await loadData(ctx.uid, "calendar"))?.events as (CalEvent & Record<string, unknown>)[]) || [];
+  const idx = existing.findIndex(e => e.id === where.providerId);
+  if (idx < 0) return { status: "validation_failed", message: "That event isn't on the HerNest calendar any more." };
+  const next = action === "cancel"
+    ? existing.filter((_, i) => i !== idx)
+    : existing.map((e, i) => (i === idx ? { ...e, date: after!.date, allDay: !after!.start, time: after!.start, endTime: after!.end } : e));
+  await saveData(ctx.uid, "calendar", { events: next });
+  return {
+    status: "ok",
+    message: action === "cancel" ? `Cancelled on the HerNest calendar: ${title}.` : `Moved on the HerNest calendar: ${title} to ${formatWhen(after!.date, after!.start, after!.end)}.`,
+    data: action === "cancel" ? { removed: existing[idx] } : undefined,
+  };
+}
+
+// Undo for change_calendar_event: put it back the way it was.
+export const restoreCalendarEvent: ToolDef = {
+  name: "restore_calendar_event", description: "internal", rung: "auto", internal: true,
+  input_schema: { type: "object", properties: { where: { type: "object" }, before: { type: "object" }, after: { type: "object" }, removed: { type: "object" }, action: { type: "string" } }, required: ["where", "before", "action"] },
+  async execute(input, ctx) {
+    const where = input.where as Exclude<Where, { kind: "readonly" }>;
+    const before = input.before as ReturnType<typeof snapshot>;
+    const after = input.after as (ReturnType<typeof snapshot> & { id?: string }) | undefined;
+    const title = before.title;
+    if (input.action === "move") {
+      if (where.kind === "apple" && after?.id) {
+        // The move made a new iPhone event: put the old one back, remove the new one.
+        const r = await applyChange(ctx, { ...where, providerId: after.id }, after, before, "move");
+        return r.status === "ok" ? { status: "ok", message: `Put ${title} back to ${formatWhen(before.date, before.start, before.end)}.` } : r;
+      }
+      const r = await applyChange(ctx, where, before, before, "move");
+      return r.status === "ok" ? { status: "ok", message: `Put ${title} back to ${formatWhen(before.date, before.start, before.end)}.` } : r;
+    }
+    // Undo a cancel: add it again.
+    if (where.kind === "google") {
+      const r = await connectorAction("calendar_write", { provider: "google", op: "create", idempotencyKey: `restore:${where.providerId}:${before.date}`, tz: ctx.tz,
+        calendarId: where.calendarId, event: { title, date: before.date, start: before.start, end: before.end, allDay: !before.start, location: before.location } });
+      if (r.status !== "ok") return { status: r.status, message: r.message || "Google Calendar didn't take it back." };
+      syncSoon(ctx.uid);
+      return { status: "ok", message: `${title} is back on Google Calendar.` };
+    }
+    if (where.kind === "apple") {
+      const { createDeviceEvent } = await import("../../deviceCalendar");
+      const s = new Date(`${before.date}T${before.start || "00:00"}:00`).getTime();
+      const e = before.start ? new Date(`${before.date}T${before.end || before.start}:00`).getTime() : s + 86400000;
+      const id = await createDeviceEvent({ title, startDate: s, endDate: e, isAllDay: !before.start, location: before.location }).catch(() => null);
+      return id ? { status: "ok", message: `${title} is back on the iPhone calendar.` } : { status: "provider_unavailable", message: "Couldn't put it back on the iPhone calendar." };
+    }
+    const existing = ((await loadData(ctx.uid, "calendar"))?.events as CalEvent[]) || [];
+    const removed = input.removed as CalEvent | undefined;
+    const back = removed && removed.id === where.providerId ? removed
+      : { id: where.providerId, title, date: before.date, source: "manual", allDay: !before.start, ...(before.start ? { time: before.start } : {}), ...(before.end ? { endTime: before.end } : {}) };
+    await saveData(ctx.uid, "calendar", { events: [...existing.filter(e => e.id !== where.providerId), back] });
+    return { status: "ok", message: `${title} is back on the HerNest calendar.` };
   },
 };

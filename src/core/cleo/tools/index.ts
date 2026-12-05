@@ -4,15 +4,15 @@
 // model-facing names; registry.test.ts fails if they drift.
 import type { ToolDef } from "../types";
 import { addTask, completeTask, removeTask, reopenTask } from "./tasks";
-import { getEvents, createCalendarEvent, deleteCalendarEvent } from "./calendar";
+import { getEvents, createCalendarEvent, deleteCalendarEvent, changeCalendarEvent, restoreCalendarEvent } from "./calendar";
 import { searchPlaces, presentChoices } from "./places";
 
 export const REGISTRY: ToolDef[] = [
   addTask, completeTask,
-  getEvents, createCalendarEvent,
+  getEvents, createCalendarEvent, changeCalendarEvent,
   searchPlaces, presentChoices,
   // undo handlers
-  removeTask, reopenTask, deleteCalendarEvent,
+  removeTask, reopenTask, deleteCalendarEvent, restoreCalendarEvent,
 ];
 
 const BY_NAME = new Map(REGISTRY.map(t => [t.name, t]));
