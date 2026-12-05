@@ -258,6 +258,24 @@ export function SettingsScreen({ initialSection = "account" }: { initialSection?
           ].map((n, idx)=>(
             <ListRow key={n.label} divider={idx>0} title={n.label} detail={n.desc} />
           ))}
+          {/* The two the server reads a preference for (api/_lib/push.js
+              pushPrefs): saved on the profile, evening off until chosen. */}
+          {([
+            { key:"eveningPush",     label:"Tomorrow, sorted", desc:"Around 7pm: tomorrow in short, plus anything still open today", fallback:false },
+            { key:"weeklyRecapPush", label:"Weekly recap",     desc:"Sunday evening: what got handled this week", fallback:true },
+          ] as const).map(n => {
+            const on = ((profile as Record<string, unknown> | null)?.[n.key] ?? n.fallback) === true;
+            return (
+              <ListRow key={n.key} title={n.label} detail={n.desc} trailing={
+                <button role="switch" aria-checked={on} aria-label={n.label} onClick={async()=>{
+                  setProfile({ ...(profile ?? {}), [n.key]: !on } as UserProfile);
+                  if (user?.uid) { try { await saveData(user.uid, "profile", { [n.key]: !on }); } catch { toast.error("Couldn't save that. Try again."); } }
+                }} style={{ width:48, height:28, borderRadius:28, border:"none", padding:3, cursor:"pointer", background: on ? T.sage : T.linen, transition:"background .2s", flexShrink:0 }}>
+                  <span style={{ display:"block", width:22, height:22, borderRadius:"50%", background:T.surface, transform: on ? "translateX(20px)" : "none", transition:"transform .2s", boxShadow:"0 1px 3px rgba(0,0,0,.2)" }} />
+                </button>
+              } />
+            );
+          })}
           <p style={small}>To turn notifications off, go to iPhone Settings, then Notifications, then HerNest.</p>
         </Card>
 

@@ -6,13 +6,15 @@
 //
 // Every other UTC hour (a daily Vercel cron per hour, see FULL_RUN_SCHEDULE),
 // and ?mode=hourly from the GitHub backup workflow, skip the calendar refresh
-// and only send morning briefings to users whose local time is 7-10am.
+// and only send the timed pushes: morning briefings to users whose local time
+// is 7-10am, the opt-in evening recap at 7-9pm, the weekly recap on Sunday
+// 5-7pm (see sendExtraPushesTo).
 //
 // Auth: Vercel adds `Authorization: Bearer $CRON_SECRET` when CRON_SECRET
 // is set; the GitHub workflow sends the same header. We reject anything else.
 import { adminDb, encryptSecret, openToken } from "./_lib/secure.js";
-import { sendDailyPushesTo } from "./_lib/push.js";
-import { morningDue, localParts, wallClockNow, userTimeZones, briefingZone, claimMorning } from "./_lib/localTime.js";
+import { sendDailyPushesTo, sendEveningRecapTo, sendWeeklyRecapTo, pushPrefs } from "./_lib/push.js";
+import { morningDue, eveningDue, weeklyDue, localParts, wallClockNow, userTimeZones, briefingZone, claimMorning, claimPush } from "./_lib/localTime.js";
 import { freshGoogleToken } from "./_lib/googleToken.js";
 import { scanFamilyMail } from "./_lib/familyMail.js";
 import { fetchGoogleEvents, mergeSyncedEvents, combineFetches, pickedCalendars } from "./_lib/calendarEvents.js";
@@ -141,6 +143,45 @@ async function sendMorningTo(uid, timeZone, now, localDate) {
   }
 }
 
+// The two optional pushes ride on the same hourly triggers as the morning
+// briefing (no new cron, no new function):
+//   evening  "Tomorrow, sorted", 7-9pm local, only for users who turned it on
+//            (profile.eveningPush === true)
+//   weekly   "Handled", Sundays 5-7pm local, on unless profile.weeklyRecapPush
+//            is false; says nothing on a week with nothing done
+// The clock is checked first, so outside those two hours a user costs no
+// reads. The date is claimed before sending (push_state.eveningSentDate /
+// weeklySentDate), so overlapping runs can't send twice; a quiet day stays
+// claimed, so it isn't rebuilt on the next run.
+const EXTRA_PUSHES = [
+  { name: "evening", due: eveningDue, field: "eveningSentDate", wanted: p => p.evening, send: sendEveningRecapTo },
+  { name: "weekly", due: weeklyDue, field: "weeklySentDate", wanted: p => p.weekly, send: sendWeeklyRecapTo },
+];
+
+async function sendExtraPushesTo(uid, timeZone, now) {
+  let pushed = 0, prefs = null;
+  for (const extra of EXTRA_PUSHES) {
+    try {
+      const { send, localDate } = extra.due({ timeZone, now, lastSentDate: null });
+      if (!send) continue;
+      prefs = prefs || await pushPrefs(uid);
+      if (!extra.wanted(prefs)) continue;
+      const prev = await claimPush(adminDb, uid, extra.field, localDate);
+      if (prev === undefined) continue;
+      try {
+        if ((await extra.send(uid, wallClockNow(now, timeZone), now)).sent > 0) pushed++;
+      } catch (e) {
+        // Release the claim so the next run retries.
+        await adminDb.doc(`users/${uid}/data/push_state`).set({ [extra.field]: prev }, { merge: true }).catch(() => {});
+        throw e;
+      }
+    } catch (e) {
+      console.error(`[Cron] ${extra.name} push failed:`, e?.message);
+    }
+  }
+  return pushed;
+}
+
 async function sendMorningBriefings(now = new Date(), zones = null) {
   zones = zones || await deviceZonesByUser();
   let pushed = 0;
@@ -153,6 +194,7 @@ async function sendMorningBriefings(now = new Date(), zones = null) {
     } catch (e) {
       console.error("[Cron] morning push failed:", e?.message);
     }
+    pushed += await sendExtraPushesTo(uid, timeZone, now);
   }
   return pushed;
 }

@@ -7,6 +7,7 @@ import { isBirthdayToday, turningAge, daysUntilBirthday, todayISO } from "./date
 import { daysUntilDue, nextDueDate, billIsFor } from "./bills.js";
 import { readHouseholdItems } from "./householdItems.js";
 import { taskIsFor, awaitsAnswerFrom } from "./tasks.js";
+import { morningLine, eveningLine, weeklyLine } from "./pushMessages.js";
 
 // Send one notification to every device registered under users/{uid}/devices.
 // Returns { sent, pruned }. Safe to call when the user has no devices.
@@ -78,79 +79,111 @@ async function birthdayPeople(uid) {
   return [...map.values()];
 }
 
-// Enriched morning digest: today's events, tasks due, school deadlines, and the
-// nearest upcoming birthday — whichever apply. One tap opens the briefing.
+// ── What's on the household's plate ────────────────────────────────
+const addDaysISO = (iso, n) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+const taskDone = t => t?.status === "done" || t?.status === "completed" || t?.state === "done";
+
+// The user's own money setting (profile is personal, so a partner's pushes
+// use the partner's choice) and which optional pushes they want.
+//   profile.currency        ISO code, missing means USD
+//   profile.eveningPush     true turns on "Tomorrow, sorted" (off by default)
+//   profile.weeklyRecapPush false turns off the Sunday recap (on by default)
+export async function pushPrefs(uid) {
+  const profile = await docData(`users/${uid}/data/profile`);
+  return {
+    currency: typeof profile.currency === "string" && profile.currency ? profile.currency : "USD",
+    evening: profile.eveningPush === true,
+    weekly: profile.weeklyRecapPush !== false,
+  };
+}
+
+// Events she added in the app (calendar) plus synced ones (calendar_synced),
+// both household-scoped. The same event in both shows once.
+async function householdEvents(owner) {
+  const [manual, synced] = await Promise.all([
+    docData(`users/${owner}/data/calendar`),
+    docData(`users/${owner}/data/calendar_synced`),
+  ]);
+  const seen = new Set();
+  const out = [];
+  for (const e of [...(manual.events || []), ...(synced.events || [])]) {
+    if (!e || typeof e.date !== "string" || !e.title) continue;
+    const date = e.date.slice(0, 10);
+    const time = typeof e.time === "string" && /^\d{1,2}:\d{2}/.test(e.time) ? e.time.slice(0, 5).padStart(5, "0") : undefined;
+    const key = `${date}|${time || ""}|${String(e.title).trim().toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ title: String(e.title), date, time });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time || "").localeCompare(b.time || ""));
+}
+
+// Bills that are this user's to pay, with days until due (negative = overdue).
+function billsFor(bills, uid, now) {
+  return bills
+    // "Who pays": a bill set to one person only shows in that person's digest.
+    .filter(b => billIsFor(b, uid))
+    .map(b => {
+      const days = daysUntilDue(b, now);
+      // Autopay isn't paid until someone confirms it. Once its date has
+      // passed it asks for a check; if they said it didn't go through
+      // (autopayFailed on this repeat) it is simply overdue.
+      const failed = !!b.autopay && b.autopayFailed === nextDueDate(b, now);
+      const autopay = !!b.autopay && !failed;
+      return { name: b.name, amount: b.amount, days, autopay, check: autopay && days != null && days < 0 };
+    })
+    .filter(b => b.days != null)
+    .sort((a, b) => a.days - b.days);
+}
+
+// Morning digest: leads with the one thing that matters today (first timed
+// event, a bill due, a birthday), then a short count of the rest. Wording is
+// in _lib/pushMessages.js. One tap opens the briefing.
 export async function buildBriefingLine(uid, now = new Date()) {
   const owner = await ownerFor(uid);
   const today = todayISO(now);
-  const bits = [];
+  const day = { currency: "USD" };
+  try { day.currency = (await pushPrefs(uid)).currency; } catch { /* default */ }
   try {
-    const events = ((await docData(`users/${owner}/data/calendar_synced`)).events) || [];
-    const todays = events.filter(e => e.date === today);
-    if (todays.length === 1) bits.push(`1 event: ${todays[0].title}`);
-    else if (todays.length > 1) bits.push(`${todays.length} events`);
+    day.events = (await householdEvents(owner)).filter(e => e.date === today);
   } catch { /* skip */ }
   try {
     const tasks = await readHouseholdItems(adminDb, owner, "tasks");
     // A task given to someone else only counts for them once they accept it.
-    const due = tasks.filter(t => t?.dueDate === today && t?.status !== "done" && t?.status !== "completed" && taskIsFor(t, uid));
-    if (due.length) bits.push(`${due.length} task${due.length > 1 ? "s" : ""} due`);
+    day.tasksDue = tasks.filter(t => t?.dueDate === today && !taskDone(t) && taskIsFor(t, uid));
     // Until then the person asked gets a nudge to answer (never the asker).
-    const asks = tasks.filter(t => awaitsAnswerFrom(t, uid));
-    if (asks.length === 1) bits.push(`${asks[0].createdByName || "Someone"} asked you to: ${asks[0].title || "a task"}`);
-    else if (asks.length > 1) bits.push(`${asks.length} tasks to accept or decline`);
+    day.asks = tasks.filter(t => awaitsAnswerFrom(t, uid)).map(t => ({ title: t.title, from: t.createdByName }));
   } catch { /* skip */ }
   try {
     const school = ((await docData(`users/${owner}/data/school`)).events) || [];
-    const soon = school.filter(e => {
+    day.school = school.filter(e => {
       const d = e.actionDeadline || e.date;
       if (!d || !e.requiresAction) return false;
       const days = Math.round((new Date(d).getTime() - new Date(today).getTime()) / 86400000);
       return days >= 0 && days <= 3;
     });
-    if (soon.length) bits.push(`${soon.length} school deadline${soon.length > 1 ? "s" : ""}`);
   } catch { /* skip */ }
   try {
-    const bills = await readHouseholdItems(adminDb, owner, "bills");
-    const due = bills
-      // "Who pays": a bill set to one person only shows in that person's digest.
-      .filter(b => billIsFor(b, uid))
-      .map(b => {
-        const days = daysUntilDue(b, now);
-        // Autopay isn't paid until someone confirms it. Once its date has
-        // passed it asks for a check; if they said it didn't go through
-        // (autopayFailed on this repeat) it is simply overdue.
-        const failed = !!b.autopay && b.autopayFailed === nextDueDate(b, now);
-        const autopay = !!b.autopay && !failed;
-        return { name: b.name, amount: b.amount, days, autopay, check: autopay && days != null && days < 0 };
-      })
-      .filter(b => b.days != null && b.days <= 5)
-      .sort((a, b) => a.days - b.days);
-    if (due.length) {
-      // Overdue first (most negative days). Amount is optional on a bill.
-      const b = due[0];
-      const when = b.check ? "autopay: check it went through"
-        : b.days < 0 ? "is overdue" : b.days === 0 ? "due today" : b.days === 1 ? "due tomorrow" : `due in ${b.days}d`;
-      const amt = b.amount > 0 ? ` ($${Math.round(b.amount).toLocaleString()})` : "";
-      bits.push(`${b.name}${amt} ${when}${b.autopay && !b.check ? " (autopay)" : ""}`);
-    }
+    day.bills = billsFor(await readHouseholdItems(adminDb, owner, "bills"), uid, now).filter(b => b.days <= 5);
   } catch { /* skip */ }
   try {
     // Waiting in "From your email" (school forms, RSVPs, payments due).
     const items = ((await docData(`users/${uid}/data/mail_inbox`)).items) || [];
-    const waiting = items.filter(t => t?.status === "pending").length;
-    if (waiting) bits.push(`${waiting} new from your email`);
+    day.mailWaiting = items.filter(t => t?.status === "pending").length;
   } catch { /* skip */ }
   try {
-    const soon = (await birthdayPeople(uid))
+    const people = await birthdayPeople(uid);
+    day.birthdaysToday = people.filter(p => isBirthdayToday(p.date, now)).map(p => ({ name: p.name, age: turningAge(p.date, now) }));
+    day.birthdaysSoon = people
       .map(p => ({ name: p.name, days: daysUntilBirthday(p.date, now) }))
       .filter(p => p.days != null && p.days > 0 && p.days <= 7)
-      .sort((a, b) => a.days - b.days);
-    if (soon.length) bits.push(`${soon[0].name}'s birthday in ${soon[0].days}d`);
+      .sort((a, b) => a.days - b.days)
+      .slice(0, 1);
   } catch { /* skip */ }
-
-  if (!bits.length) return "A clear day ahead. Tap for your briefing.";
-  return bits.join(" · ") + ". Tap for your briefing.";
+  return morningLine(day);
 }
 
 // Send the morning digest push. Reused by the cron and the manual test action.
@@ -159,7 +192,78 @@ export async function sendMorningBriefingTo(uid, now = new Date()) {
   return sendPushToUser(uid, { title: "Good morning ☀️", body, data: { screen: "briefing" } });
 }
 
-// Celebratory birthday push(es) for anyone whose birthday is today. Deduped by
+// Evening "Tomorrow, sorted": tomorrow in short, plus anything due today
+// that's still open. Null when there's nothing to say (no push goes out).
+export async function buildEveningLine(uid, now = new Date()) {
+  const owner = await ownerFor(uid);
+  const today = todayISO(now);
+  const tomorrow = addDaysISO(today, 1);
+  const eve = { currency: "USD" };
+  try { eve.currency = (await pushPrefs(uid)).currency; } catch { /* default */ }
+  try {
+    eve.events = (await householdEvents(owner)).filter(e => e.date === tomorrow);
+  } catch { /* skip */ }
+  try {
+    const mine = (await readHouseholdItems(adminDb, owner, "tasks")).filter(t => !taskDone(t) && taskIsFor(t, uid));
+    eve.tasks = mine.filter(t => t?.dueDate === tomorrow);
+    eve.openTasks = mine.filter(t => t?.dueDate === today);
+  } catch { /* skip */ }
+  try {
+    // Autopay bills look after themselves; only ones she has to pay.
+    const bills = billsFor(await readHouseholdItems(adminDb, owner, "bills"), uid, now).filter(b => !b.autopay);
+    eve.bills = bills.filter(b => b.days === 1);
+    eve.openBills = bills.filter(b => b.days === 0);
+  } catch { /* skip */ }
+  return eveningLine(eve);
+}
+
+export async function sendEveningRecapTo(uid, now = new Date()) {
+  const body = await buildEveningLine(uid, now);
+  if (!body) return { sent: 0, pruned: 0, skipped: "nothing_to_say" };
+  return sendPushToUser(uid, { title: "Tomorrow, sorted", body, data: { screen: "home" } });
+}
+
+// Weekly "Handled" recap: what the household got done in the last seven days,
+// from what's already saved (bill payments, finished tasks, past events).
+// `now` is the user's wall clock (for dates); `realNow` is the true instant,
+// because a task's completedAt is a real timestamp.
+export async function buildWeeklyLine(uid, now = new Date(), realNow = new Date()) {
+  const owner = await ownerFor(uid);
+  const today = todayISO(now);
+  const from = addDaysISO(today, -6);
+  const week = { currency: "USD" };
+  try { week.currency = (await pushPrefs(uid)).currency; } catch { /* default */ }
+  try {
+    const since = realNow.getTime() - 7 * 86400000;
+    const tasks = await readHouseholdItems(adminDb, owner, "tasks");
+    week.tasksDone = tasks.filter(t => taskDone(t) && typeof t.completedAt === "number" && t.completedAt >= since && t.completedAt <= realNow.getTime()).length;
+  } catch { /* skip */ }
+  try {
+    const bills = await readHouseholdItems(adminDb, owner, "bills");
+    let count = 0, total = 0;
+    for (const b of bills) for (const p of (b?.payments || [])) {
+      if (typeof p?.paidOn !== "string" || p.paidOn < from || p.paidOn > today) continue;
+      count++;
+      const amt = Number(p.amount ?? b.amount);
+      if (amt > 0) total += amt;
+    }
+    week.billsPaid = count;
+    week.paidTotal = total;
+  } catch { /* skip */ }
+  try {
+    week.events = (await householdEvents(owner)).filter(e => e.date >= from && e.date <= today).length;
+  } catch { /* skip */ }
+  return weeklyLine(week);
+}
+
+export async function sendWeeklyRecapTo(uid, now = new Date(), realNow = new Date()) {
+  const body = await buildWeeklyLine(uid, now, realNow);
+  if (!body) return { sent: 0, pruned: 0, skipped: "nothing_to_say" };
+  return sendPushToUser(uid, { title: "Handled", body, data: { screen: "home" } });
+}
+
+// Celebratory birthday push(es) for anyone whose birthday is today. A tap
+// opens Your family (birthdays live there now; "circle" is retired). Deduped by
 // name+year in users/{uid}/data/push_state so a re-run can't double-send.
 export async function sendBirthdayPushes(uid, now = new Date()) {
   const todays = (await birthdayPeople(uid)).filter(p => isBirthdayToday(p.date, now));
@@ -177,7 +281,7 @@ export async function sendBirthdayPushes(uid, now = new Date()) {
     if (nextSent[key]) continue;
     const age = turningAge(p.date, now);
     const body = age != null ? `${p.name} turns ${age} today 🎂` : `It's ${p.name}'s birthday today 🎂`;
-    const r = await sendPushToUser(uid, { title: "Happy birthday!", body, data: { screen: "circle" } });
+    const r = await sendPushToUser(uid, { title: "Happy birthday!", body, data: { screen: "family" } });
     if (r.sent > 0) { sent += r.sent; nextSent[key] = true; }
   }
   // Never let a state-write error abort the caller (which would skip the digest).

@@ -1,0 +1,136 @@
+// The push builders against saved data: the right currency, the right day,
+// and the right link when a notification is tapped.
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const store = {};
+const sent = [];
+vi.mock("./secure.js", () => ({
+  adminDb: {
+    doc: (path) => ({
+      path,
+      async get() { const d = store[path]; return { exists: !!d, data: () => d }; },
+      async set(data) { store[path] = { ...(store[path] || {}), ...data }; },
+      async delete() { delete store[path]; },
+    }),
+    collection: (path) => ({
+      async get() {
+        const docs = Object.keys(store).filter(k => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes("/"))
+          .map(k => ({ id: k.slice(path.length + 1), data: () => store[k] }));
+        return { docs, empty: !docs.length };
+      },
+    }),
+  },
+}));
+vi.mock("firebase-admin/messaging", () => ({
+  getMessaging: () => ({
+    async sendEachForMulticast(msg) { sent.push(msg); return { successCount: msg.tokens.length, responses: msg.tokens.map(() => ({ success: true })) }; },
+  }),
+}));
+
+const { buildBriefingLine, buildEveningLine, buildWeeklyLine, sendBirthdayPushes, sendEveningRecapTo, sendWeeklyRecapTo, pushPrefs } = await import("./push.js");
+
+// Wednesday 21 Oct 2026, midday (so the date is the same in UTC wherever the tests run).
+const NOW = new Date(2026, 9, 21, 12, 0, 0);
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const TODAY = NOW.toISOString().split("T")[0];
+const plus = n => { const [y, m, d] = TODAY.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+// Bills are due on the local calendar (bills.js), so build them from local dates.
+const billDue = n => iso(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + n));
+
+beforeEach(() => {
+  for (const k of Object.keys(store)) delete store[k];
+  sent.length = 0;
+  store["users/amy/devices/tok1"] = { timeZone: "Africa/Lagos" };
+});
+
+describe("pushPrefs", () => {
+  it("defaults: dollars, evening off, weekly on", async () => {
+    expect(await pushPrefs("amy")).toEqual({ currency: "USD", evening: false, weekly: true });
+  });
+  it("reads the user's own choices", async () => {
+    store["users/amy/data/profile"] = { currency: "NGN", eveningPush: true, weeklyRecapPush: false };
+    expect(await pushPrefs("amy")).toEqual({ currency: "NGN", evening: true, weekly: false });
+  });
+});
+
+describe("morning line from saved data", () => {
+  it("shows a bill in the user's currency", async () => {
+    store["users/amy/data/profile"] = { currency: "NGN" };
+    store["users/amy/data/bills"] = { bills: [{ name: "Rent", amount: 120000, cadence: "once", dueDate: billDue(0) }] };
+    const line = await buildBriefingLine("amy", NOW);
+    expect(line).toBe("Rent (₦120,000) is due today.");
+  });
+  it("still says dollars when no currency was chosen", async () => {
+    store["users/amy/data/bills"] = { bills: [{ name: "Rent", amount: 1200, cadence: "once", dueDate: billDue(0) }] };
+    expect(await buildBriefingLine("amy", NOW)).toBe("Rent ($1,200) is due today.");
+  });
+  it("leads with the first timed event from either calendar, counted once", async () => {
+    store["users/amy/data/calendar"] = { events: [{ id: "a", title: "Sam's dentist", date: TODAY, time: "15:00" }, { id: "b", title: "Old", date: plus(-1), time: "09:00" }] };
+    store["users/amy/data/calendar_synced"] = { events: [{ id: "g1", title: "Sam's dentist", date: TODAY, time: "15:00" }, { id: "g2", title: "Swim class", date: TODAY, time: "17:30" }] };
+    store["users/amy/data/tasks"] = { tasks: [{ title: "Sign the form", dueDate: TODAY, status: "pending" }, { title: "Done one", dueDate: TODAY, status: "completed" }] };
+    expect(await buildBriefingLine("amy", NOW)).toBe("Sam's dentist at 3pm. Plus 2 more things today.");
+  });
+});
+
+describe("evening line from saved data", () => {
+  it("covers tomorrow and what's still open today", async () => {
+    store["users/amy/data/profile"] = { currency: "GBP" };
+    store["users/amy/data/calendar"] = { events: [{ title: "School run", date: plus(1), time: "08:15" }, { title: "Today only", date: TODAY, time: "10:00" }] };
+    store["users/amy/data/tasks"] = { tasks: [
+      { title: "Pack swim bag", dueDate: plus(1), status: "pending" },
+      { title: "Call the plumber", dueDate: TODAY, status: "pending" },
+      { title: "Already done", dueDate: TODAY, status: "completed" },
+    ] };
+    store["users/amy/data/bills"] = { bills: [
+      { name: "Water", amount: 40, cadence: "once", dueDate: billDue(1) },
+      { name: "Netflix", amount: 15, cadence: "once", dueDate: billDue(1), autopay: true },
+    ] };
+    expect(await buildEveningLine("amy", NOW)).toBe("Tomorrow starts with School run at 8:15am. Plus 2 more things. Still open today: Call the plumber.");
+  });
+  it("sends nothing on an empty evening", async () => {
+    expect(await buildEveningLine("amy", NOW)).toBeNull();
+    expect(await sendEveningRecapTo("amy", NOW)).toMatchObject({ sent: 0, skipped: "nothing_to_say" });
+    expect(sent).toHaveLength(0);
+  });
+  it("opens Today when tapped", async () => {
+    store["users/amy/data/tasks"] = { tasks: [{ title: "Pack swim bag", dueDate: plus(1), status: "pending" }] };
+    expect((await sendEveningRecapTo("amy", NOW)).sent).toBe(1);
+    expect(sent[0].notification).toEqual({ title: "Tomorrow, sorted", body: "Tomorrow: Pack swim bag." });
+    expect(sent[0].data).toEqual({ screen: "home" });
+  });
+});
+
+describe("weekly recap from saved data", () => {
+  const REAL = new Date("2026-10-21T18:00:00Z");
+  it("counts the last seven days only", async () => {
+    store["users/amy/data/profile"] = { currency: "NGN" };
+    store["users/amy/data/tasks"] = { tasks: [
+      { title: "A", status: "completed", completedAt: REAL.getTime() - 2 * 86400000 },
+      { title: "B", status: "completed", completedAt: REAL.getTime() - 6 * 86400000 },
+      { title: "Old", status: "completed", completedAt: REAL.getTime() - 9 * 86400000 },
+      { title: "No stamp", status: "completed" },
+      { title: "Open", status: "pending" },
+    ] };
+    store["users/amy/data/bills"] = { bills: [
+      { name: "Rent", amount: 120000, payments: [{ due: plus(-1), paidOn: plus(-1), amount: 120000 }, { due: plus(-31), paidOn: plus(-31), amount: 120000 }] },
+      { name: "Water", amount: 5000, payments: [{ due: plus(-6), paidOn: plus(-6) }] },
+    ] };
+    store["users/amy/data/calendar"] = { events: [{ title: "E1", date: plus(-3) }, { title: "E2", date: plus(2) }, { title: "E3", date: TODAY, time: "09:00" }] };
+    expect(await buildWeeklyLine("amy", NOW, REAL)).toBe("This week: 2 bills paid (₦125,000) and 2 tasks done. You also got through 2 events. Nicely handled.");
+  });
+  it("skips silently when nothing got done", async () => {
+    store["users/amy/data/calendar"] = { events: [{ title: "E1", date: plus(-3) }] };
+    expect(await buildWeeklyLine("amy", NOW, REAL)).toBeNull();
+    expect(await sendWeeklyRecapTo("amy", NOW, REAL)).toMatchObject({ sent: 0, skipped: "nothing_to_say" });
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe("birthday push", () => {
+  it("opens Your family, not the retired circle screen", async () => {
+    store["users/amy/data/family"] = { members: [{ name: "June", birthDate: `2019-${String(NOW.getMonth() + 1).padStart(2, "0")}-${String(NOW.getDate()).padStart(2, "0")}` }] };
+    expect((await sendBirthdayPushes("amy", NOW)).sent).toBe(1);
+    expect(sent[0].data).toEqual({ screen: "family" });
+    expect(sent[0].notification.body).toContain("June turns 7 today");
+  });
+});

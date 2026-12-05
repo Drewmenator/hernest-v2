@@ -99,3 +99,48 @@ export async function claimMorning(db, uid, localDate) {
     return prev;
   });
 }
+
+// ── Evening and weekly pushes ───────────────────────────────────────
+// Same idea as the morning: the hourly trigger asks whether it's the right
+// local hour, and a per-date claim keeps it to one. Each window is two hours
+// wide because Vercel Hobby fires a cron anywhere inside its hour: two hours
+// always contain one full UTC hour, so every zone (half-hour ones too) gets
+// exactly one chance or more, and never outside the window.
+//
+// "Tomorrow, sorted": 7pm to 9pm local. Never overnight.
+export const EVENING_HOUR = 19;
+export const EVENING_WINDOW_END = 21;
+export function eveningDue({ timeZone, now, lastSentDate }) {
+  const p = localParts(now, timeZone);
+  if (!p) return { send: false, localDate: null };
+  const inWindow = p.hour >= EVENING_HOUR && p.hour < EVENING_WINDOW_END;
+  return { send: inWindow && lastSentDate !== p.date, localDate: p.date };
+}
+
+// "Handled" weekly recap: Sunday, 5pm to 7pm local, so it lands before the
+// evening push rather than on top of it.
+export const WEEKLY_DAY = 0; // Sunday
+export const WEEKLY_HOUR = 17;
+export const WEEKLY_WINDOW_END = 19;
+export function weeklyDue({ timeZone, now, lastSentDate }) {
+  const p = localParts(now, timeZone);
+  if (!p) return { send: false, localDate: null };
+  const [y, m, d] = p.date.split("-").map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const inWindow = weekday === WEEKLY_DAY && p.hour >= WEEKLY_HOUR && p.hour < WEEKLY_WINDOW_END;
+  return { send: inWindow && lastSentDate !== p.date, localDate: p.date };
+}
+
+// claimMorning for any once-a-day push: `field` is the push_state key that
+// holds the local date it last went out (e.g. "eveningSentDate"). Returns the
+// previous value (to roll back if the send throws), or undefined if this date
+// is already claimed.
+export async function claimPush(db, uid, field, localDate) {
+  const ref = db.doc(`users/${uid}/data/push_state`);
+  return db.runTransaction(async tx => {
+    const prev = (await tx.get(ref)).data()?.[field] ?? null;
+    if (prev === localDate) return undefined;
+    tx.set(ref, { [field]: localDate }, { merge: true });
+    return prev;
+  });
+}
