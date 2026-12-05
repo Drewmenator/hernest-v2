@@ -4,7 +4,7 @@ import { T, F, TYPE, ATMOS, ATMOS_TEXT2, SHADOWS, alpha } from "../../config/the
 import { useStore, type HouseholdSnapshot } from "../../core/store";
 import { todayLocal } from "../../core/dateAwareness";
 import { Spinner, CleoActionCard, GlowCard, Headline, Detail } from "../../shared/components";
-import { Target, HeartHandshake, Wallet, CalendarDays, MessageCircleHeart, SquarePen, ThumbsUp, ThumbsDown, Moon, Receipt, Cake, Plane, Sofa, RotateCw, type LucideIcon } from "lucide-react";
+import { Target, HeartHandshake, Wallet, CalendarDays, MessageCircleHeart, SquarePen, ThumbsUp, ThumbsDown, Moon, Receipt, Cake, Plane, Sofa, RotateCw, Refrigerator, type LucideIcon } from "lucide-react";
 import { SparkleIcon, MicIcon, ArrowUpIcon, StopIcon, CameraIcon } from "../../shared/components/Icons";
 import { askCleoTurn } from "../../core/aiOrchestrator";
 import type { AgentTurnExtras } from "../../core/cleo/types";
@@ -15,6 +15,7 @@ import { saveData, loadData } from "../../core/firebase";
 import { buildHouseholdSnapshot } from "../../core/household/householdSnapshot";
 import toast from "react-hot-toast";
 import { CLEO_PREFILL_KEY } from "../../shared/utils/openCleo";
+import { openFridge } from "../capture/openFridge";
 import { MemorySuggestionCard } from "./MemorySuggestionCard";
 import type { HouseholdMemory } from "../../core/memoryServiceV2";
 import { crisisReply } from "../../core/crisis";
@@ -405,6 +406,14 @@ export function CleoScreen() {
     if (!file || !file.type.startsWith("image/")) return;
     try { setPhoto(await shrinkPhoto(file)); } catch { toast.error("Couldn't read that photo."); }
   };
+  // "File it": hand the photo to the Fridge Door, where Cleo works out what
+  // it is, offers to file it and keeps the photo with whatever it becomes.
+  const filePhoto = () => {
+    if (!photo) return;
+    trackEvent("cleo_photo_filed");
+    openFridge({ photo: photo.url, source: "cleo" });
+    setPhoto(null);
+  };
 
   // One turn with Cleo. While it runs, `live` shows her steps and the words
   // as they arrive; the finished reply (or a line saying it didn't arrive)
@@ -598,6 +607,10 @@ export function CleoScreen() {
             {householdCtxStr ? "Knows your household" : "Your assistant"}
           </p>
         </div>
+        <button onClick={() => openFridge()} aria-label="Fridge Door: your photos of family paper"
+          style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding: opening ? "0 14px" : "0 11px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.frost, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm, flexShrink:0 }}>
+          <Refrigerator size={16} strokeWidth={1.9} aria-hidden="true" />{opening && " Fridge Door"}
+        </button>
         {!opening && (
           <button onClick={newChat}
             style={{ display:"inline-flex", alignItems:"center", gap:6, minHeight:40, padding:"0 14px", borderRadius:99, border:`1px solid ${T.glass}`, background:T.frost, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", fontFamily:F.sans, fontSize:14, fontWeight:600, color:T.text, cursor:"pointer", touchAction:"manipulation", boxShadow:SHADOWS.sm }}>
@@ -735,7 +748,9 @@ export function CleoScreen() {
         {photo && (
           <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:8 }}>
             <img src={photo.url} alt="Photo to send to Cleo" style={{ width:56, height:56, objectFit:"cover", borderRadius:12, border:`1px solid ${T.divider}` }} />
-            <span style={{ fontFamily:F.sans, fontSize:14, color:T.text2, flex:1 }}>Photo ready. Add a note or just send.</span>
+            <span style={{ fontFamily:F.sans, fontSize:14, color:T.text2, flex:1, minWidth:0 }}>Send it with a note, or let Cleo file it.</span>
+            <button onClick={filePhoto} disabled={loading} aria-label="File it: Cleo works out what it is and keeps the photo"
+              style={{ minHeight:44, padding:"0 14px", borderRadius:22, background:T.cleoBg, border:`1px solid ${T.glass}`, cursor:"pointer", color:T.action, fontFamily:F.sans, fontSize:14, fontWeight:700, flexShrink:0, touchAction:"manipulation" }}>File it</button>
             <button onClick={()=>setPhoto(null)} aria-label="Remove photo"
               style={{ minWidth:44, height:44, borderRadius:22, background:"transparent", border:"none", cursor:"pointer", color:T.text2, fontFamily:F.sans, fontSize:14 }}>Remove</button>
           </div>

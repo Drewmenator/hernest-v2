@@ -1,0 +1,43 @@
+rules_version = '2';
+
+// ─── HerNest Storage Security Rules ──────────────────────────────
+// Only one thing is stored: Fridge Door photos (flyers, slips, invites,
+// bills), at users/{ownerUid}/captures/{captureId}.jpg, next to the
+// capture's Firestore record. {ownerUid} is the household id (the owner's
+// uid), the same model as firestore.rules.
+//
+// Who may read or add a photo: the owner, and anyone the trusted invite
+// flow linked to that household (users/{uid}/data/household_link, which
+// only the admin SDK can write). The link is read from Firestore, so the
+// first deploy asks to let Storage rules read Firestore: say yes.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isMember(ownerUid) {
+      return request.auth != null && (
+        request.auth.uid == ownerUid ||
+        (
+          firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)/data/household_link) &&
+          firestore.get(/databases/(default)/documents/users/$(request.auth.uid)/data/household_link).data.primaryUid == ownerUid
+        )
+      );
+    }
+
+    match /users/{ownerUid}/captures/{file} {
+      allow read: if isMember(ownerUid);
+      // Photos are shrunk on the phone to a few hundred KB; 3 MB is a
+      // generous ceiling. Images only, and a photo is never overwritten.
+      allow create: if isMember(ownerUid)
+                    && request.resource.size < 3 * 1024 * 1024
+                    && request.resource.contentType.matches('image/.*');
+      allow update: if false;
+      allow delete: if isMember(ownerUid);
+    }
+
+    // Everything else is denied.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

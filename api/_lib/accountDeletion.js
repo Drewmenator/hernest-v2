@@ -82,12 +82,22 @@ async function unlinkHousehold(db, uid) {
   for (const inv of invites.docs) await inv.ref.delete();
 }
 
-export async function deleteAccount({ uid, db, auth, stripe, fetchFn = fetch, plaid }) {
+// Fridge Door photos live in Storage under users/{uid}/captures/ (the
+// records themselves go with the Firestore delete below). Best-effort: a
+// project without Storage set up has nothing to delete.
+async function deletePhotos(bucket, uid) {
+  if (!bucket) return;
+  try { await bucket.deleteFiles({ prefix: `users/${uid}/captures/` }); }
+  catch (e) { console.warn("[DeleteAccount] photo delete failed:", e?.message); }
+}
+
+export async function deleteAccount({ uid, db, auth, stripe, fetchFn = fetch, plaid, bucket }) {
   if (!uid) throw new Error("missing_uid");
   await cancelStripe(db, stripe, uid);
   await revokeGoogle(db, fetchFn, uid);
   await removePlaidItems(db, fetchFn, uid, plaid);
   await unlinkHousehold(db, uid);
+  await deletePhotos(bucket, uid);
   // Everything under users/{uid}: data, integrations (tokens, CalDAV
   // password), devices (push tokens), usage, subcollections.
   await db.recursiveDelete(db.doc(`users/${uid}`));

@@ -2,6 +2,8 @@
 const PARENT: Record<string, string> = {
   briefing: "home", trips: "home", upgrade: "home", circle: "home",
   calendar: "plan",
+  // The Fridge Door (photos of family paper) is reached from Cleo.
+  fridge: "cleo",
   thrive: "me", style: "me", you: "me",
   // The You menu lives in Me, so its screens belong to Me too.
   profile: "me", family: "me", connections: "me", settings: "me", privacy: "me", memory: "me",

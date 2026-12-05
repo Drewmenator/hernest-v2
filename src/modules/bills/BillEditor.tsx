@@ -9,6 +9,7 @@ import { formatMoney } from "../../shared/utils/money";
 import { CADENCES, iso, nextDueDate, type Bill, type Cadence } from "../../core/bills";
 import { DayPicker, GhostButton, PrimaryButton, SectionHeading } from "./billsUi";
 import { inputStyle } from "./billsStyle";
+import { FromPhoto } from "../capture/FromPhoto";
 
 export function BillEditor({ bill, draft, onSave, onCancel, onDelete }: {
   bill: Bill | null;
@@ -22,10 +23,10 @@ export function BillEditor({ bill, draft, onSave, onCancel, onDelete }: {
   const [name, setName] = useState(start?.name || "");
   const [amount, setAmount] = useState(start?.amount ? String(start.amount) : "");
   const [varies, setVaries] = useState(!!bill?.amountVaries);
-  const [cadence, setCadence] = useState<Cadence>(bill?.cadence || "monthly");
+  const [cadence, setCadence] = useState<Cadence>(start?.cadence || "monthly");
   const [dueDay, setDueDay] = useState<number | undefined>(start?.dueDay);
-  const [dueDate, setDueDate] = useState(bill?.dueDate || "");
-  const [autopay, setAutopay] = useState(!!bill?.autopay);
+  const [dueDate, setDueDate] = useState(start?.dueDate || "");
+  const [autopay, setAutopay] = useState(!!start?.autopay);
   const [payer, setPayer] = useState<string | undefined>(bill?.payer);
   const uid = useStore(s => s.user?.uid);
   const others = useStore(s => s.householdMembers).filter(m => m.uid && m.uid !== uid);
@@ -63,6 +64,8 @@ export function BillEditor({ bill, draft, onSave, onCancel, onDelete }: {
   return (
     <div style={{ animation: "fadeUp .3s ease both" }}>
       <PageTitle eyebrow="Bills" title={bill ? "Edit bill" : "Add a bill"} />
+      {/* Read off a Fridge Door photo: the original is one tap away. */}
+      <FromPhoto captureId={bill?.captureId ?? draft?.captureId} style={{ margin: "-8px 0 14px" }} />
 
       <input value={name} onChange={e => setName(e.target.value)} placeholder="Name, e.g. Electric or Netflix" aria-label="Bill name" style={inputStyle} />
       <input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Amount (optional)" aria-label="Amount" type="number" inputMode="decimal" style={inputStyle} />

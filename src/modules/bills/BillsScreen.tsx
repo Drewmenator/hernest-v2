@@ -28,6 +28,7 @@ import { BillIcon } from "./BillIcon";
 import { haptic } from "../../shared/haptics";
 import { prefersReducedMotion } from "../../shared/motion";
 import { loadData, saveData } from "../../core/firebase";
+import { takeBillPrefill } from "../capture/openFridge";
 import { pendingReceipts, withStatus, draftFromReceipt, receiptKey, type MailReceipt, type ReceiptStatus } from "./mailReceipts";
 
 const SETUP_DONE_KEY = "hn_bills_setup_seen";
@@ -47,7 +48,7 @@ type View =
   | { kind: "list" }
   | { kind: "setup" }
   | { kind: "import"; mode: "screenshot" | "text" }
-  | { kind: "edit"; bill: Bill | null; draft?: Partial<Bill>; fromReceipt?: string };
+  | { kind: "edit"; bill: Bill | null; draft?: Partial<Bill>; fromReceipt?: string; fromCapture?: string };
 
 // Bring a stored bill up to date: give older bills an addedOn (so their past
 // repeats never count as missed). Autopay is never ticked off here: it waits
@@ -232,6 +233,17 @@ export function BillsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
+  // ── Opened from the Fridge Door ────────────────────────────────
+  // Cleo read a bill off a photo: open the form filled in for her to check.
+  // Nothing is saved until she taps Add bill.
+  useEffect(() => {
+    if (!loaded) return;
+    const p = takeBillPrefill();
+    // Taken once from storage when the list is ready, so this can't loop.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (p) setView({ kind: "edit", bill: null, draft: { ...p.draft, captureId: p.captureId }, fromCapture: p.captureId });
+  }, [loaded]);
+
   // ── Sub-views ──────────────────────────────────────────────────
   if (!loaded && uid) return (
     <div>
@@ -274,10 +286,17 @@ export function BillsScreen() {
           // recorded meanwhile is kept.
           const before = view.bill && bills.some(x => x.id === b.id) ? view.bill : null;
           const exists = !!before;
+          // A bill read off a Fridge Door photo keeps a link to that photo.
+          const fromCapture = !before ? view.fromCapture : undefined;
+          if (fromCapture) b = { ...b, source: "screenshot", captureId: fromCapture };
           try {
             if (uid) await (before
               ? updateItem(uid, "bills", b.id, changedFields(before as never, b as never))
               : createItem(uid, "bills", b));
+            if (uid && fromCapture) {
+              const saved = b;
+              void import("../capture/captureStore").then(m => m.linkBill(uid, fromCapture, saved)).catch(() => {});
+            }
           } catch {
             toast.error("Couldn't save. This bill may have been removed on another phone.");
             setView({ kind: "list" });
