@@ -9,7 +9,8 @@
 import { summariseBills, type Bill } from "../bills";
 import { displayAge } from "../dateAwareness";
 import { isUsableInContext } from "../memoryRules";
-import { taskIsFor } from "../taskOwnership";
+import { taskIsFor, type OwnedTask } from "../taskOwnership";
+import { loopItems, type LoopItem } from "../partnerLoop";
 
 export type Doc = Record<string, unknown> | null | undefined;
 type AnyRec = Record<string, unknown>;
@@ -89,7 +90,10 @@ export function rankMemories(facts: MemoryFact[], query: string, maxCount: numbe
 // ── Privacy: the one place that decides what Cleo may see ─────────────
 // - Health and body details only when she's asking about her wellbeing.
 // - Highly sensitive memories never (already dropped in usableMemoryFacts).
-// - Tasks someone else owns (handed off and not hers) never.
+// - Tasks someone else owns (handed off and not hers) never. The one
+//   exception is an ask or hand-off she is part of (she asked, or she was
+//   asked): then only its title, the other person's first name, where it
+//   stands, the day and a short note (askLines below).
 // - No precise location: home area is the city/neighbourhood she typed.
 // - Email addresses only for people she'd write to (teachers, family).
 export function privacyFilter<T extends { kind: string }>(items: T[], focus: ContextFocus): T[] {
@@ -173,6 +177,53 @@ function taskLines(d: CleoContextData, today: string, userId: string): string[] 
   return [`TASKS (her open, ${open.length}${overdue.length ? `, ${overdue.length} overdue` : ""}): ${shown.map(fmt).join("; ")}`];
 }
 
+// ── Asks and hand-offs she is part of ───────────────────────────────
+// What she asked another adult and where it stands, and what another adult
+// asked of her that is still open. Nothing between two other people, and
+// only the few fields named in the privacy rules above.
+const ASK_DONE_DAYS = 7;   // a finished ask stays answerable for a week
+const ASK_MAX = 8;
+const localDay = (ts?: number) => {
+  if (!ts) return "";
+  const x = new Date(ts);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+};
+const short = (s: string | undefined, n = 140) => (s || "").replace(/\s+/g, " ").replace(/"/g, "'").trim().slice(0, n);
+
+function askLine(i: LoopItem, mine: boolean): string {
+  const other = mine ? (i.toName !== "your partner" ? i.toName : "her partner") : (i.fromName !== "Someone" ? i.fromName : "Another adult");
+  const names = (ts: OwnedTask[]) => ts.slice(0, 4).map(t => short(t.title, 80)).join(", ");
+  const open = i.tasks.filter(t => t.status !== "completed" && t.state !== "done");
+  const finished = i.tasks.filter(t => !open.includes(t));
+  // Say who did the finished parts, unless someone else ticked one off.
+  const theirs = finished.every(t => !t.completedBy || t.completedBy === i.toUid);
+  const doer = !theirs ? "already" : mine ? `${other} has` : "she has";
+  const parts = i.total > 1
+    ? ` (hand-off of ${i.total} things${finished.length && open.length ? `; ${doer} done: ${names(finished)}; still to do: ${names(open)}` : ""})`
+    : "";
+  const decline = short(i.declineNote);
+  const status = i.status === "done" ? `done${i.at ? ` on ${localDay(i.at)}` : ""}`
+    : i.status === "onIt" ? (mine ? `${other} said yes and is on it` : "she said yes, it's hers to do")
+    : i.status === "declined" ? `${other} can't do it${decline ? ` ("${decline}")` : ""}, so it's back with her`
+    : mine ? `waiting for ${other} to answer${i.stale ? " (no answer for over two days)" : ""}` : "waiting for her answer (she hasn't said yes or no)";
+  const note = short(i.note);
+  return `- ${mine ? `She asked ${other}` : `${other} asked her`}: ${short(i.title, 120)}${parts}${i.dueDate ? `, for ${i.dueDate.slice(0, 10)}` : ""}. Status: ${status}.${note ? ` ${mine ? "Her" : `${other}'s`} note: "${note}"` : ""}`;
+}
+
+function askLines(d: CleoContextData, userId: string, now: number): string[] {
+  if (!userId) return [];
+  const items = loopItems(list(d.tasks, "tasks") as unknown as OwnedTask[], now)
+    .filter(i => i.fromUid !== i.toUid && (i.fromUid === userId || i.toUid === userId));
+  const byDay = (a: LoopItem, b: LoopItem) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999");
+  const recent = (i: LoopItem) => i.status !== "done" || (i.at != null && now - i.at <= ASK_DONE_DAYS * 86_400_000);
+  const asked = items.filter(i => i.fromUid === userId && recent(i))
+    .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || byDay(a, b)).slice(0, ASK_MAX);
+  const ofHer = items.filter(i => i.toUid === userId && (i.status === "waiting" || i.status === "onIt"))
+    .sort(byDay).slice(0, ASK_MAX);
+  if (!asked.length && !ofHer.length) return [];
+  return ["ASKS BETWEEN THE ADULTS (only the ones she is part of):", ...asked.map(i => askLine(i, true)), ...ofHer.map(i => askLine(i, false))];
+}
+
 function billLines(d: CleoContextData, today: string, currency: string): string[] {
   const bills = list(d.bills, "bills") as unknown as Bill[];
   if (!bills.length) return [];
@@ -209,6 +260,7 @@ export function renderCleoContext(d: CleoContextData, o: RenderOptions): Rendere
     { kind: "people", lines: peopleLines(d.profile || {}, d.family, d.adults) },
     { kind: "calendar", lines: calendarLines(d, o.today) },
     { kind: "tasks", lines: taskLines(d, o.today, o.userId) },
+    { kind: "asks", lines: askLines(d, o.userId, now) },
     { kind: "bills", lines: billLines(d, o.today, o.currency || "$") },
     { kind: "trips", lines: o.focus === "planning" || o.focus === "money" ? tripLines(d, o.today) : [] },
     { kind: "connections", lines: connectionLines(d) },

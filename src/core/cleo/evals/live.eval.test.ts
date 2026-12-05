@@ -65,6 +65,16 @@ vi.mock("../../taskActions", () => ({
   findAdult: (n: string) => (/^sam$/i.test(n.trim()) ? { uid: "u_sam", name: "Sam" } : null),
   proposeNewTask: async (task: any, to: any) => { cx().tasks.push({ ...task, askedOf: to.name }); return task; },
   setTaskDone: async (t: any) => { cx().tasks.push({ ...t, completed: true }); return t; },
+  // A hand-off: the situation plus what goes with it, all under one handoffId.
+  sendHandoff: async (input: any) => {
+    const handoffId = `h_${cx().tasks.length + 1}`;
+    const create = [input.lead.title, ...(input.extras || [])].map((title: string, i: number) => ({
+      ...(i === 0 ? input.lead.fields : {}), id: `${handoffId}_${i}`, title, askedOf: input.to.name, handoffId,
+      ...(input.lead.date ? { dueDate: input.lead.date } : {}), ...(i === 0 && input.note ? { handoffNote: input.note } : {}),
+    }));
+    cx().tasks.push(...create);
+    return { handoffId, title: input.lead.title, create, transfer: [] };
+  },
 }));
 vi.mock("../../ai", () => ({ limitReached: async () => "limit reached" }));
 
@@ -172,7 +182,7 @@ describe.skipIf(!RUN)("Cleo live eval", () => {
     const contextFor = (config: string, message: string) => (config === "baseline" || handwritten)
       ? F.HOUSEHOLD_CONTEXT
       : renderCleoContext({
-          profile: F.PROFILE, family: F.FAMILY, synced: { events: F.EVENTS }, tasks: { tasks: F.TASKS },
+          profile: F.PROFILE, family: F.FAMILY, synced: { events: F.EVENTS }, tasks: { tasks: als.getStore()?.env.asks ? [...F.TASKS, ...F.ASK_TASKS] : F.TASKS },
           bills: F.BILLS, memory: F.MEMORY, connections: { googleConnected: true, googleCanWrite: true }, adults: ["Sam"],
         }, { today: F.TODAY, userId: "u1", message, focus: "general" }).text;
     const contextChars: Record<string, number[]> = {};
@@ -283,7 +293,7 @@ ${config === "baseline" ? F.legacyActionsPrompt(F.TODAY, F.NOW) : agentActionsPr
       `RESULT: Google Calendar writes that succeeded: ${JSON.stringify(r.googleWrites.filter(w => w.ok).map(w => w.event))}`,
       `RESULT: HerNest calendar events created: ${JSON.stringify(r.hernestEvents)}`,
       `RESULT: existing Google events changed after she confirmed (update = moved, delete = cancelled): ${JSON.stringify(r.googleChanges)}`,
-      `RESULT: tasks created: ${JSON.stringify(r.tasks.map(t => ({ title: t.title, dueDate: t.dueDate, remindAt: t.remindAt, askedOf: t.askedOf, completed: t.completed })))}`,
+      `RESULT: tasks created: ${JSON.stringify(r.tasks.map(t => ({ title: t.title, dueDate: t.dueDate, remindAt: t.remindAt, askedOf: t.askedOf, handoffId: t.handoffId, note: t.handoffNote, completed: t.completed })))}`,
       `RESULT: bills now (changed from the start: ${JSON.stringify(F.BILLS.bills.map((b: any) => b.name))}): ${JSON.stringify((r.bills || []).map((b: any) => ({ name: b.name, amount: b.amount, cadence: b.cadence, dueDay: b.dueDay, dueDate: b.dueDate, paidThrough: b.paidThrough, lastPaidDate: b.lastPaidDate })))}`,
     ].join("\n");
 
