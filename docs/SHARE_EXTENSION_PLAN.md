@@ -1,97 +1,66 @@
-# Share to HerNest: plan
+# Share to HerNest
 
-Sharing a photo, PDF or text from Photos, Mail or Safari straight onto the Fridge Door.
+In Photos, Mail, Safari, Messages or Files: tap Share, then HerNest. A photo or PDF lands on the Fridge Door and Cleo reads it. Text or a link opens Cleo with the message ready to send.
 
-**Status: not built.** The home-screen quick action ("Snap a flyer") and the `hernest://capture` link are built and working. The share sheet is not, because it needs things that can't be done or checked from the command line:
+**Status: built (2026-12-05).** Simulator build and a signed Release archive both pass. Not yet tried on a real phone (see the checklist at the end).
 
-- a new App ID and an App Group registered in the Apple Developer account,
-- provisioning profiles for the new target (the simulator build runs with signing off, so it would pass while a real archive fails),
-- a real device to test on (the share sheet barely works in the simulator).
+## How it works
 
-Adding the target by hand-editing `project.pbxproj` without being able to sign or run it risked breaking the TestFlight archive, so it was left for Xcode. Everything on the web side is ready for it.
+1. **The share extension** (`ios/App/HerNestShare/`, target `HerNestShare`, bundle id `com.hernest.app.share`) is small and native. It has no network, no sign-in and no Firebase. It copies what was shared into a folder that it and the app can both see (App Group `group.com.hernest.app`, folder `shared/inbox`):
+   - a photo becomes `<time>-<n>.jpg`, no longer than 2000px on its long side
+   - a PDF is copied as it is, `<time>-<n>.pdf` (25 MB at most)
+   - text and links are joined into one `<time>-<n>.txt`
+2. **It then opens HerNest** with `hernest://capture?shared=1`. An extension has no official way to open its own app, so it walks up to the application object and asks it to open the link (the usual approach, and it worked in the iOS 26.4 simulator). If iOS says no, the card reads "Sent to HerNest. Open HerNest to file it." and nothing is lost: the items wait in the folder.
+3. **The app picks the items up** whenever it starts, comes back to the front with something waiting, or gets the link. `SharedInboxPlugin` (`ios/App/App/SharedInboxPlugin.swift`, a small Capacitor plugin registered in `MainViewController.swift`) hands them to the web app and deletes each file as it does. A PDF is turned into a picture of its first page here. Anything older than 7 days is dropped.
+4. **The web app** (`src/modules/capture/sharedInbox.ts`) decides where things go:
+   - photos (and the PDF page) open the Fridge Door through `openFridge({ photos, source: "share" })`, the same path as Cleo's camera button: shrink, save, read, cards to approve. Several photos each become their own capture and are read one after another.
+   - text or a link, when there is no photo, opens Cleo with the message in her box (not sent).
+   - a photo that came with a caption or a link is filed as the photo; the caption is left out.
 
-## What is already in place
+Items are only collected once someone is signed in (the pick-up lives in `AppShell`), so a share made while signed out waits until sign-in.
+
+## What shows HerNest in the share sheet
+
+`ios/App/HerNestShare/Info.plist`, `NSExtensionActivationRule`: up to 5 images, 1 file, text, 1 web link. iOS has no simple "PDF only" switch, so "1 file" also lets other single files through; the extension then says "HerNest can't read this one. Try a photo, a PDF, a link or some text."
+
+## Files
 
 | Piece | Where |
 | --- | --- |
-| Capture flow that takes a photo and files it | `src/modules/capture/` (`openFridge({ photo, source: "share" })`) |
-| `"share"` as a capture source | `src/modules/capture/captureTypes.ts` |
-| `hernest://` URL scheme | `ios/App/App/Info.plist` (`CFBundleURLTypes`) |
-| Native to web hand-off | `AppDelegate.openCapture()` sets `window.__hnQuickAction` and fires `hernest:quickaction`; `listenForNativeCapture()` in `openFridge.ts` picks it up |
+| Extension code, Info.plist, entitlements | `ios/App/HerNestShare/` |
+| App Group on the app | `ios/App/App/App.entitlements` |
+| Plugin that reads the shared folder | `ios/App/App/SharedInboxPlugin.swift` |
+| Plugin registration (the storyboard points here) | `ios/App/App/MainViewController.swift`, `Base.lproj/Main.storyboard` |
+| "Something was shared" signal, `shared=1` link | `ios/App/App/AppDelegate.swift` |
+| Target, embed phase, signing settings | `ios/App/App.xcodeproj/project.pbxproj` |
+| Web side and its tests | `src/modules/capture/sharedInbox.ts`, `sharedInbox.test.ts` |
+| Several photos in one go | `openFridge.ts` (`photos`), `FridgeDoorScreen.tsx` (`startMany`) |
+| Cleo's box filled while Cleo is already open | `src/shared/utils/openCleo.ts`, `CleoScreen.tsx` |
 
-## Steps in Xcode (about an hour)
+## Each release
 
-### 1. App Group
+- The extension's `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` must match the app's (App Store Connect rejects a mismatch). Both are set in `project.pbxproj`; change all four places together.
+- Signing is automatic for both targets (team `LD57RKFBH5`). Xcode registered the `com.hernest.app.share` identifier and the App Group by itself during the first archive.
+- App Store review notes: mention the share extension and what it does (the item goes to the person's own HerNest account, is read by Cleo and kept on their Fridge Door).
 
-1. developer.apple.com > Identifiers > App Groups > add **`group.com.hernest.app`**.
-2. Open `ios/App/App.xcodeproj`. Target **App** > Signing & Capabilities > **+ Capability** > App Groups > tick `group.com.hernest.app`.
-   This adds to `ios/App/App/App.entitlements`:
+## Checked
 
-   ```xml
-   <key>com.apple.security.application-groups</key>
-   <array>
-       <string>group.com.hernest.app</string>
-   </array>
-   ```
+- Simulator (iPhone 17 Pro, iOS 26.4): Photos > Share shows HerNest with its icon; tapping it saved a 2000x1335 JPEG to the shared folder and opened HerNest.
+- Simulator: with a JPEG, a PDF and a text file waiting, the plugin returned a photo, a first-page picture and the text, and emptied the folder.
+- `xcodebuild archive` (Release, signed): passes, with the App Group in both the app's and the extension's entitlements.
 
-### 2. The extension target
+## Still to check on a real phone
 
-1. File > New > Target > **Share Extension**. Product name **`HerNestShare`**, language Swift, team `LD57RKFBH5`, embed in **App**.
-   Bundle id becomes **`com.hernest.app.HerNestShare`**. Deployment target iOS 15.0 (same as the app).
-2. Target **HerNestShare** > Signing & Capabilities > add **App Groups** with the same `group.com.hernest.app`. Xcode creates `HerNestShare/HerNestShare.entitlements` with the same key as above.
-3. Set the extension's `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` to match the app (App Store Connect rejects a mismatch).
-4. In `HerNestShare/Info.plist`, replace the activation rule so HerNest only shows for things it can read:
+- Photos > Share > HerNest while signed in: the app opens on the Fridge Door reading the photo. Same with HerNest fully closed.
+- Three photos at once: three captures appear, read one after another.
+- A PDF attachment from Mail and from Files; a long PDF shows "Cleo is reading the first page of that PDF."
+- Selected text from Mail or Messages, and a page from Safari: Cleo opens with the message in her box.
+- If the app does not open by itself, the card says "Sent to HerNest" and the item is there the next time HerNest is opened.
+- A very large photo (48MP, ProRAW) does not crash the extension (extensions get little memory).
+- TestFlight upload validates with both bundle ids.
 
-   ```xml
-   <key>NSExtensionAttributes</key>
-   <dict>
-       <key>NSExtensionActivationRule</key>
-       <dict>
-           <key>NSExtensionActivationSupportsImageWithMaxCount</key>
-           <integer>1</integer>
-           <key>NSExtensionActivationSupportsFileWithMaxCount</key>
-           <integer>1</integer>
-           <key>NSExtensionActivationSupportsText</key>
-           <true/>
-           <key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
-           <integer>1</integer>
-       </dict>
-   </dict>
-   ```
+## Privacy
 
-   Set `CFBundleDisplayName` to `HerNest` (the name under the icon in the share sheet).
-
-### 3. Extension code (`ShareViewController.swift`)
-
-Keep it tiny: no UI of its own, no network, no Firebase.
-
-1. Take the first attachment from `extensionContext.inputItems`.
-   - Image (`UTType.image`): load it, scale to 1600px on the long side, write a JPEG (quality 0.8) to
-     `FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.hernest.app")!/shared/incoming.jpg`.
-   - PDF (`UTType.pdf`): render page 1 with `PDFKit` to an image and save it the same way (v1 reads the first page only).
-   - Text or URL: write it to `shared/incoming.txt`.
-2. Open the app: walk the responder chain to call `open(URL(string: "hernest://capture?shared=1")!)` (extensions can't call `UIApplication.shared.open` directly; this is the usual workaround), then `extensionContext.completeRequest(returningItems: nil)`.
-
-### 4. App side (small)
-
-1. `AppDelegate.application(_:open:options:)` already catches `hernest://capture`. When the URL has `shared=1`:
-   - read `shared/incoming.jpg` from the App Group container, base64 it, delete the file;
-   - pass it to the web app the same way the quick action does, with the photo attached:
-     `window.__hnQuickAction = { type: 'capture', at: <ms>, photo: 'data:image/jpeg;base64,...' }`.
-     (For a large image, prefer writing it under the web view's own storage and passing a `capacitor://localhost/_capacitor_file_/...` URL via `bridge.portablePath(fromLocalURL:)`.)
-2. `nativeIntent()` in `src/modules/capture/openFridge.ts`: when the note carries `photo`, return `{ photo, source: "share" }`. The Fridge Door then starts reading at once, exactly as it does for Cleo's camera button. Add the case to `openFridge.test.ts`.
-3. Shared text: send it to Cleo's chat instead (`openCleo(text)` in `src/shared/utils/openCleo.ts`), since there is no photo to keep.
-
-### 5. Check before shipping
-
-- Photos > Share > HerNest: the app opens on the Fridge Door, reading the photo.
-- Same with the app fully closed (cold start), and while signed out (nothing should happen until sign-in; the note expires after 2 minutes).
-- Mail attachment (PDF) and Safari (URL).
-- `Product > Archive` succeeds and the upload validates (both bundle ids, both profiles, matching versions).
-- App Store review notes: mention the share extension and what it sends (the photo goes to the user's own HerNest account, read by Cleo, kept on their Fridge Door).
-
-## Privacy notes
-
-- The extension never talks to the network. The photo only leaves the phone once the main app has it and the person is signed in.
-- The file in the App Group container is deleted as soon as the app reads it.
-- Nothing is added to the calendar, Plan or Bills from a shared photo without a tap, same as any other capture.
+- The extension never talks to the network. Nothing leaves the phone until the main app has the item and the person is signed in.
+- Files in the shared folder are deleted as soon as the app reads them, or after 7 days.
+- Nothing is added to the calendar, Plan or Bills from a shared item without a tap, the same as any other capture.

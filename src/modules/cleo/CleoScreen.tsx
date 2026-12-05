@@ -14,7 +14,7 @@ import { bus } from "../../core/events";
 import { saveData, loadData } from "../../core/firebase";
 import { buildHouseholdSnapshot } from "../../core/household/householdSnapshot";
 import toast from "react-hot-toast";
-import { CLEO_PREFILL_KEY } from "../../shared/utils/openCleo";
+import { CLEO_PREFILL_KEY, CLEO_PREFILL_EVENT } from "../../shared/utils/openCleo";
 import { openFridge } from "../capture/openFridge";
 import { MemorySuggestionCard } from "./MemorySuggestionCard";
 import type { HouseholdMemory } from "../../core/memoryServiceV2";
@@ -137,23 +137,29 @@ export function CleoScreen() {
   // Another screen's "Ask Cleo" button can leave a message ready to send.
   // Put it in the box (don't auto-send) and clear it so it only shows once.
   useEffect(() => {
-    let prefill: string | null = null;
-    try {
-      prefill = sessionStorage.getItem(CLEO_PREFILL_KEY);
-      if (prefill) sessionStorage.removeItem(CLEO_PREFILL_KEY);
-    } catch { /* private mode */ }
-    if (!prefill) return;
-    // Read once from storage on mount, so this can't loop.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setInput(prefill);
-    requestAnimationFrame(() => {
-      const el = inputRef.current;
-      if (!el) return;
-      el.style.height = "auto";
-      el.style.height = Math.min(el.scrollHeight, 120) + "px";
-      el.focus();
-      el.setSelectionRange(prefill!.length, prefill!.length);
-    });
+    const take = () => {
+      let prefill: string | null = null;
+      try {
+        prefill = sessionStorage.getItem(CLEO_PREFILL_KEY);
+        if (prefill) sessionStorage.removeItem(CLEO_PREFILL_KEY);
+      } catch { /* private mode */ }
+      if (!prefill) return;
+      const text = prefill;
+      setInput(text);
+      requestAnimationFrame(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.style.height = "auto";
+        el.style.height = Math.min(el.scrollHeight, 120) + "px";
+        el.focus();
+        el.setSelectionRange(text.length, text.length);
+      });
+    };
+    // Read once from storage on mount (so this can't loop), and again if
+    // something is shared while Cleo is already on screen.
+    take();
+    window.addEventListener(CLEO_PREFILL_EVENT, take);
+    return () => window.removeEventListener(CLEO_PREFILL_EVENT, take);
   }, []);
 
   // The saved snapshot is reused only while fresh (see snapshotIsFresh), so

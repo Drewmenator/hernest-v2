@@ -13,6 +13,7 @@ import { backFor, tabFor, TAB_LABEL } from "./shared/components/tabParents";
 import { setPageTab } from "./shared/appearance";
 import { CloudOff } from "lucide-react";
 import { listenForNativeCapture } from "./modules/capture/openFridge";
+import { listenForShared } from "./modules/capture/sharedInbox";
 // Offline: a calm strip pinned under the status bar. Changes are kept on
 // this phone and sent when the connection returns (Firestore's offline
 // cache and the retry queue), so the copy says exactly that.
@@ -81,6 +82,8 @@ export function AppShell() {
   }, []);
   // The iPhone quick action ("Snap a flyer") and hernest://capture land here.
   React.useEffect(() => listenForNativeCapture(), []);
+  // Share > HerNest from Photos, Mail, Safari: pick up what was shared.
+  React.useEffect(() => listenForShared(), []);
   const activeTab = useStore(s => s.activeTab);
   const setActiveTab = useStore(s => s.setActiveTab);
 
