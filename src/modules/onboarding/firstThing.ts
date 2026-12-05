@@ -175,6 +175,22 @@ export function billReceipt(bill: Bill, alerts: boolean, synced = true, now: Dat
   };
 }
 
+// A bill she already has: same name, whatever the capitals or spaces
+// ("con ed" = "ConEd"). Setup never adds a second one.
+const billKey = (name: string) => (name || "").toLowerCase().replace(/\s+/g, "");
+export function findSameBill(name: string, bills: Bill[] = []): Bill | null {
+  const want = billKey(name);
+  return (want && bills.find(b => b && billKey(b.name) === want)) || null;
+}
+
+// What Cleo says instead of adding it twice.
+export function billAlreadyThere(bill: Bill, now: Date = new Date()): string {
+  const next = nextDueDate(bill, now);
+  const due = bill.cadence === "monthly" && bill.dueDay ? `, due on the ${ordinal(bill.dueDay)} of each month`
+    : next ? `, next due ${sayDay(next)}` : "";
+  return `${bill.name} is already in Bills${due}, so I haven't added it a second time. Want to open Bills and take a look?`;
+}
+
 export function taskReceipt(task: FirstTask, alerts: boolean, synced = true): Receipt {
   const reminded = alerts && !!task.remindAt;
   return {
