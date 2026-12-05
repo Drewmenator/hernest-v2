@@ -135,13 +135,18 @@ type HouseholdPushPayload = {
 } | null | undefined;
 // summary returns null for "not worth a push". `to` sends it to one person
 // (the asker or the person asked) instead of everyone else in the household.
+// An entry with `to` is between two people: if the recipient isn't known,
+// nothing is sent (it never falls back to telling the whole household).
 export const HOUSEHOLD_PUSH: Partial<Record<EventType, { screen: string; summary: (p: HouseholdPushPayload) => string | null; to?: (p: HouseholdPushPayload) => string | undefined }>> = {
   "plan.task.created":          { screen: "plan",     summary: (p) => `added a task${p?.title || p?.text ? `: ${p.title || p.text}` : ""}` },
   // Task ownership: the person asked hears about it once (no repeat nudges),
-  // and the asker hears the answer. Title is the actor's name.
-  "plan.task.proposed":         { screen: "plan",     summary: (p) => `asked ${p?.assigneeName || "you"} to: ${p?.title || "a task"}. Accept or decline in Plan.` },
-  "plan.task.accepted":         { screen: "plan",     summary: (p) => `said yes to: ${p?.title || "a task"}` },
-  "plan.task.declined":         { screen: "plan",     summary: (p) => `can't do: ${p?.title || "a task"}${p?.note ? ` ("${p.note}")` : ""}. It's back on your list.` },
+  // and the asker hears the answer. Each goes to that one person only, not
+  // to every adult in the household. Title is the actor's name.
+  "plan.task.proposed":         { screen: "plan",     to: (p) => p?.toUid || p?.assigneeUid,
+    summary: (p) => `asked you to: ${p?.title || "a task"}. Accept or decline in Plan.` },
+  "plan.task.accepted":         { screen: "plan",     to: (p) => p?.toUid || p?.createdBy, summary: (p) => `said yes to: ${p?.title || "a task"}` },
+  "plan.task.declined":         { screen: "plan",     to: (p) => p?.toUid || p?.createdBy,
+    summary: (p) => `can't do: ${p?.title || "a task"}${p?.note ? ` ("${p.note}")` : ""}. It's back on your list.` },
   // The loop closes: the asker hears once, quietly, that it's done. Only for
   // something they asked another adult to do (never for anyone's own tasks);
   // parts of a hand-off stay quiet until the whole thing is finished.
@@ -233,7 +238,7 @@ class EventBus {
     if (hp && isHouseholdVisible(event.visibility)) {
       const summary = hp.summary(payload as HouseholdPushPayload);
       const to = hp.to?.(payload as HouseholdPushPayload);
-      if (summary && to !== meta.userId) {
+      if (summary && to !== meta.userId && (to || !hp.to)) {
         import("../pushNotifications")
           .then((m) => m.notifyHousehold(summary, hp.screen, to))
           .catch(() => {});
