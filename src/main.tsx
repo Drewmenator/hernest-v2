@@ -2,12 +2,16 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
 import { startAppearance } from './shared/appearance'
+import { startDynamicType } from './shared/dynamicType'
 import { Capacitor } from '@capacitor/core'
 
 const isNative = () => Capacitor.isNativePlatform()
 
 // Light or dark (Wisteria Glow / Midnight Wisteria) before the first paint.
 startAppearance()
+
+// Text follows the phone's text size setting (iPhone and iPad).
+startDynamicType()
 
 // Native API base: in the Capacitor shell the app is served from
 // capacitor://localhost, so relative "/api/..." fetches have no server to hit.

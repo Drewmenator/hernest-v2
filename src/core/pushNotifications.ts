@@ -123,7 +123,8 @@ export async function sendTestPush(action: "test" | "briefing" = "test"): Promis
 // Notify the other members of this household that the current user did something
 // (added a task, planned a trip…). Best-effort, fire-and-forget. Not gated on
 // platform — the actor may be on web while a partner is on the native app.
-export async function notifyHousehold(summary: string, screen = "home"): Promise<void> {
+// toUid sends it to that one household member only (e.g. whoever asked).
+export async function notifyHousehold(summary: string, screen = "home", toUid?: string): Promise<void> {
   try {
     const { auth } = await import("./firebase");
     const idToken = await auth.currentUser?.getIdToken();
@@ -131,7 +132,7 @@ export async function notifyHousehold(summary: string, screen = "home"): Promise
     await fetch("/api/push?action=household", {
       method: "POST",
       headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ summary, screen }),
+      body: JSON.stringify({ summary, screen, ...(toUid ? { toUid } : {}) }),
     });
   } catch { /* best-effort */ }
 }

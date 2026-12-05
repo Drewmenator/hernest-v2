@@ -6,7 +6,7 @@
 // replaces their earlier school calendar.
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { T, F, TYPE, S, ATMOS_TEXT2 } from "../../config/theme";
+import { T, F, TYPE, S, ATMOS_TEXT2, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
 import { loadData, saveData } from "../../core/firebase";
 import { bus } from "../../core/events";
@@ -116,7 +116,7 @@ export function SchoolCalendarUpload({ people, onAdded }: { people: Person[]; on
       <div style={{ display: "flex", alignItems: "center", gap: S.md, marginBottom: S.md }}>
         <Emoji e="📅" tile size={18} />
         <div style={{ minWidth: 0 }}>
-          <p style={{ fontFamily: F.display, fontSize: 20, fontWeight: 500, color: T.text, margin: 0 }}>Upload a school calendar</p>
+          <p style={{ fontFamily: F.display, fontSize: rem(20), fontWeight: 500, color: T.text, margin: 0 }}>Upload a school calendar</p>
           <p style={{ fontFamily: F.sans, fontSize: TYPE.support, color: ATMOS_TEXT2, margin: "2px 0 0", lineHeight: 1.4 }}>
             An .ics file, a CSV, a PDF or a photo of the school year calendar.
           </p>
@@ -144,20 +144,20 @@ export function SchoolCalendarUpload({ people, onAdded }: { people: Person[]; on
           <p style={{ fontFamily: F.sans, fontSize: TYPE.body, fontWeight: 700, color: T.text, margin: "0 0 2px" }}>
             Found {found.dates.length} date{found.dates.length === 1 ? "" : "s"} for {child?.name}
           </p>
-          <p style={{ fontFamily: F.sans, fontSize: 13, color: T.text2, margin: "0 0 8px" }}>From {found.file}. Check them, then add.</p>
+          <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.text2, margin: "0 0 8px" }}>From {found.file}. Check them, then add.</p>
           <div style={{ maxHeight: 220, overflowY: "auto", borderTop: `1px solid ${T.divider}`, marginBottom: S.md }}>
             {[...found.dates].sort((a, b) => a.date.localeCompare(b.date)).map((d, i) => (
               <div key={i} style={{ display: "flex", gap: 12, padding: "9px 2px", borderBottom: `1px solid ${T.divider}` }}>
-                <span style={{ width: 96, flexShrink: 0, fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: T.planInk, fontVariantNumeric: "tabular-nums" }}>
+                <span style={{ width: "6rem", flexShrink: 0, fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, color: T.planInk, fontVariantNumeric: "tabular-nums" }}>
                   {/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? fmt(d.date) : d.date}
                 </span>
-                <span style={{ fontFamily: F.sans, fontSize: 14, color: T.text, lineHeight: 1.35 }}>
+                <span style={{ fontFamily: F.sans, fontSize: rem(14), color: T.text, lineHeight: 1.35 }}>
                   {d.title}{d.endDate && d.endDate > d.date ? <span style={{ color: T.text2 }}> · until {fmt(d.endDate)}</span> : null}
                 </span>
               </div>
             ))}
           </div>
-          <p style={{ fontFamily: F.sans, fontSize: 13, color: T.text2, margin: "0 0 12px" }}>This replaces {child?.name}'s earlier school calendar, if there was one.</p>
+          <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.text2, margin: "0 0 12px" }}>This replaces {child?.name}'s earlier school calendar, if there was one.</p>
           <Button onClick={add} disabled={busy === "saving"}>
             <CalendarPlus size={18} strokeWidth={1.9} aria-hidden="true" />
             {busy === "saving" ? "Adding..." : `Add to ${child?.name}'s calendar`}

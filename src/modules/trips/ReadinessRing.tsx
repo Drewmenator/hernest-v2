@@ -1,5 +1,5 @@
 import React from "react";
-import { T, F, alpha } from "../../config/theme";
+import { T, F, alpha, rem } from "../../config/theme";
 import { ProgressRing } from "../../shared/components";
 
 // ═══════════════════════════════════════════════════════════════════
@@ -13,7 +13,7 @@ export function ReadinessRing({ score, size = 80 }: { score: number; size?: numb
       <ProgressRing value={score / 100} size={size} stroke={size >= 72 ? 8 : 6} color={color} track={alpha(color, 0.18)}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1 }}>
           <span style={{ fontFamily: F.sans, fontSize: Math.max(14, Math.round(size * 0.26)), fontWeight: 800, letterSpacing: "-0.03em", color: T.text, fontVariantNumeric: "tabular-nums" }}>{score}%</span>
-          {size >= 72 && <span style={{ fontFamily: F.sans, fontSize: 12, color: T.text2, marginTop: 2 }}>Ready</span>}
+          {size >= 72 && <span style={{ fontFamily: F.sans, fontSize: rem(12), color: T.text2, marginTop: 2 }}>Ready</span>}
         </div>
       </ProgressRing>
     </div>
@@ -23,7 +23,7 @@ export function ReadinessRing({ score, size = 80 }: { score: number; size?: numb
 // ── Stage chip ──────────────────────────────────────────────────────
 export function TripStageChip({ label, color, bg }: { label: string; color: string; bg: string }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", background: bg, color, borderRadius: 99, padding: "4px 10px", fontFamily: F.sans, fontSize: 13, fontWeight: 600, whiteSpace: "nowrap" }}>
+    <span style={{ display: "inline-flex", alignItems: "center", background: bg, color, borderRadius: 99, padding: "4px 10px", fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, whiteSpace: "nowrap" }}>
       {label}
     </span>
   );
@@ -39,7 +39,7 @@ export function TravelerAvatars({ names, max = 4 }: { names: string[]; max?: num
           {(n.trim()[0] || "?").toUpperCase()}
         </span>
       ))}
-      {names.length > max && <span style={{ marginLeft: 8, fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: T.text2 }}>+{names.length - max}</span>}
+      {names.length > max && <span style={{ marginLeft: 8, fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, color: T.text2 }}>+{names.length - max}</span>}
     </div>
   );
 }

@@ -21,6 +21,10 @@ export type EventType =
   | "plan.task.proposed"
   | "plan.task.accepted"
   | "plan.task.declined"
+  | "plan.handoff.sent"
+  | "plan.handoff.accepted"
+  | "plan.handoff.declined"
+  | "plan.handoff.completed"
   | "plan.calendar.event.added"
   | "plan.school.newsletter.parsed"
   | "plan.meal.generated"
@@ -125,14 +129,30 @@ const EPHEMERAL_EVENTS = new Set<EventType>([
 // events (e.g. every logged expense). Title is the actor's name (server-set).
 type HouseholdPushPayload = {
   title?: string; text?: string; assigneeName?: string; destination?: string; name?: string;
+  // Asks between adults: who it goes to, and the task's ownership fields.
+  toUid?: string; note?: string; count?: number; handoffId?: string;
+  createdBy?: string; completedBy?: string; assigneeUid?: string; state?: string;
 } | null | undefined;
-const HOUSEHOLD_PUSH: Partial<Record<EventType, { screen: string; summary: (p: HouseholdPushPayload) => string }>> = {
+// summary returns null for "not worth a push". `to` sends it to one person
+// (the asker or the person asked) instead of everyone else in the household.
+export const HOUSEHOLD_PUSH: Partial<Record<EventType, { screen: string; summary: (p: HouseholdPushPayload) => string | null; to?: (p: HouseholdPushPayload) => string | undefined }>> = {
   "plan.task.created":          { screen: "plan",     summary: (p) => `added a task${p?.title || p?.text ? `: ${p.title || p.text}` : ""}` },
   // Task ownership: the person asked hears about it once (no repeat nudges),
   // and the asker hears the answer. Title is the actor's name.
   "plan.task.proposed":         { screen: "plan",     summary: (p) => `asked ${p?.assigneeName || "you"} to: ${p?.title || "a task"}. Accept or decline in Plan.` },
   "plan.task.accepted":         { screen: "plan",     summary: (p) => `said yes to: ${p?.title || "a task"}` },
-  "plan.task.declined":         { screen: "plan",     summary: (p) => `can't do: ${p?.title || "a task"}. It's back on your list.` },
+  "plan.task.declined":         { screen: "plan",     summary: (p) => `can't do: ${p?.title || "a task"}${p?.note ? ` ("${p.note}")` : ""}. It's back on your list.` },
+  // The loop closes: the asker hears once, quietly, that it's done. Only for
+  // something they asked another adult to do (never for anyone's own tasks);
+  // parts of a hand-off stay quiet until the whole thing is finished.
+  "plan.task.completed":        { screen: "plan",     to: (p) => p?.createdBy,
+    summary: (p) => (p?.assigneeUid && p.state === "done" && p.createdBy && p.completedBy && p.createdBy !== p.completedBy && !p.handoffId
+      ? `finished: ${p.title || "what you asked"}` : null) },
+  "plan.handoff.sent":          { screen: "plan",     to: (p) => p?.toUid,
+    summary: (p) => `handed you: ${p?.title || "something"}${(p?.count || 0) > 1 ? ` (${p!.count} things)` : ""}. Take it or pass in Plan.` },
+  "plan.handoff.accepted":      { screen: "plan",     to: (p) => p?.toUid, summary: (p) => `has got it: ${p?.title || "what you handed over"}` },
+  "plan.handoff.declined":      { screen: "plan",     to: (p) => p?.toUid, summary: (p) => `can't take: ${p?.title || "what you handed over"}${p?.note ? ` ("${p.note}")` : ""}. It's back with you.` },
+  "plan.handoff.completed":     { screen: "plan",     to: (p) => p?.toUid, summary: (p) => `finished all of: ${p?.title || "what you handed over"}` },
   "plan.calendar.event.added":  { screen: "calendar", summary: (p) => `added to the calendar${p?.title ? `: ${p.title}` : ""}` },
   "trips.trip.created":         { screen: "trips",    summary: (p) => `started planning a trip${p?.destination || p?.name ? ` to ${p.destination || p.name}` : ""}` },
   "plan.school.newsletter.parsed": { screen: "plan",  summary: () => `added school events to the calendar` },
@@ -211,9 +231,13 @@ class EventBus {
     // ── Household push (best-effort) — tell partners about shared actions ──
     const hp = HOUSEHOLD_PUSH[type];
     if (hp && isHouseholdVisible(event.visibility)) {
-      import("../pushNotifications")
-        .then((m) => m.notifyHousehold(hp.summary(payload as HouseholdPushPayload), hp.screen))
-        .catch(() => {});
+      const summary = hp.summary(payload as HouseholdPushPayload);
+      const to = hp.to?.(payload as HouseholdPushPayload);
+      if (summary && to !== meta.userId) {
+        import("../pushNotifications")
+          .then((m) => m.notifyHousehold(summary, hp.screen, to))
+          .catch(() => {});
+      }
     }
 
     // Specific handlers

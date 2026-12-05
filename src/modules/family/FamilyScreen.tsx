@@ -5,7 +5,7 @@
 // Plan → School. On first open, Circle and Profile people are copied in
 // (ensurePeopleMerged) — the old data is never deleted.
 import { useState, useEffect } from "react";
-import { T, F, TYPE, S, R, alpha, ATMOS_TEXT2 } from "../../config/theme";
+import { T, F, TYPE, S, R, alpha, ATMOS_TEXT2, rem } from "../../config/theme";
 import { useStore, type FamilyMember } from "../../core/store";
 import { Card, PageTitle, SectionHeader, ListRow, TextButton, Button, Pill, Input, EmptyState, GlowCard, Headline, Detail, Emoji } from "../../shared/components";
 import { Plus } from "lucide-react";
@@ -54,7 +54,7 @@ interface Draft {
 const EMPTY_DRAFT: Draft = { name: "", relationId: "child", birthDate: "", age: "", notes: "", giftIdeas: "", checkIn: "", schoolName: "", grade: "" };
 
 const fieldLabel = { display: "block", fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 600, color: T.text, margin: "0 0 6px" } as const;
-const fieldBox = { width: "100%", background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px 14px", fontFamily: F.sans, fontSize: 16, color: T.text, outline: "none", boxSizing: "border-box" } as const;
+const fieldBox = { width: "100%", background: T.surface, border: `1.5px solid ${T.divider}`, borderRadius: R.button, padding: "12px 14px", fontFamily: F.sans, fontSize: rem(16), color: T.text, outline: "none", boxSizing: "border-box" } as const;
 const group = { marginBottom: S.lg } as const;
 const pillRow = { display: "flex", gap: 6, flexWrap: "wrap" } as const;
 
@@ -202,7 +202,7 @@ export function FamilyScreen() {
               </div>
             </div>
           )}
-          <div style={{ display: "flex", gap: S.sm }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: S.sm }}>
             <Button onClick={savePerson} disabled={!draft.name.trim()} style={{ flex: 1 }}>{editingId === "new" ? "Add" : "Save"}</Button>
             <Button onClick={closeEdit} variant="secondary" style={{ flex: "none", width: "auto" }}>Cancel</Button>
           </div>

@@ -15,6 +15,7 @@ const SWAPS: Record<string, string> = {
   [r("src/core/weather.ts")]: r("src/dev/preview/fakeWeather.ts"),
   [r("src/core/appleHealth.ts")]: r("src/dev/preview/fakeAppleHealth.ts"),
   [r("src/modules/briefing/generateBriefing.ts")]: r("src/dev/preview/fakeBriefing.ts"),
+  [r("src/modules/capture/captureStore.ts")]: r("src/dev/preview/fakeCaptureStore.ts"),
 };
 const FAKES = new Set(Object.values(SWAPS));
 

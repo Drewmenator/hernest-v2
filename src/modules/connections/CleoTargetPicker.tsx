@@ -5,7 +5,7 @@
 // shows that choice as "chosen for you". HerNest's calendar always works;
 // the others only when connected (Google also needs write permission).
 import { useEffect, useState } from "react";
-import { T, F } from "../../config/theme";
+import { T, F, rem } from "../../config/theme";
 import toast from "react-hot-toast";
 import { googleWriteState, resolveTarget, savedTarget, setCleoTarget, TARGET_LABEL, type CalendarTarget } from "../../core/cleo/calendarTarget";
 
@@ -51,8 +51,8 @@ export function CleoTargetPicker({ uid, deviceCal }: { uid: string; deviceCal: b
   return (
     <div role="radiogroup" aria-labelledby="cleo-target-title"
       style={{ background: T.surface, border: `1.5px solid ${T.linen}`, borderRadius: 16, padding: "13px 14px", marginBottom: 8 }}>
-      <p id="cleo-target-title" style={{ fontFamily: F.sans, fontSize: 14, fontWeight: 700, color: T.esp, margin: "0 0 2px" }}>Cleo adds events to</p>
-      <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "0 0 10px", lineHeight: 1.4 }}>
+      <p id="cleo-target-title" style={{ fontFamily: F.sans, fontSize: rem(14), fontWeight: 700, color: T.esp, margin: "0 0 2px" }}>Cleo adds events to</p>
+      <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "0 0 10px", lineHeight: 1.4 }}>
         {current && !picked ? "Chosen for you. Pick one to keep it." : "Cleo asks before adding to Google or iPhone calendars."}
       </p>
       {options.map(o => {
@@ -63,10 +63,10 @@ export function CleoTargetPicker({ uid, deviceCal }: { uid: string; deviceCal: b
               border: `1.5px solid ${on ? T.action : T.linen}`, background: on ? T.sand : "none", cursor: o.ok ? "pointer" : "default", opacity: o.ok ? 1 : 0.55 }}>
             <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 9, flexShrink: 0, border: `2px solid ${on ? T.action : T.linen}`, background: on ? `radial-gradient(${T.action} 45%, transparent 50%)` : "none" }} />
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: "block", fontFamily: F.sans, fontSize: 14, color: T.esp, fontWeight: on ? 700 : 500 }}>
+              <span style={{ display: "block", fontFamily: F.sans, fontSize: rem(14), color: T.esp, fontWeight: on ? 700 : 500 }}>
                 {TARGET_LABEL[o.id]}{saving === o.id ? " (saving...)" : ""}
               </span>
-              {!o.ok && o.why && <span style={{ display: "block", fontFamily: F.sans, fontSize: 12, color: T.taupe }}>{o.why}</span>}
+              {!o.ok && o.why && <span style={{ display: "block", fontFamily: F.sans, fontSize: rem(12), color: T.taupe }}>{o.why}</span>}
             </span>
           </button>
         );

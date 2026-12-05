@@ -33,7 +33,7 @@ export interface UserProfile {
   avatar: string;
   city: string;
   role: string;
-  kids: Array<{ id: string; name: string; age: number; school?: string }>;
+  kids: Array<{ id: string; name: string; age?: number; birthDate?: string; school?: string }>;  // age is unknown until she gives it
   partner?: string;
   parents: Array<{ name: string; birthday?: string }>;
   inlaws: Array<{ name: string; birthday?: string }>;

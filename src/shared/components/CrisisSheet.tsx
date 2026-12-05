@@ -4,12 +4,12 @@
 // guardUserText). Same words and helplines as Cleo's chat reply, with tap-to-
 // call and tap-to-text for 988.
 import { useEffect, useState } from "react";
-import { T, F } from "../../config/theme";
+import { T, F, rem } from "../../config/theme";
 import { CRISIS_EVENT } from "../../core/crisis";
 
 const linkStyle = {
   display: "block", textAlign: "center" as const, padding: "12px", borderRadius: 14, minHeight: 44,
-  fontFamily: F.sans, fontSize: 14, fontWeight: 700, textDecoration: "none", boxSizing: "border-box" as const,
+  fontFamily: F.sans, fontSize: rem(14), fontWeight: 700, textDecoration: "none", boxSizing: "border-box" as const,
 };
 
 export function CrisisSheet() {
@@ -31,7 +31,7 @@ export function CrisisSheet() {
         {text.split("\n").filter(l => l.trim()).map((line, i) => {
           const parts = line.split(/\*\*(.*?)\*\*/g);
           return (
-            <p key={i} style={{ fontFamily: F.sans, fontSize: 14, color: T.esp, margin: "0 0 10px", lineHeight: 1.6 }}>
+            <p key={i} style={{ fontFamily: F.sans, fontSize: rem(14), color: T.esp, margin: "0 0 10px", lineHeight: 1.6 }}>
               {parts.map((p, j) => (j % 2 === 1 ? <strong key={j}>{p}</strong> : p))}
             </p>
           );
@@ -43,7 +43,7 @@ export function CrisisSheet() {
           </div>
         )}
         <button onClick={() => setText(null)}
-          style={{ width: "100%", padding: "12px", minHeight: 44, background: "none", border: `1px solid ${T.linen}`, borderRadius: 14, fontFamily: F.sans, fontSize: 14, color: T.esp, cursor: "pointer" }}>
+          style={{ width: "100%", padding: "12px", minHeight: 44, background: "none", border: `1px solid ${T.linen}`, borderRadius: 14, fontFamily: F.sans, fontSize: rem(14), color: T.esp, cursor: "pointer" }}>
           Close
         </button>
       </div>

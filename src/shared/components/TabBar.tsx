@@ -63,7 +63,8 @@ export function TabBar() {
               }}
             >
               <t.IC size={24} color={on ? T.actionPress : T.text2} filled={on} strokeWidth={1.8} />
-              <span style={{ fontFamily: F.sans, fontSize: 12, fontWeight: on ? 700 : 500, letterSpacing: 0.1 }}>
+              {/* The bar keeps its height, so its labels grow a little and stop (as the iOS tab bar does). */}
+              <span style={{ fontFamily: F.sans, fontSize: "min(0.75rem, 14px)", fontWeight: on ? 700 : 500, letterSpacing: 0.1, whiteSpace: "nowrap" }}>
                 {t.label}
               </span>
             </button>

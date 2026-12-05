@@ -6,7 +6,7 @@
 // a frosted bar as you scroll, and the pull-to-refresh sparkle.
 import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { T, F, R, S, TYPE, ATMOS, ATMOS_TEXT2, alpha, SHADOWS } from "../../config/theme";
+import { T, F, R, S, TYPE, ATMOS, ATMOS_TEXT2, alpha, SHADOWS, rem } from "../../config/theme";
 import { SparkleIcon } from "./Icons";
 import { onScrollFrame, prefersReducedMotion, useReveal, usePullToRefresh } from "../motion";
 
@@ -72,8 +72,8 @@ export function HeroNumber({ value, unit, label, color = T.text, size = 52 }: {
   return (
     <div>
       <p style={{ display: "flex", alignItems: "baseline", gap: 6, margin: 0, fontFamily: F.sans, color, lineHeight: 1 }}>
-        <span style={{ fontSize: size, fontWeight: 800, letterSpacing: "-0.045em", fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>{value}</span>
-        {unit && <span style={{ fontSize: Math.round(size * 0.34), fontWeight: 700, letterSpacing: "-0.01em", opacity: 0.85 }}>{unit}</span>}
+        <span style={{ fontSize: rem(size), fontWeight: 800, letterSpacing: "-0.045em", fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>{value}</span>
+        {unit && <span style={{ fontSize: rem(Math.round(size * 0.34)), fontWeight: 700, letterSpacing: "-0.01em", opacity: 0.85 }}>{unit}</span>}
       </p>
       {label && <p style={{ fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 600, color: ATMOS_TEXT2, margin: "6px 0 0" }}>{label}</p>}
     </div>
@@ -84,7 +84,7 @@ export function HeroNumber({ value, unit, label, color = T.text, size = 52 }: {
 // A plain-language line in the serif, the "what this means" of a card.
 export function Headline({ children, size = 23, style }: { children: React.ReactNode; size?: number; style?: React.CSSProperties }) {
   return (
-    <p style={{ fontFamily: F.display, fontSize: size, fontWeight: 500, lineHeight: 1.22, letterSpacing: "-0.012em", color: T.text, margin: 0, fontOpticalSizing: "auto", ...style } as React.CSSProperties}>
+    <p style={{ fontFamily: F.display, fontSize: rem(size), fontWeight: 500, lineHeight: 1.22, letterSpacing: "-0.012em", color: T.text, margin: 0, fontOpticalSizing: "auto", ...style } as React.CSSProperties}>
       {children}
     </p>
   );
@@ -92,7 +92,7 @@ export function Headline({ children, size = 23, style }: { children: React.React
 
 // Supporting line under a headline, dark enough for every tint.
 export function Detail({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
-  return <p style={{ fontFamily: F.sans, fontSize: TYPE.support + 1, color: ATMOS_TEXT2, lineHeight: 1.45, margin: "6px 0 0", ...style }}>{children}</p>;
+  return <p style={{ fontFamily: F.sans, fontSize: rem(15), color: ATMOS_TEXT2, lineHeight: 1.45, margin: "6px 0 0", ...style }}>{children}</p>;
 }
 
 // ── LargeTitle ────────────────────────────────────────────────────
@@ -132,15 +132,15 @@ export function LargeTitle({ eyebrow, title, subtitle, right, compactTitle }: {
         background: T.frostBar, backdropFilter: "blur(20px) saturate(170%)", WebkitBackdropFilter: "blur(20px) saturate(170%)",
         borderBottom: `1px solid ${T.hairline}`,
       }}>
-        <p style={{ height: 44, display: "grid", placeItems: "center", margin: 0, fontFamily: F.sans, fontSize: 16, fontWeight: 700, color: T.text }}>
+        <p style={{ height: 44, display: "grid", placeItems: "center", margin: 0, fontFamily: F.sans, fontSize: rem(16), fontWeight: 700, color: T.text }}>
           {compactTitle ?? (typeof title === "string" ? title : "")}
         </p>
       </div>, document.body)}
       <header style={{ display: "flex", alignItems: "flex-start", gap: S.md, margin: `${S.xs}px 0 ${S.xl}px` }}>
         <div ref={big} style={{ flex: 1, minWidth: 0, transformOrigin: "0 0", willChange: "transform, opacity" }}>
           {eyebrow && <p style={{ fontFamily: F.sans, fontSize: TYPE.support, fontWeight: 600, color: T.text2, margin: "0 0 4px" }}>{eyebrow}</p>}
-          <h1 style={{ fontFamily: F.display, fontSize: 34, fontWeight: 500, letterSpacing: "-0.022em", color: T.text, margin: 0, lineHeight: 1.08, overflowWrap: "anywhere" }}>{title}</h1>
-          {subtitle && <p style={{ fontFamily: F.display, fontSize: 18, fontWeight: 400, color: T.text2, margin: "6px 0 0" }}>{subtitle}</p>}
+          <h1 style={{ fontFamily: F.display, fontSize: rem(34), fontWeight: 500, letterSpacing: "-0.022em", color: T.text, margin: 0, lineHeight: 1.08, overflowWrap: "anywhere" }}>{title}</h1>
+          {subtitle && <p style={{ fontFamily: F.display, fontSize: rem(18), fontWeight: 400, color: T.text2, margin: "6px 0 0" }}>{subtitle}</p>}
         </div>
         {right}
       </header>

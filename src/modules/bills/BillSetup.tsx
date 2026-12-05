@@ -4,7 +4,7 @@
 // No amounts asked: they're learned when bills get marked paid.
 import React, { useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { T, F } from "../../config/theme";
+import { T, F, rem } from "../../config/theme";
 import { PageTitle, Emoji } from "../../shared/components";
 import { billKey, iso, type Bill } from "../../core/bills";
 import { BILL_PRESETS, type BillPreset } from "./billPresets";
@@ -71,7 +71,7 @@ export function BillSetup({ existing, onAdd, onOpenImport, onDone }: {
   const heading = (eyebrow: string, title: string, body: string) => (
     <>
       <PageTitle eyebrow={eyebrow} title={title} />
-      <p style={{ fontFamily: F.sans, fontSize: 14, color: T.bark, margin: "-4px 4px 16px", lineHeight: 1.55 }}>{body}</p>
+      <p style={{ fontFamily: F.sans, fontSize: rem(14), color: T.bark, margin: "-4px 4px 16px", lineHeight: 1.55 }}>{body}</p>
     </>
   );
 
@@ -88,7 +88,7 @@ export function BillSetup({ existing, onAdd, onOpenImport, onDone }: {
                   padding: "12px 6px", minHeight: 84, cursor: "pointer", touchAction: "manipulation", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
                   boxShadow: on ? "0 6px 16px -6px rgba(28,61,90,.4)" : "0 1px 2px rgba(28,61,90,.05)", transition: "background .18s, box-shadow .18s" }}>
                 <div style={{ marginBottom: 6 }}><BillIcon name={p.name} presetId={p.id} size={38} selected={on} /></div>
-                <div style={{ fontFamily: F.sans, fontSize: 12.5, fontWeight: 600, lineHeight: 1.25 }}>{p.name}</div>
+                <div style={{ fontFamily: F.sans, fontSize: rem(12.5), fontWeight: 600, lineHeight: 1.25 }}>{p.name}</div>
               </button>
             );
           })}
@@ -116,8 +116,8 @@ export function BillSetup({ existing, onAdd, onOpenImport, onDone }: {
               <button onClick={() => setOpen(isOpen ? null : p.id)} aria-expanded={isOpen}
                 style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, background: "none", border: "none", padding: 0, cursor: "pointer", minHeight: 36 }}>
                 <BillIcon name={p.name} presetId={p.id} size={32} />
-                <span style={{ flex: 1, textAlign: "left", fontFamily: F.sans, fontSize: 15, fontWeight: 600, color: T.esp }}>{p.name}</span>
-                <span style={{ fontFamily: F.sans, fontSize: 13, color: d ? T.esp : T.taupe, fontWeight: d ? 700 : 500 }}>
+                <span style={{ flex: 1, textAlign: "left", fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, color: T.esp }}>{p.name}</span>
+                <span style={{ fontFamily: F.sans, fontSize: rem(13), color: d ? T.esp : T.taupe, fontWeight: d ? 700 : 500 }}>
                   {d ? `the ${ordinal(d)}` : "Not sure"}
                 </span>
               </button>
@@ -148,16 +148,16 @@ export function BillSetup({ existing, onAdd, onOpenImport, onDone }: {
         style={{ width: "100%", display: "flex", alignItems: "center", gap: 14, background: T.surface, border: `1px solid ${T.linen}`, borderRadius: 16, padding: "16px", marginBottom: 10, cursor: "pointer", textAlign: "left", minHeight: 72 }}>
         <Emoji e="📸" tile size={20} />
         <span>
-          <span style={{ display: "block", fontFamily: F.sans, fontSize: 15, fontWeight: 700, color: T.esp }}>From a screenshot</span>
-          <span style={{ display: "block", fontFamily: F.sans, fontSize: 12.5, color: T.taupe, marginTop: 2 }}>Your card app, Settings → Subscriptions, or an e-bill</span>
+          <span style={{ display: "block", fontFamily: F.sans, fontSize: rem(15), fontWeight: 700, color: T.esp }}>From a screenshot</span>
+          <span style={{ display: "block", fontFamily: F.sans, fontSize: rem(12.5), color: T.taupe, marginTop: 2 }}>Your card app, Settings → Subscriptions, or an e-bill</span>
         </span>
       </button>
       <button onClick={() => onOpenImport("text")}
         style={{ width: "100%", display: "flex", alignItems: "center", gap: 14, background: T.surface, border: `1px solid ${T.linen}`, borderRadius: 16, padding: "16px", marginBottom: 18, cursor: "pointer", textAlign: "left", minHeight: 72 }}>
         <Emoji e="✍" tile size={20} />
         <span>
-          <span style={{ display: "block", fontFamily: F.sans, fontSize: 15, fontWeight: 700, color: T.esp }}>Type or say it</span>
-          <span style={{ display: "block", fontFamily: F.sans, fontSize: 12.5, color: T.taupe, marginTop: 2 }}>"Daycare 450 every other Friday"</span>
+          <span style={{ display: "block", fontFamily: F.sans, fontSize: rem(15), fontWeight: 700, color: T.esp }}>Type or say it</span>
+          <span style={{ display: "block", fontFamily: F.sans, fontSize: rem(12.5), color: T.taupe, marginTop: 2 }}>"Daycare 450 every other Friday"</span>
         </span>
       </button>
       <PrimaryButton onClick={onDone}>Done</PrimaryButton>

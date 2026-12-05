@@ -8,7 +8,7 @@
 // Export name stays ThriveScreen so the Me tab can render it.
 import React, { useEffect, useMemo, useState } from "react";
 import { trackEvent } from "../../core/analytics";
-import { T, F, ATMOS, alpha } from "../../config/theme";
+import { T, F, ATMOS, alpha, rem } from "../../config/theme";
 import { useStore } from "../../core/store";
 import { Emoji, Card, PageTitle, GlowCard, Headline, Skeleton, ProgressRing, PullToRefresh } from "../../shared/components";
 import { ThriveVitals } from "./ThriveVitals";
@@ -38,11 +38,11 @@ async function fetchWearable(uid: string): Promise<{ wearable: WearableDay | nul
   }
 }
 
-const label: React.CSSProperties = { fontFamily: F.sans, fontSize: 17, fontWeight: 700, color: T.text, margin: "0 0 10px" };
-const linkBtn: React.CSSProperties = { background: "none", border: "none", padding: "6px 0", fontFamily: F.sans, fontSize: 15, fontWeight: 600, color: T.action, cursor: "pointer", minHeight: 44 };
+const label: React.CSSProperties = { fontFamily: F.sans, fontSize: rem(17), fontWeight: 700, color: T.text, margin: "0 0 10px" };
+const linkBtn: React.CSSProperties = { background: "none", border: "none", padding: "6px 0", fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, color: T.action, cursor: "pointer", minHeight: 44 };
 const chip = (on: boolean): React.CSSProperties => ({
   padding: "9px 14px", borderRadius: 20, border: `1.5px solid ${on ? T.esp : T.linen}`, background: on ? T.esp : T.surface,
-  color: on ? T.onAction : T.bark, fontFamily: F.sans, fontSize: 13, cursor: "pointer", touchAction: "manipulation", minHeight: 40,
+  color: on ? T.onAction : T.bark, fontFamily: F.sans, fontSize: rem(13), cursor: "pointer", touchAction: "manipulation", minHeight: 40,
 });
 
 export function ThriveScreen() {
@@ -254,14 +254,14 @@ export function ThriveScreen() {
 
       {/* 2. Move this week */}
       <Card>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", columnGap: 12 }}>
           <p style={label}>Move this week</p>
           {goal && !editingGoal && <button onClick={() => setEditingGoal(true)} style={linkBtn}>Change goal</button>}
         </div>
 
         {(!goal || editingGoal) ? (
           <>
-            <p style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, margin: "0 0 10px" }}>Pick one simple goal. You can change it anytime.</p>
+            <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.esp, margin: "0 0 10px" }}>Pick one simple goal. You can change it anytime.</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {GOAL_PRESETS.map(p => {
                 const on = !!goal && goalLabel(goal) === p.label;
@@ -275,10 +275,10 @@ export function ThriveScreen() {
             <div style={{ display: "flex", alignItems: "center", gap: 14, margin: "0 0 14px" }}>
               {progress && (
                 <ProgressRing value={progress.done / progress.target} size={58} stroke={6} color={T.sage} track={T.sageP}>
-                  <span style={{ fontFamily: F.sans, fontSize: 15, fontWeight: 800, color: T.text, fontVariantNumeric: "tabular-nums" }}>{progress.done}/{progress.target}</span>
+                  <span style={{ fontFamily: F.sans, fontSize: rem(15), fontWeight: 800, color: T.text, fontVariantNumeric: "tabular-nums" }}>{progress.done}/{progress.target}</span>
                 </ProgressRing>
               )}
-              <p style={{ fontFamily: F.sans, fontSize: 15, fontWeight: 600, color: T.esp, margin: 0 }}>{goalLabel(goal)}</p>
+              <p style={{ fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, color: T.esp, margin: 0 }}>{goalLabel(goal)}</p>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }} aria-label={`This week: ${progress?.text}`}>
               {dots!.map(d => (
@@ -287,21 +287,21 @@ export function ThriveScreen() {
                     width: 28, height: 28, borderRadius: "50%",
                     background: d.state === "moved" ? T.sage : "transparent",
                     border: d.state === "moved" ? `2px solid ${T.sage}` : d.state === "today" ? `2px solid ${T.esp}` : `2px ${d.state === "future" ? "dashed" : "solid"} ${T.linen}`,
-                    display: "flex", alignItems: "center", justifyContent: "center", color: T.onAction, fontSize: 13,
+                    display: "flex", alignItems: "center", justifyContent: "center", color: T.onAction, fontSize: rem(13),
                   }}>{d.state === "moved" ? <Emoji e="✓" size={15} strokeWidth={2.4} /> : ""}</div>
-                  <span style={{ fontFamily: F.sans, fontSize: 12, fontWeight: d.date === today ? 700 : 500, color: d.date === today ? T.esp : T.taupe }}>{d.letter}</span>
+                  <span style={{ fontFamily: F.sans, fontSize: rem(12), fontWeight: d.date === today ? 700 : 500, color: d.date === today ? T.esp : T.taupe }}>{d.letter}</span>
                 </div>
               ))}
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-              <p style={{ fontFamily: F.sans, fontSize: 13, color: progress?.met ? T.sage : T.esp, fontWeight: 600, margin: 0 }}>{progress?.text}</p>
+              <p style={{ fontFamily: F.sans, fontSize: rem(13), color: progress?.met ? T.sage : T.esp, fontWeight: 600, margin: 0 }}>{progress?.text}</p>
               {(!movedToday || tappedToday) && (
-                <button onClick={toggleMovedToday} style={{ padding: "9px 14px", borderRadius: 12, border: `1.5px solid ${tappedToday ? T.linen : T.sage}`, background: tappedToday ? T.surface : T.sageP, color: tappedToday ? T.taupe : T.esp, fontFamily: F.sans, fontSize: 13, fontWeight: 600, cursor: "pointer", minHeight: 40, touchAction: "manipulation" }}>
+                <button onClick={toggleMovedToday} style={{ padding: "9px 14px", borderRadius: 12, border: `1.5px solid ${tappedToday ? T.linen : T.sage}`, background: tappedToday ? T.surface : T.sageP, color: tappedToday ? T.taupe : T.esp, fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, cursor: "pointer", minHeight: 40, touchAction: "manipulation" }}>
                   {tappedToday ? "Undo today" : "I moved today"}
                 </button>
               )}
             </div>
-            <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: "8px 0 0" }}>
+            <p style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe, margin: "8px 0 0" }}>
               {sourceName ? `Fills in from ${sourceName}${wearable?.source === "apple_health" ? ", including workouts" : ""}.` : "Tap \"I moved today\" on days you move."}
             </p>
           </>
@@ -312,8 +312,8 @@ export function ThriveScreen() {
       {suggestion && (
         <div style={{ background: `${alpha(T.gold, 0.07)}`, border: `1px solid ${alpha(T.gold, 0.19)}`, borderRadius: 14, padding: "12px 14px", marginBottom: 12, display: "flex", gap: 10, alignItems: "flex-start" }}>
           <span style={{ flexShrink: 0, color: T.goldText, display: "inline-flex" }}><Emoji e="✦" size={16} /></span>
-          <p style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, margin: 0, lineHeight: 1.5, flex: 1 }}>{suggestion.text}</p>
-          <button onClick={() => setSuggestionHidden(true)} aria-label="Dismiss suggestion" style={{ background: "none", border: "none", color: T.taupe, fontSize: 16, cursor: "pointer", padding: 0, minWidth: 24, minHeight: 24 }}>×</button>
+          <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.esp, margin: 0, lineHeight: 1.5, flex: 1 }}>{suggestion.text}</p>
+          <button onClick={() => setSuggestionHidden(true)} aria-label="Dismiss suggestion" style={{ background: "none", border: "none", color: T.taupe, fontSize: rem(16), cursor: "pointer", padding: 0, minWidth: 24, minHeight: 24 }}>×</button>
         </div>
       )}
 
@@ -326,7 +326,7 @@ export function ThriveScreen() {
           </div>
           {editingHabits ? (
             <>
-              <p style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, margin: "0 0 10px" }}>Choose up to {MAX_HABITS}, or none.</p>
+              <p style={{ fontFamily: F.sans, fontSize: rem(13), color: T.esp, margin: "0 0 10px" }}>Choose up to {MAX_HABITS}, or none.</p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
                 {HABIT_CHOICES.map(h => {
                   const on = habitPicks.includes(h.id);
@@ -335,7 +335,7 @@ export function ThriveScreen() {
                 })}
               </div>
               <div style={{ display: "flex", gap: 16 }}>
-                <button onClick={saveHabitPicks} style={{ ...linkBtn, fontSize: 13 }}>Done</button>
+                <button onClick={saveHabitPicks} style={{ ...linkBtn, fontSize: rem(13) }}>Done</button>
                 <button onClick={() => { setHabitPicks(habits.map(h => h.id)); setEditingHabits(false); }} style={{ ...linkBtn, color: T.taupe }}>Cancel</button>
               </div>
             </>
@@ -345,9 +345,9 @@ export function ThriveScreen() {
               <button key={h.id} onClick={() => tickHabit(h.id)} aria-pressed={done}
                 style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", padding: "10px 0", background: "none", border: "none", borderTop: `1px solid ${T.linen}`, cursor: "pointer", minHeight: 48, textAlign: "left" }}>
                 <span style={{ width: 24, height: 24, borderRadius: 8, border: `2px solid ${done ? T.sage : T.linen}`, background: done ? T.sage : T.surface, color: T.onAction, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, flexShrink: 0 }}>{done ? <Emoji e="✓" size={15} strokeWidth={2.4} /> : ""}</span>
-                <span style={{ fontSize: 16, display: "inline-flex" }}><Emoji e={h.icon} size={18} /></span>
-                <span style={{ fontFamily: F.sans, fontSize: 14, color: T.esp, flex: 1, textDecoration: done ? "line-through" : "none" }}>{h.name}</span>
-                {h.streak >= 2 && <span style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe }}>{h.streak} days</span>}
+                <span style={{ fontSize: rem(16), display: "inline-flex" }}><Emoji e={h.icon} size={18} /></span>
+                <span style={{ fontFamily: F.sans, fontSize: rem(14), color: T.esp, flex: 1, textDecoration: done ? "line-through" : "none" }}>{h.name}</span>
+                {h.streak >= 2 && <span style={{ fontFamily: F.sans, fontSize: rem(12), color: T.taupe }}>{h.streak} days</span>}
               </button>
             );
           })}
@@ -359,10 +359,10 @@ export function ThriveScreen() {
       {/* 5. This week */}
       <Card>
         <p style={label}>This week</p>
-        <p style={{ fontFamily: F.sans, fontSize: 14, color: T.esp, margin: "0 0 12px", lineHeight: 1.55 }}>
+        <p style={{ fontFamily: F.sans, fontSize: rem(14), color: T.esp, margin: "0 0 12px", lineHeight: 1.55 }}>
           {summary || "Check in for a few days and your week will show here."}
         </p>
-        <button onClick={askCleo} style={{ width: "100%", padding: "12px", background: T.action, color: T.onAction, border: "none", borderRadius: 14, fontFamily: F.sans, fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 48, touchAction: "manipulation" }}>
+        <button onClick={askCleo} style={{ width: "100%", padding: "12px", background: T.action, color: T.onAction, border: "none", borderRadius: 14, fontFamily: F.sans, fontSize: rem(14), fontWeight: 700, cursor: "pointer", minHeight: 48, touchAction: "manipulation" }}>
           Ask Cleo about this
         </button>
       </Card>

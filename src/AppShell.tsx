@@ -6,12 +6,13 @@ import { Toaster } from "react-hot-toast";
 import { useStore } from "./core/store";
 import { ErrorBoundary } from "./shared/components/ErrorBoundary";
 import { Skeleton } from "./shared/components";
-import { F, T, SHADOWS } from "./config/theme";
+import { F, T, SHADOWS, rem } from "./config/theme";
 import { TabBar } from "./shared/components/TabBar";
 import { CrisisSheet } from "./shared/components/CrisisSheet";
-import { isSubScreen, tabFor, TAB_LABEL } from "./shared/components/tabParents";
+import { backFor, tabFor, TAB_LABEL } from "./shared/components/tabParents";
 import { setPageTab } from "./shared/appearance";
 import { CloudOff } from "lucide-react";
+import { listenForNativeCapture } from "./modules/capture/openFridge";
 // Offline: a calm strip pinned under the status bar. Changes are kept on
 // this phone and sent when the connection returns (Firestore's offline
 // cache and the retry queue), so the copy says exactly that.
@@ -24,10 +25,10 @@ function OfflineBanner() {
       width: "calc(100% - 24px)", maxWidth: 406, zIndex: 110, display: "flex", alignItems: "center", gap: 10,
       padding: "10px 14px", borderRadius: 16, background: T.frost, border: `1px solid ${T.glass}`, boxShadow: SHADOWS.md,
       backdropFilter: "blur(20px) saturate(170%)", WebkitBackdropFilter: "blur(20px) saturate(170%)",
-      fontFamily: F.sans, fontSize: 14, color: T.text,
+      fontFamily: F.sans, fontSize: rem(14), color: T.text,
     }}>
       <CloudOff size={18} color={T.text2} strokeWidth={1.9} aria-hidden="true" />
-      <span>You're offline. Changes stay on this phone and sync when you're back online.</span>
+      <span>You're offline. Changes stay on this phone and catch up when you're back online.</span>
     </div>
   );
 }
@@ -69,6 +70,8 @@ const CalendarScreen = React.lazy(() => import("./modules/calendar/CalendarScree
 const MemoryScreen = React.lazy(() => import("./modules/memory/MemoryScreen").then(m => ({ default: m.MemoryScreen })));
 const ConnectionsScreen = React.lazy(() => import("./modules/connections/ConnectionsScreen").then(m => ({ default: m.ConnectionsScreen })));
 const SettingsScreen = React.lazy(() => import("./modules/settings/SettingsScreen").then(m => ({ default: m.SettingsScreen })));
+// The Fridge Door: photos of family paper and what each one became.
+const FridgeDoorScreen = React.lazy(() => import("./modules/capture/FridgeDoorScreen").then(m => ({ default: m.FridgeDoorScreen })));
 const UpgradeScreen = React.lazy(() => import("./modules/upgrade/UpgradeScreen").then(m => ({ default: m.UpgradeScreen })));
 
 export function AppShell() {
@@ -76,6 +79,8 @@ export function AppShell() {
     const t = setTimeout(() => { loadCleo().catch(() => { /* retried when the tab opens */ }); }, 1500);
     return () => clearTimeout(t);
   }, []);
+  // The iPhone quick action ("Snap a flyer") and hernest://capture land here.
+  React.useEffect(() => listenForNativeCapture(), []);
   const activeTab = useStore(s => s.activeTab);
   const setActiveTab = useStore(s => s.setActiveTab);
 
@@ -94,6 +99,7 @@ export function AppShell() {
       case "me":       return <EB name="Me"><MeScreen segment={lastMeSegment()} /></EB>;
       case "thrive":   return <EB name="Me"><MeScreen segment="wellness" /></EB>;
       case "style":    return <EB name="Me"><MeScreen segment="style" /></EB>;
+      case "you":      return <EB name="Me"><MeScreen segment="you" /></EB>;
       case "briefing": return <EB name="Briefing"><BriefingScreen /></EB>;
       case "trips":    return <EB name="Trips"><TripsScreen /></EB>;
       case "circle":   return <EB name="Circle"><CircleScreen /></EB>;
@@ -102,6 +108,7 @@ export function AppShell() {
       case "connections": return <EB name="Connections"><ConnectionsScreen /></EB>;
       case "profile":  return <EB name="Profile"><ProfileScreen /></EB>;
       case "family":   return <EB name="Family"><FamilyScreen /></EB>;
+      case "fridge":   return <EB name="Fridge Door"><FridgeDoorScreen /></EB>;
       case "settings": return <EB name="Settings"><SettingsScreen initialSection="account" /></EB>;
       case "privacy":  return <EB name="Settings"><SettingsScreen key="privacy" initialSection="privacy" /></EB>;
       // Go Pro is parked: the screen stays, but nothing in the app links to it.
@@ -110,8 +117,8 @@ export function AppShell() {
     }
   };
 
-  // Screens opened from a tab (You menu, See full briefing, ...) get a way back.
-  const backTo = isSubScreen(activeTab) ? tabFor(activeTab) : null;
+  // Screens opened from a tab (Me's You list, See full briefing, ...) get a way back.
+  const backTo = backFor(activeTab);
 
 
 
@@ -119,7 +126,7 @@ export function AppShell() {
     <div style={{ maxWidth: 430, margin: "0 auto", minHeight: "100svh", position: "relative", paddingTop: "env(safe-area-inset-top, 0px)" }}>
       <div style={{ padding: "16px 20px calc(120px + env(safe-area-inset-bottom, 0px))", animation: "fadeUp .3s ease both" }}>
         {backTo && (
-          <button onClick={() => setActiveTab(backTo)} style={{ background: "none", border: "none", padding: "4px 0", marginBottom: 4, fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: T.goldText, cursor: "pointer", minHeight: 44 }}>
+          <button onClick={() => setActiveTab(backTo)} style={{ background: "none", border: "none", padding: "4px 0", marginBottom: 4, fontFamily: F.sans, fontSize: rem(13), fontWeight: 600, color: T.goldText, cursor: "pointer", minHeight: 44 }}>
             ‹ {TAB_LABEL[backTo] || "Back"}
           </button>
         )}
@@ -130,7 +137,7 @@ export function AppShell() {
       <OfflineBanner />
       <TabBar />
       <CrisisSheet />
-      <Toaster position="bottom-center" containerStyle={{ bottom: "calc(max(env(safe-area-inset-bottom, 0px), 10px) + 84px)" }} toastOptions={{ style: { fontFamily: F.sans, fontSize: 15, fontWeight: 600, background: T.text, color: T.onAction, borderRadius: 16, padding: "12px 16px" } }} />
+      <Toaster position="bottom-center" containerStyle={{ bottom: "calc(max(env(safe-area-inset-bottom, 0px), 10px) + 84px)" }} toastOptions={{ style: { fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, background: T.text, color: T.onAction, borderRadius: 16, padding: "12px 16px" } }} />
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from "react";
-import { T, F, S, TYPE } from "../../config/theme";
+import { T, F, S, TYPE, rem } from "../../config/theme";
 import { ChevronLeft } from "lucide-react";
 import { useStore } from "../../core/store";
 import { saveData, loadData } from "../../core/firebase";
 import { ai } from "../../core/ai";
 import { s } from "../../core/aiSchema";
 import { bus } from "../../core/events";
+import { displayAge } from "../../core/dateAwareness";
 import toast from "react-hot-toast";
 import {
   safeDate, daysUntil, computeTripState, computeReadiness,
@@ -60,7 +61,6 @@ export function TripsScreen() {
     defaultTravellers.push({
       id: "self",
       name: profile?.name || "Me",
-      age: 35,
       type: "adult",
       role: "other",
       fromProfile: true,
@@ -72,21 +72,23 @@ export function TripsScreen() {
       defaultTravellers.push({
         id: partner.id || "partner",
         name: partner.name,
-        age: partner.age || 35,
+        ...(partner.age != null ? { age: partner.age } : {}),
         type: "adult",
         role: "partner",
         fromProfile: true,
       });
     }
 
-    // Add kids from profile
+    // Add kids from profile. An age is carried only when we know it (from a
+    // birthday or what she told us); we never make one up.
     const kids = profile?.kids || [];
     kids.forEach((k, i) => {
+      const age = displayAge(k);
       defaultTravellers.push({
         id: `kid_${i}`,
         name: k.name,
-        age: k.age || 8,
-        type: k.age < 2 ? "infant" : "child",
+        ...(age != null ? { age } : {}),
+        type: age != null && age < 2 ? "infant" : "child",
         role: "kid",
         fromProfile: true,
       });
@@ -95,11 +97,12 @@ export function TripsScreen() {
     // Also check familyMembers for children
     familyMembers.filter(m => m.role === "child").forEach(m => {
       if (!defaultTravellers.find(t => t.name === m.name)) {
+        const age = displayAge(m);
         defaultTravellers.push({
           id: m.id || m.name,
           name: m.name,
-          age: m.age || 8,
-          type: (m.age ?? 8) < 2 ? "infant" : "child",
+          ...(age != null ? { age } : {}),
+          type: age != null && age < 2 ? "infant" : "child",
           role: "kid",
           fromProfile: true,
         });
@@ -200,7 +203,7 @@ Make it family-friendly but include a mom moment each day.`;
         await persist(updated);
         setActiveTrip(normTrip({ ...trip, itinerary: parsed.days }));
         toast.success(`${days}-day itinerary ready`);
-      } catch { toast.error("Itinerary generation failed — try again"); }
+      } catch { toast.error("Couldn't make the itinerary. Try again."); }
     }
     setPlanning(false);
   };
@@ -215,7 +218,7 @@ Make it family-friendly but include a mom moment each day.`;
 Each item: name, quantity, essential, weatherDependent. Max 12 items per section.`;
 
     const prompt = `Trip to ${trip.destination}, ${trip.nights} nights.
-${hasKids ? `Kids: ${kids.map(k => `${k.name} age ${k.age}`).join(", ")}.` : "Adults only."}
+${hasKids ? `Kids: ${kids.map(k => `${k.name}${k.age != null ? ` age ${k.age}` : " (age not given)"}`).join(", ")}.` : "Adults only."}
 Weather: pack for typical ${trip.destination} conditions.`;
 
     const schema = s.object({
@@ -239,7 +242,7 @@ Weather: pack for typical ${trip.destination} conditions.`;
         await persist(updated);
         setActiveTrip(normTrip({ ...trip, packingList: sections }));
         toast.success(`${sections.flatMap(s => s.items).length} items packed`);
-      } catch { toast.error("Packing list failed — try again"); }
+      } catch { toast.error("Couldn't make the packing list. Try again."); }
     }
     setPackingLoading(false);
   };
@@ -325,7 +328,7 @@ Weather: pack for typical ${trip.destination} conditions.`;
   return (
     <div style={{ animation: "fadeUp .45s ease both" }}>
       <button onClick={() => setActiveTrip(null)}
-        style={{ background: "none", border: "none", display: "inline-flex", alignItems: "center", gap: 2, fontFamily: F.sans, fontSize: 15, fontWeight: 600, color: T.action, cursor: "pointer", marginBottom: S.sm, padding: 0, minHeight: 44, touchAction: "manipulation" }}>
+        style={{ background: "none", border: "none", display: "inline-flex", alignItems: "center", gap: 2, fontFamily: F.sans, fontSize: rem(15), fontWeight: 600, color: T.action, cursor: "pointer", marginBottom: S.sm, padding: 0, minHeight: 44, touchAction: "manipulation" }}>
         <ChevronLeft size={18} aria-hidden="true" /> All trips
       </button>
 
@@ -360,7 +363,7 @@ Weather: pack for typical ${trip.destination} conditions.`;
             <button key={t.id} role="tab" aria-selected={on} onClick={() => setDetailTab(t.id)}
               style={{ flex: "none", minHeight: 40, padding: "0 14px", borderRadius: 99, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", touchAction: "manipulation", whiteSpace: "nowrap",
                 border: `1px solid ${on ? T.action : T.divider}`, background: on ? T.action : T.surface, color: on ? T.onAction : T.text,
-                fontFamily: F.sans, fontSize: 14, fontWeight: on ? 600 : 500 }}>
+                fontFamily: F.sans, fontSize: rem(14), fontWeight: on ? 600 : 500 }}>
               <Emoji e={t.icon} size={15} /> {t.label}
             </button>
           );

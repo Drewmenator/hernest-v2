@@ -12,7 +12,7 @@ export type TripState =
 export interface Traveller {
   id: string;
   name: string;
-  age: number;
+  age?: number;             // only when known: never a guess
   type: "adult" | "child" | "infant";
   role?: "partner" | "kid" | "parent" | "friend" | "other";
   fromProfile?: boolean;

@@ -7,8 +7,9 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/
 import { readFileSync } from "fs";
 import { doc, getDoc, setDoc, type Firestore } from "firebase/firestore";
 import {
-  migrateKind, readItems, createItemDoc, updateItemDoc, mutateItemDoc, isMigrated,
+  migrateKind, readItems, createItemDoc, updateItemDoc, mutateItemDoc, mutateItemDocs, isMigrated,
 } from "../src/core/householdItemsCore";
+import { buildHandoff, acceptAll, askedByMe } from "../src/core/partnerLoop";
 import { markPaidOnce, type Bill } from "../src/core/bills";
 import { proposeTask, acceptTask, type OwnedTask } from "../src/core/taskOwnership";
 
@@ -170,5 +171,45 @@ describe("two people editing at the same time", () => {
     expect(aliceTry).toBeNull();
     const saved = (await readItems<OwnedTask>(as(ALICE), ALICE, "tasks")).find(i => i.id === "ask1");
     expect(saved).toMatchObject({ state: "accepted", acceptedAt: 2, dueDate: "2026-10-24", title: "Dry cleaning" });
+  });
+});
+
+describe("a hand-off moves as one", () => {
+  const A = { uid: ALICE, name: "Alice" }, B = { uid: BOB, name: "Bob" };
+  let n = 0;
+  const send = async () => {
+    await createItemDoc(as(ALICE), ALICE, "tasks", { id: "forms", title: "Dentist forms", status: "pending", createdBy: ALICE });
+    const plan = buildHandoff({
+      lead: { kind: "event", title: "Leo's dentist", date: "2026-12-10", time: "15:00" },
+      related: [{ id: "forms", title: "Dentist forms", status: "pending" }], extras: ["Pick Leo up at 2"],
+      from: A, to: B, now: 1, newId: () => `h${++n}`,
+    })!;
+    const next = new Map(plan.transfer.map(t => [t.id, t]));
+    await mutateItemDocs<OwnedTask>(as(ALICE), ALICE, "tasks", [...next.keys()], cur => ({ ...cur, ...next.get(cur.id)! }));
+    await Promise.all(plan.create.map(t => createItemDoc(as(ALICE), ALICE, "tasks", t)));
+    return [...plan.create, ...plan.transfer].map(t => t.id);
+  };
+  const bundle = async () => (await readItems<OwnedTask>(as(ALICE), ALICE, "tasks")).filter(t => t.handoffId);
+
+  it("the existing task joins the bundle; the partner takes all three in one tap", async () => {
+    const ids = await send();
+    expect((await bundle()).map(t => t.state)).toEqual(["proposed", "proposed", "proposed"]);
+    const taken = await mutateItemDocs<OwnedTask>(as(BOB), ALICE, "tasks", ids, cur => acceptAll([cur], BOB, 2)[0] ?? null);
+    expect(taken).toHaveLength(3);
+    const saved = await bundle();
+    expect(saved.every(t => t.state === "accepted" && t.assigneeUid === BOB && t.acceptedAt === 2)).toBe(true);
+    expect(askedByMe(saved, ALICE, 3)[0]).toMatchObject({ status: "onIt", total: 3, title: "Leo's dentist" });
+  });
+
+  it("the asker can't take it for the partner: nothing changes, not even one task", async () => {
+    const ids = await send();
+    await expect(mutateItemDocs<OwnedTask>(as(ALICE), ALICE, "tasks", ids, cur => ({ ...cur, state: "accepted" as const }))).rejects.toThrow();
+    expect((await bundle()).every(t => t.state === "proposed")).toBe(true);
+  });
+
+  it("a task deleted in the meantime is skipped, the rest still move", async () => {
+    const ids = await send();
+    const taken = await mutateItemDocs<OwnedTask>(as(BOB), ALICE, "tasks", [...ids, "gone"], cur => acceptAll([cur], BOB, 2)[0] ?? null);
+    expect(taken).toHaveLength(3);
   });
 });

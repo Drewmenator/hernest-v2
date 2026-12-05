@@ -4,7 +4,7 @@
 // Done actions she took on her own: a quiet line with Undo. Everything shown
 // here comes from the run's records, not from the model's text.
 import { useState } from "react";
-import { T, F, TYPE, S, R, ATMOS } from "../../config/theme";
+import { T, F, TYPE, S, R, ATMOS, rem } from "../../config/theme";
 import { Button, CleoActionCard, Spinner } from "../../shared/components";
 import { useStore } from "../../core/store";
 import type { AgentTurnExtras, ChoiceSet, Proposal, DoneAction, MessageDraft } from "../../core/cleo/types";
@@ -165,8 +165,8 @@ function ProposalCard({ uid, runId, proposal: p, done, onProposal, onDone }: {
 function Shell({ label, title, lines = [], children }: { label: string; title: string; lines?: string[]; children?: React.ReactNode }) {
   return (
     <div style={{ background: ATMOS.cleo.base, boxShadow: ATMOS.cleo.shadow, border: `1px solid ${T.glass}`, borderRadius: R.card + 4, padding: "14px 16px" }}>
-      <p style={{ display: "inline-block", fontFamily: F.sans, fontSize: 13, fontWeight: 700, color: ATMOS.cleo.ink, margin: 0, background: T.glassStrong, borderRadius: 99, padding: "4px 10px" }}>{label}</p>
-      <div style={{ fontFamily: F.display, fontSize: 19, fontWeight: 500, color: T.text, marginTop: 10, lineHeight: 1.3 }}>{String(title)}</div>
+      <p style={{ display: "inline-block", fontFamily: F.sans, fontSize: rem(13), fontWeight: 700, color: ATMOS.cleo.ink, margin: 0, background: T.glassStrong, borderRadius: 99, padding: "4px 10px" }}>{label}</p>
+      <div style={{ fontFamily: F.display, fontSize: rem(19), fontWeight: 500, color: T.text, marginTop: 10, lineHeight: 1.3 }}>{String(title)}</div>
       {lines.map((l, i) => <div key={i} style={{ fontFamily: F.sans, fontSize: TYPE.support, color: T.text2, marginTop: 4 }}>{String(l)}</div>)}
       {children && <div style={{ display: "flex", flexWrap: "wrap", gap: S.sm, marginTop: S.md }}>{children}</div>}
     </div>
