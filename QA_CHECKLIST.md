@@ -5,6 +5,10 @@ Tick each box when it behaves as described. Note the build shown under
 Me → Notifications & account → Account → Support (for example "2.0.0 · a1b2c3d")
 at the top of your notes.
 
+**New in build 22:** Share to HerNest from any app, repeating events (and a school run that repeats
+every weekday), editing events you added, a "handled today" line on Today with a weekly recap screen,
+Today updating live, Cleo knowing where asks and hand-offs stand, one push on Sundays, and setup not
+adding a bill you already have.
 **New in build 21:** Cleo ends setup by doing one real thing, Cleo shows her steps and keeps today's chat,
 starter prompts that fit the moment, Try again after errors, the mic on iPhone, the partner loop and Hand off,
 the Fridge Door (snap any family paper), text that follows the phone's text size, a "You" view in Me,
@@ -21,6 +25,23 @@ list, moving or cancelling events, asking another adult, overscroll fix.
 - [ ] Onboarding's **add birthdays** step appears after entering kids, and can be skipped
 - [ ] Existing account goes straight to **Today**, no re-onboarding
 - [ ] Sign out returns to sign-in; signing back in, the data is still there
+
+## New in build 22
+- [ ] **Share a photo:** in Photos, tap Share, then **HerNest**. HerNest opens and the photo goes into the Fridge Door, where Cleo reads it and offers cards to approve
+- [ ] **Share several photos** (3 to 5) at once: each becomes its own capture
+- [ ] **Share a PDF** from Mail or Files: Cleo reads the first page (and says so if there are more pages)
+- [ ] **Share text or a link** (selected text in Mail or Messages, a Safari page): Cleo opens with it in her message box, not sent yet
+- [ ] **Share with HerNest closed** (force-quit it first): it opens and still picks up what you shared
+- [ ] If HerNest doesn't open by itself after sharing, the share card says "Sent to HerNest. Open HerNest to file it.", and opening HerNest picks it up
+- [ ] A file HerNest can't read (e.g. a .zip) shows "HerNest can't read this one" instead of failing silently
+- [ ] **Handled on Today:** after marking a bill paid or finishing a task, Today shows "N things handled today"; tapping it lists them, with a **This week's recap** link
+- [ ] **Weekly recap screen:** shows bills paid (with total in your currency), tasks done and events added this week; nothing invented on a quiet week
+- [ ] **Today is live:** with two phones in one household, mark a task done or answer an ask on one; the other's Today updates without reopening
+- [ ] **Ask pushes go to the right person:** "asked you to..." reaches only the person asked; "said yes" and "can't do" reach only the asker
+- [ ] **Ask Cleo about asks:** "Did Sam do the dentist thing?" and "What does Alex need from me?" get accurate answers, including what's done and what's left in a hand-off
+- [ ] **Hand off through Cleo:** "Can Sam take Maya to the eye test Wednesday? He'd need her old glasses" makes ONE hand-off card with the extra to-do
+- [ ] **Setup bill already there:** in setup, add a bill with the same name as one already in Bills: Cleo says it's already there and offers **Open Bills**, nothing is added twice
+- [ ] **Sunday push:** with both "Tomorrow, sorted" and "Weekly recap" on, Sunday brings ONE push (recap plus tomorrow) around 5 to 7pm and no evening push; tapping it opens the recap
 
 ## New in build 21
 - [ ] **Setup ends with one real thing** (new account): Cleo offers school run / next bill / plan tomorrow and "Maybe later"; the result shows with Undo, then Open HerNest
@@ -141,6 +162,8 @@ list, moving or cancelling events, asking another adult, overscroll fix.
 
 ## Known limits (don't log as bugs yet)
 - Bank accounts (Plaid) show **Coming soon**
-- Sharing into HerNest from the iPhone share sheet isn't built yet
+- Sharing a photo **with a caption** keeps the photo only; the caption is dropped
+- Calendar events added on **another phone** appear after reopening HerNest (tasks, bills and asks update live)
+- Repeating events have no "this and all following" option; a long school break may not be fully skipped
 - **Upgrading to Pro** isn't reachable in the app yet, and payments run in Stripe **test mode**
 - Google shows the **unverified app** screen, and allows at most 100 users, until Google verification is done
