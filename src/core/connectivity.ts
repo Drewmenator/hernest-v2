@@ -171,7 +171,7 @@ export function initConnectivity(userId: string) {
   });
 
   // ── 10. NORA CRISIS DETECTED → Save care flag ─────────────────
-  bus.subscribe("cleo.crisis.detected", async (e) => {
+  bus.subscribe("cleo.crisis.detected", async () => {
     dlog("[Connectivity] crisis detected — saving care flag");
     try {
       await saveData(userId, "alerts", {
