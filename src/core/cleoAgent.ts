@@ -99,7 +99,24 @@ type ToolUseBlock = ContentBlock & { type: "tool_use"; id: string; name: string 
 interface ModelReply { content: ContentBlock[]; stopReason: string | null }
 type ModelCall = (convo: AgentMessage[]) => Promise<ModelReply>;
 
-interface LoopParams { uid: string; messages: AgentMessage[]; model?: string; runId?: string }
+// One step of a turn, for the chat's "what Cleo is doing" lines. A tool
+// call fires "start" then "done". Only short facts leave here: the name, the
+// input she asked for, the result's status, and for a change the one-line
+// result (never what a read returned).
+export interface AgentStep {
+  id: string;
+  tool: string;
+  phase: "start" | "done";
+  input?: Record<string, unknown>;
+  status?: string;
+  message?: string;      // a change that went through: its result line
+  proposedTitle?: string; // a change waiting on a card: the card's title
+}
+export type OnStep = (step: AgentStep) => void;
+// A screen's step handler must never break the turn.
+const tell = (onStep: OnStep | undefined, step: AgentStep) => { try { onStep?.(step); } catch { /* display only */ } };
+
+interface LoopParams { uid: string; messages: AgentMessage[]; model?: string; runId?: string; onStep?: OnStep }
 
 async function agentLoop(params: LoopParams, callModel: ModelCall): Promise<AgentResult> {
   const convo: AgentMessage[] = params.messages.map((m) => ({ role: m.role, content: m.content }));
@@ -140,7 +157,15 @@ async function agentLoop(params: LoopParams, callModel: ModelCall): Promise<Agen
     run.state = "working";
     const toolResults = [];
     for (const tu of toolUses) {
+      tell(params.onStep, { id: tu.id, tool: tu.name, phase: "start", input: (tu.input || {}) as Record<string, unknown> });
       const r = await runToolCall(run, params.uid, tu.name, tu.input || {}, { untrusted: untrustedIn(convo) });
+      const proposalId = r.outcome.data?.proposalId;
+      const proposed = typeof proposalId === "string" ? run.proposals.find(p => p.id === proposalId) : undefined;
+      tell(params.onStep, {
+        id: tu.id, tool: tu.name, phase: "done", status: r.outcome.status,
+        ...(proposed ? { proposedTitle: proposed.title } : {}),
+        ...(!proposed && r.outcome.status === "ok" && !getToolReadOnly(tu.name) ? { message: r.outcome.message } : {}),
+      });
       if (!getToolReadOnly(tu.name)) actions.push(r.text);
       toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: r.text });
     }
@@ -176,6 +201,7 @@ export async function runCleoAgent(params: {
   messages: AgentMessage[];
   model?: string;
   runId?: string;
+  onStep?: OnStep;
 }): Promise<AgentResult> {
   const idToken = await getIdToken();
   if (!idToken) throw new Error("not authenticated");
@@ -220,7 +246,7 @@ interface StreamEvent {
 // and reconstructs the full content blocks (incl. tool_use, whose JSON input
 // arrives as partial deltas) so the loop can still detect + run tools.
 async function streamClaude(params: {
-  idToken: string; system: string; model: string; messages: AgentMessage[]; onToken: (t: string) => void;
+  idToken: string; system: string; model: string; messages: AgentMessage[]; onToken: (t: string) => void; onStep?: OnStep;
 }): Promise<ModelReply> {
   const res = await fetch("/api/claude", {
     method: "POST",
@@ -244,9 +270,14 @@ async function streamClaude(params: {
   const toolJson: Record<number, string> = {};
   let stopReason: string | null = null;
 
+  // A web search runs on Anthropic's side: its start and its results arrive
+  // as blocks in the stream.
+  let searchId = "";
   const handle = (e: StreamEvent) => {
     if (e.type === "content_block_start") {
       const cb = e.content_block || {};
+      if (cb.type === "server_tool_use") { searchId = String(cb.id || `search_${e.index}`); tell(params.onStep, { id: searchId, tool: String(cb.name || "web_search"), phase: "start" }); }
+      else if (cb.type === "web_search_tool_result" && searchId) { tell(params.onStep, { id: searchId, tool: "web_search", phase: "done", status: "ok" }); searchId = ""; }
       // Thinking blocks (Haiku/Sonnet 5.5 think by default) must be replayed
       // unchanged, signature included, when we send tool results back; turning
       // them into empty text blocks made the follow-up request fail.
@@ -292,11 +323,11 @@ async function streamClaude(params: {
 }
 
 export async function runCleoAgentStreaming(params: {
-  uid: string; system: string; messages: AgentMessage[]; model?: string; onToken: (t: string) => void; runId?: string;
+  uid: string; system: string; messages: AgentMessage[]; model?: string; onToken: (t: string) => void; runId?: string; onStep?: OnStep;
 }): Promise<AgentResult> {
   const idToken = await getIdToken();
   if (!idToken) throw new Error("not authenticated");
   return agentLoop(params, (convo) => streamClaude({
-    idToken, system: params.system, model: params.model || AI.SONNET, messages: convo, onToken: params.onToken,
+    idToken, system: params.system, model: params.model || AI.SONNET, messages: convo, onToken: params.onToken, onStep: params.onStep,
   }));
 }

@@ -87,6 +87,30 @@ describe("runCleoAgentStreaming", () => {
     expect(toolResult).toMatch(/No reminder was set/);
   });
 
+  it("reports each tool call as it starts and ends, for the chat's step lines", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => sse(++n === 1 ? addTaskTurn({ title: "Buy milk" }) : turn2)));
+    const steps: { id: string; tool: string; phase: string; status?: string; message?: string }[] = [];
+    await runCleoAgentStreaming({
+      uid: "u1", system: "sys", messages: [{ role: "user", content: "add milk" }], onToken: () => {},
+      onStep: s => { steps.push(s); },
+    });
+    expect(steps.map(s => `${s.tool}:${s.phase}`)).toEqual(["add_task:start", "add_task:done"]);
+    expect(steps[0].id).toBe(steps[1].id);
+    expect(steps[1].status).toBe("ok");
+    expect(steps[1].message).toMatch(/Added task "Buy milk"/);
+  });
+
+  it("a step handler that throws never breaks the turn", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => sse(++n === 1 ? addTaskTurn({ title: "Buy milk" }) : turn2)));
+    const result = await runCleoAgentStreaming({
+      uid: "u1", system: "sys", messages: [{ role: "user", content: "add milk" }], onToken: () => {},
+      onStep: () => { throw new Error("screen went away"); },
+    });
+    expect(result.text).toBe("Added it.");
+  });
+
   it("replays thinking blocks intact (not as empty text) when sending tool results", async () => {
     const bodies: { messages: { content: { type: string; text?: string }[] }[] }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
