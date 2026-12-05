@@ -1,7 +1,8 @@
-/* Privacy and terms pages: plain, readable, matches HerNest's warm palette. */
-:root { color-scheme: light dark; --bg: #F8F4F0; --text: #3B2A20; --muted: #7A6A5E; --link: #8A4F2D; --rule: #E6DCD2; }
+/* Privacy and terms pages: plain and readable, in HerNest's plum palette
+   (the app's own colours from src/config/theme.ts). */
+:root { color-scheme: light dark; --bg: #F8F4F0; --text: #301C39; --muted: #594A60; --link: #62417A; --rule: #E6DCE4; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #1C1714; --text: #F1E8E0; --muted: #B3A497; --link: #E0A77F; --rule: #3A302A; }
+  :root { --bg: #151222; --text: #FCF5F4; --muted: #D4C9DA; --link: #C8A9F2; --rule: #3E3350; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
