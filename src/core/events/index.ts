@@ -123,7 +123,10 @@ const EPHEMERAL_EVENTS = new Set<EventType>([
 // Household push: which shared actions are worth interrupting a partner for,
 // and how to phrase them. Deliberately excludes high-frequency/low-signal
 // events (e.g. every logged expense). Title is the actor's name (server-set).
-const HOUSEHOLD_PUSH: Partial<Record<EventType, { screen: string; summary: (p: any) => string }>> = {
+type HouseholdPushPayload = {
+  title?: string; text?: string; assigneeName?: string; destination?: string; name?: string;
+} | null | undefined;
+const HOUSEHOLD_PUSH: Partial<Record<EventType, { screen: string; summary: (p: HouseholdPushPayload) => string }>> = {
   "plan.task.created":          { screen: "plan",     summary: (p) => `added a task${p?.title || p?.text ? `: ${p.title || p.text}` : ""}` },
   // Task ownership: the person asked hears about it once (no repeat nudges),
   // and the asker hears the answer. Title is the actor's name.
@@ -209,7 +212,7 @@ class EventBus {
     const hp = HOUSEHOLD_PUSH[type];
     if (hp && isHouseholdVisible(event.visibility)) {
       import("../pushNotifications")
-        .then((m) => m.notifyHousehold(hp.summary(payload), hp.screen))
+        .then((m) => m.notifyHousehold(hp.summary(payload as HouseholdPushPayload), hp.screen))
         .catch(() => {});
     }
 

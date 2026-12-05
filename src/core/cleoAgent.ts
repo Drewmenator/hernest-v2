@@ -82,7 +82,22 @@ async function getIdToken(): Promise<string | null> {
 // One loop for both transports. Each tool call goes through the pipeline
 // (validate → rung → run now or propose). Returns text + what happened; on a
 // non-OK response throws so the orchestrator can fall back to plain chat.
-type ModelCall = (convo: AgentMessage[]) => Promise<{ content: any[]; stopReason: string | null }>;
+// One Anthropic content block (text, thinking, tool_use, server_tool_use, ...).
+// Kept loose: blocks are replayed to the API verbatim, so unknown fields stay.
+interface ContentBlock {
+  type?: string;
+  id?: string;
+  name?: string;
+  input?: unknown;
+  text?: string;
+  thinking?: string;
+  signature?: string;
+  citations?: unknown[];
+  [key: string]: unknown;
+}
+type ToolUseBlock = ContentBlock & { type: "tool_use"; id: string; name: string };
+interface ModelReply { content: ContentBlock[]; stopReason: string | null }
+type ModelCall = (convo: AgentMessage[]) => Promise<ModelReply>;
 
 interface LoopParams { uid: string; messages: AgentMessage[]; model?: string; runId?: string }
 
@@ -104,7 +119,7 @@ async function agentLoop(params: LoopParams, callModel: ModelCall): Promise<Agen
 
   for (let i = 0; i < MAX_ITERS; i++) {
     const t0 = Date.now();
-    let reply: { content: any[]; stopReason: string | null };
+    let reply: ModelReply;
     try { reply = await callModel(convo); }
     catch (e) { trace(run, { kind: "error", name: "model", note: (e as Error)?.message }); if (usedTools) await saveRun(run); throw e; }
     trace(run, { kind: "model", name: model, ms: Date.now() - t0, status: reply.stopReason || "" });
@@ -116,9 +131,9 @@ async function agentLoop(params: LoopParams, callModel: ModelCall): Promise<Agen
     // conversation back as it is lets the model carry on.
     if (reply.stopReason === "pause_turn") continue;
 
-    const toolUses = content.filter((b: any) => b?.type === "tool_use");
+    const toolUses = content.filter((b): b is ToolUseBlock => b?.type === "tool_use");
     if (reply.stopReason !== "tool_use" || toolUses.length === 0) {
-      return finish(content.filter((b: any) => b?.type === "text").map((b: any) => b.text).join(""));
+      return finish(content.filter((b) => b?.type === "text").map((b) => b.text).join(""));
     }
 
     usedTools = true;
@@ -189,13 +204,24 @@ export async function runCleoAgent(params: {
   });
 }
 
+// One parsed SSE frame from Anthropic's streaming API (only the fields read here).
+interface StreamEvent {
+  type?: string;
+  index: number;
+  content_block?: ContentBlock;
+  delta?: {
+    type?: string; text?: string; partial_json?: string; thinking?: string;
+    signature?: string; citation?: unknown; stop_reason?: string;
+  };
+}
+
 // ─── Streaming variant ──────────────────────────────────────────
 // One streamed call: parses Anthropic's SSE, fires onToken for each text delta,
 // and reconstructs the full content blocks (incl. tool_use, whose JSON input
 // arrives as partial deltas) so the loop can still detect + run tools.
 async function streamClaude(params: {
   idToken: string; system: string; model: string; messages: AgentMessage[]; onToken: (t: string) => void;
-}): Promise<{ content: any[]; stopReason: string | null }> {
+}): Promise<ModelReply> {
   const res = await fetch("/api/claude", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${params.idToken}` },
@@ -214,11 +240,11 @@ async function streamClaude(params: {
   }
   if (!res.ok || !res.body) throw new Error(`agent_stream_http_${res.status}`);
 
-  const blocks: any[] = [];
+  const blocks: ContentBlock[] = [];
   const toolJson: Record<number, string> = {};
   let stopReason: string | null = null;
 
-  const handle = (e: any) => {
+  const handle = (e: StreamEvent) => {
     if (e.type === "content_block_start") {
       const cb = e.content_block || {};
       // Thinking blocks (Haiku/Sonnet 5.5 think by default) must be replayed
@@ -230,7 +256,7 @@ async function streamClaude(params: {
     } else if (e.type === "content_block_delta") {
       const d = e.delta || {};
       const b = blocks[e.index];
-      if (d.type === "text_delta") { if (b) b.text += d.text; params.onToken(d.text || ""); }
+      if (d.type === "text_delta") { if (b) b.text = (b.text as string) + (d.text as string); params.onToken(d.text || ""); }
       else if (d.type === "input_json_delta") { toolJson[e.index] = (toolJson[e.index] || "") + (d.partial_json || ""); }
       else if (d.type === "thinking_delta" && b) { b.thinking = (b.thinking || "") + (d.thinking || ""); }
       else if (d.type === "signature_delta" && b) { b.signature = (b.signature || "") + (d.signature || ""); }

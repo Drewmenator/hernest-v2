@@ -3,7 +3,7 @@ import { validateResponse } from "./responseValidator";
 
 const base = {
   intent: "planning" as const,
-  feature: "cleo_chat" as any,
+  feature: "cleo_chat" as const,
   householdState: null,
   fallbackText: "Sorry — try again.",
 };

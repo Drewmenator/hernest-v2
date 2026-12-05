@@ -80,13 +80,15 @@ export function MemoryScreen() {
   const [tellText, setTellText] = useState("");
   const [telling, setTelling] = useState(false);
 
+  // Reloads after a change happen quietly; only the first load shows the
+  // loading state (it starts true).
+  const uid = user?.uid;
   const load = useCallback(async () => {
-    if (!user?.uid) return;
-    setLoading(true);
+    if (!uid) return;
     try {
       const [mems, tl] = await Promise.all([
-        loadMemoriesV2(user.uid),
-        getHouseholdTimeline(getHouseholdId() ?? user.uid, { limit: 80 }),
+        loadMemoriesV2(uid),
+        getHouseholdTimeline(getHouseholdId() ?? uid, { limit: 80 }),
       ]);
       setMemories(Array.isArray(mems) ? mems : []);
       setEvents(Array.isArray(tl) ? tl : []);
@@ -95,8 +97,10 @@ export function MemoryScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user?.uid]);
+  }, [uid]);
 
+  // Loading data on mount; the state updates land after the fetch.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
 
   // Active memories, newest first, filtered by the search box.
@@ -246,7 +250,7 @@ export function MemoryScreen() {
                 <div key={e.id} style={{ position: "relative", marginBottom: 16 }}>
                   <div style={{ position: "absolute", left: -18, top: 4, width: 10, height: 10, borderRadius: "50%", background: T.sage, border: `2px solid ${T.ivory}` }} />
                   <p style={{ fontFamily: F.sans, fontSize: 13, color: T.esp, margin: "0 0 2px", lineHeight: 1.4 }}>{humanizeEvent(e)}</p>
-                  <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: 0 }}>{relativeTime(Number(e.occurredAt) || Date.now())} · {str(e.source)}</p>
+                  <p style={{ fontFamily: F.sans, fontSize: 12, color: T.taupe, margin: 0 }}>{e.occurredAt ? `${relativeTime(Number(e.occurredAt))} · ` : ""}{str(e.source)}</p>
                 </div>
               ))}
             </div>

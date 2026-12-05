@@ -3,27 +3,29 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>HerNest — Connected</title>
+  <title>HerNest: connected</title>
   <style>
-    :root { color-scheme: light; }
+    :root { color-scheme: light dark; --bg: #F8F4F0; --text: #301C39; --muted: #594A60; --accent: #62417A; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #151222; --text: #FCF5F4; --muted: #D4C9DA; --accent: #C8A9F2; } }
     body {
       margin: 0; min-height: 100vh;
       display: flex; align-items: center; justify-content: center;
-      background: linear-gradient(160deg, #2A1F18 0%, #2e1a0e 100%);
+      background: var(--bg);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       padding: 32px 24px; box-sizing: border-box;
     }
     .card { text-align: center; max-width: 340px; }
     .ring {
       width: 72px; height: 72px; border-radius: 50%;
-      background: rgba(201,169,97,0.15); border: 1.5px solid rgba(201,169,97,0.4);
+      background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1.5px solid color-mix(in srgb, var(--accent) 40%, transparent);
+      color: var(--accent);
       display: flex; align-items: center; justify-content: center;
       margin: 0 auto 20px; font-size: 34px;
     }
-    h1 { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-weight: 500;
-         color: #C9A961; font-size: 26px; margin: 0 0 10px; }
-    p { color: rgba(255,255,255,0.75); font-size: 14px; line-height: 1.6; margin: 0; }
-    .hint { color: rgba(255,255,255,0.4); font-size: 12px; margin-top: 24px; }
+    h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 500;
+         color: var(--text); font-size: 26px; margin: 0 0 10px; }
+    p { color: var(--muted); font-size: 14px; line-height: 1.6; margin: 0; }
+    .hint { opacity: .7; font-size: 12px; margin-top: 24px; }
   </style>
 </head>
 <body>

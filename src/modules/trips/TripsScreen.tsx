@@ -106,6 +106,8 @@ export function TripsScreen() {
       }
     });
 
+    // Fills in the travellers each time the add form opens.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setTravellers(defaultTravellers);
   }, [showAdd, profile, familyMembers]);
 

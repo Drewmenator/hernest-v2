@@ -934,7 +934,7 @@ export function v1FactToCandidate(f: MemoryFact, origin: MemoryOrigin = "inferre
 export async function migrateV1MemoriesToV2(userId: string): Promise<{ migrated: number }> {
   try {
     const v1 = await loadData(userId, "cleo_memory");
-    if (!v1 || (v1 as any)._migratedToV2) return { migrated: 0 };
+    if (!v1 || v1._migratedToV2) return { migrated: 0 };
     const facts = ((v1.facts as MemoryFact[]) || []);
     let migrated = 0;
     for (const f of facts) {

@@ -12,7 +12,7 @@
 // Profile updated          → invalidate all cache
 // Thrive logged            → invalidate cache for wellness
 
-import { bus } from "./events";
+import { bus, type EventType, type HerNestEvent } from "./events";
 import { invalidateCache, clearUserCache } from "./contextRetrieval";
 import type { proposeMemory as ProposeMemory } from "./memoryServiceV2";
 
@@ -50,14 +50,14 @@ export function connectIntelligenceLayer(userId: string): () => void {
   }));
 
   // ── 6. Cleo conversation ended → memory writeback v2 ─────────────
-  unsubs.push(bus.subscribe("cleo.conversation.ended", async (e: any) => {
+  unsubs.push(bus.subscribe("cleo.conversation.ended", async (e: HerNestEvent<{ messages?: { role?: string; content?: unknown }[] } | undefined>) => {
     const { messages } = e.payload ?? {};
     if (!messages?.length) return;
 
     // Extract preference signals from conversation
     const userMessages = messages
-      .filter((m: any) => m.role === "user")
-      .map((m: any) => m.content as string)
+      .filter((m) => m.role === "user")
+      .map((m) => m.content as string)
       .join(" ");
 
     // Simple preference detection — propose if strong signal. Proposals are
@@ -108,8 +108,9 @@ export function connectIntelligenceLayer(userId: string): () => void {
   }));
 
   // ── 8b. Key data changes → invalidate briefing ───────────────────
-  ["plan.task.created", "plan.task.completed", "trips.trip.created"].forEach(evt => {
-    unsubs.push(bus.subscribe(evt as any, async () => {
+  const briefingEvents: EventType[] = ["plan.task.created", "plan.task.completed", "trips.trip.created"];
+  briefingEvents.forEach(evt => {
+    unsubs.push(bus.subscribe(evt, async () => {
       bus.publish("briefing.invalidate", {}, { userId, source: "intelligence" }).catch(() => {});
     }));
   });
@@ -132,7 +133,7 @@ export function connectIntelligenceLayer(userId: string): () => void {
   }));
 
   // ── Style preference → memory (a suggestion until she says yes) ──
-  unsubs.push(bus.subscribe("style.preference.updated", async (e: any) => {
+  unsubs.push(bus.subscribe("style.preference.updated", async (e: HerNestEvent<{ vibe?: string; colorSeason?: string } | undefined>) => {
     const { vibe, colorSeason } = e.payload ?? {};
     if (vibe || colorSeason) {
       proposeMemory(userId, {

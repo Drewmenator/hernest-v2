@@ -5,9 +5,10 @@
 // isn't part of this build, and the plugin only exists in the native shell.
 import { doc, setDoc, deleteDoc } from "firebase/firestore";
 import { db } from "./firebase";
+import type { FirebaseMessagingPlugin } from "@capacitor-firebase/messaging";
 
 function isNative(): boolean {
-  return !!(window as any).Capacitor?.isNativePlatform?.();
+  return !!(window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
 }
 
 // FCM tokens are safe Firestore doc ids (no slashes), but long — key devices by
@@ -61,14 +62,14 @@ export async function enablePush(uid: string): Promise<boolean> {
 }
 
 // Shared registration once permission is confirmed granted. No prompting here.
-async function completeRegistration(uid: string, FirebaseMessaging: any): Promise<void> {
+async function completeRegistration(uid: string, FirebaseMessaging: FirebaseMessagingPlugin): Promise<void> {
   if (registered) return;
   registered = true;
   try {
     const { token } = await FirebaseMessaging.getToken();
     if (token) await storeToken(uid, token);
 
-    await FirebaseMessaging.addListener("tokenReceived", (e: any) => {
+    await FirebaseMessaging.addListener("tokenReceived", (e) => {
       if (e?.token) storeToken(uid, e.token).catch(() => {});
     });
 
@@ -82,10 +83,10 @@ async function completeRegistration(uid: string, FirebaseMessaging: any): Promis
       l.watchBillReminders(uid);
     }).catch(() => {});
 
-    await FirebaseMessaging.addListener("notificationActionPerformed", (e: any) => {
-      const tab = e?.notification?.data?.screen;
+    await FirebaseMessaging.addListener("notificationActionPerformed", (e) => {
+      const tab = (e?.notification?.data as { screen?: string } | undefined)?.screen;
       if (tab) {
-        import("./store").then((m: any) => {
+        import("./store").then((m) => {
           const st = m?.useStore?.getState?.();
           st?.setScreen?.("app");
           // Plan notifications are about tasks: open Tasks, not the Calendar.
@@ -140,7 +141,7 @@ export async function unregisterPush(uid: string): Promise<void> {
   if (!isNative()) return;
   try {
     const { FirebaseMessaging } = await import("@capacitor-firebase/messaging");
-    const { token } = await FirebaseMessaging.getToken().catch(() => ({ token: null as any }));
+    const { token } = await FirebaseMessaging.getToken().catch(() => ({ token: null as string | null }));
     if (token) await deleteDoc(doc(db, "users", uid, "devices", token)).catch(() => {});
     await FirebaseMessaging.removeAllListeners();
   } catch { /* non-fatal */ }

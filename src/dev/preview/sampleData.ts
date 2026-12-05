@@ -115,6 +115,11 @@ export const sampleDocs: Record<string, Record<string, unknown>> = {
   thrive: { moveGoal: { type: "minutes", amount: 20, days: 3 }, movedDays: [day(-2)], habitPicks: ["water", "stretch"] },
   trips: { trips: sampleTrips },
   circle: { contacts: [{ name: "Aunt Jo", birthday: day(3).slice(5) }] },
+  gmail_receipts: { receipts: [
+    { merchant: "Spotify", amount: 11.99, date: day(-3), category: "subscription", status: "pending" },
+    { merchant: "Kids Swim Club", amount: 85, date: day(-9), category: "activities", status: "pending" },
+    { merchant: "Target", amount: 42.18, date: day(-12), category: "shopping", status: "pending" },
+  ] },
 };
 
 export const sampleBriefing = {

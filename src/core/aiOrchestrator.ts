@@ -395,9 +395,9 @@ export async function orchestrate(req: OrchestratorRequest): Promise<Orchestrato
   }
 
   // ── Step 2: Retrieve context (cached, intent-targeted) ──────────
-  let context = "";
+  let context: string;
   let modules: string[] = [];
-  let assumptions: string[] = [];
+  let assumptions: string[];
   let stateAddendum = "";
 
   // One gateway (Phase 2): loads the household once, applies the privacy

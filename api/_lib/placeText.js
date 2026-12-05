@@ -25,7 +25,6 @@ const INSTRUCTION = new RegExp(
 /** Clean one piece of place text. Returns { text, flagged }. */
 export function cleanPlaceText(value, kind = "name") {
   let s = String(value ?? "")
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, " ")
     .replace(/\s+/g, " ")
     .trim();

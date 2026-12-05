@@ -9,7 +9,7 @@ import { GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithCredentia
 import { auth, googleProvider } from "./firebase";
 
 function isNative(): boolean {
-  return !!(window as any).Capacitor?.isNativePlatform?.();
+  return !!(window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
 }
 
 // Wrap a promise so a silent hang becomes a visible, timed-out error instead of

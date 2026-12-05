@@ -2,7 +2,7 @@
 // ─── Firebase Config ─────────────────────────────────────────────
 import { initializeApp, getApps } from "firebase/app";
 import { getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence, GoogleAuthProvider } from "firebase/auth";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, persistentSingleTabManager, doc, setDoc, getDoc, getDocFromCache, collection, query, where, getDocs } from "firebase/firestore";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, persistentSingleTabManager, doc, setDoc, getDoc, getDocFromCache } from "firebase/firestore";
 import { withTimeout, TIMED_OUT } from "./timeout";
 import { isHouseholdCollection, getHouseholdId } from "./identity";
 import { FLAGS } from "../config";
@@ -23,7 +23,7 @@ const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 // sign-in stuck forever. On native we initialize with an explicit fallback chain
 // (IndexedDB → localStorage → in-memory) so a blocked store degrades instead of
 // hanging. Web keeps the default getAuth().
-const isNativePlatform = !!(window as any).Capacitor?.isNativePlatform?.();
+const isNativePlatform = !!(window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
 export const auth = isNativePlatform
   ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence] })
   : getAuth(app);
@@ -32,7 +32,7 @@ export const auth = isNativePlatform
 // unreliable inside the native iOS WKWebView — reads can hang forever, which
 // looks like the app freezing right after sign-in. Forcing long-polling on
 // native fixes that; the web build keeps auto-detection (fast path when it works).
-const isNative = !!(window as any).Capacitor?.isNativePlatform?.();
+const isNative = !!(window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
 // ignoreUndefinedProperties: optional event fields (e.g. subjectMemberId) are
 // often undefined; Firestore rejects undefined values with invalid-argument
 // unless told to drop them. Dropping is exactly what we want here.

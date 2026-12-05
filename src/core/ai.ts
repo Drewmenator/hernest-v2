@@ -158,7 +158,7 @@ async function send(idToken: string, body: Record<string, unknown>, showCrisis =
     }
     const text =
       (Array.isArray(data.content)
-        ? data.content.find((b: any) => b?.type === "text")?.text
+        ? data.content.find((b: { type?: string; text?: string } | null) => b?.type === "text")?.text
         : undefined) ||
       data.content?.[0]?.text ||
       "";
