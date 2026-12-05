@@ -95,7 +95,7 @@ export function TripListView({
                     ×
                   </button>
                 )}
-                <span style={{ flexShrink: 0, display: "inline-flex", marginLeft: t.fromProfile ? 8 : 0 }}><Emoji e={t.type === "adult" ? "👩" : t.age < 2 ? "👶" : "🧒"} size={18} /></span>
+                <span style={{ flexShrink: 0, display: "inline-flex", marginLeft: t.fromProfile ? 8 : 0 }}><Emoji e={t.type === "adult" ? "👩" : t.type === "infant" || (t.age ?? 99) < 2 ? "👶" : "🧒"} size={18} /></span>
                 <input value={t.name} onChange={e => setTravellers(prev => prev.map((tt, ti) => ti === i ? { ...tt, name: e.target.value } : tt))}
                   placeholder="Name" aria-label="Traveler name"
                   style={{ flex: 1, background: "none", border: "none", fontFamily: F.sans, fontSize: 16, color: T.text, outline: "none", minWidth: 0 }} />
@@ -118,7 +118,7 @@ export function TripListView({
               { label: "+ Child", role: "kid", type: "child" as const },
             ].map(btn => (
               <Pill key={btn.label} label={btn.label} onClick={() => setTravellers(prev => [...prev, {
-                id: crypto.randomUUID(), name: "", age: btn.type === "child" ? 8 : 35,
+                id: crypto.randomUUID(), name: "",
                 type: btn.type, role: btn.role as Traveller["role"], fromProfile: false,
               }])} />
             ))}
