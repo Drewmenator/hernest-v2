@@ -4,12 +4,18 @@ import { useStore, type UserProfile } from "../../core/store";
 import { saveData } from "../../core/firebase";
 import { crisisReply } from "../../core/crisis";
 import { Emoji } from "../../shared/components";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { parseKids, type ParsedKid } from "./parseKids";
+import { isOnboarded } from "../../core/onboarding";
+import { withTimeout } from "../../core/timeout";
+import { pickFirstThings, type FirstThingOption, type Receipt } from "./firstThing";
+import { recordFirstThing, type FirstThingResult } from "./firstThingActions";
+import { FirstThing } from "./FirstThingPanel";
 
 const ONBOARDING_INTRO = `Hi, I'm Cleo, here to help run your household.\n\nI'm going to ask you a few quick questions so I can set up your household properly. The more you tell me, the more useful I'll be from day one.\n\nThis takes about 2 minutes.`;
 
-interface Msg { role: "cleo" | "user"; text: string; }
+// A Cleo message can carry the card for the thing she just did.
+interface Msg { role: "cleo" | "user"; text: string; receipt?: Receipt; undone?: boolean; }
 
 interface SetupData {
   name?: string;
@@ -33,10 +39,22 @@ const NORA_QUESTIONS: Record<SetupStep, (data: SetupData) => string> = {
   done:      (d) => `${d.name}, I have everything I need.\n\nI'm going to set up your household now. From today, I'll help you keep on top of your bills, your schedule, your family, and anything else life throws at you.\n\nLet's go.`,
 };
 
+// Said instead of the "done" line when Cleo is about to offer the first thing.
+const FIRST_THING_INTRO = (name?: string) => `${name ? `${name}, ` : ""}I have everything I need.\n\nBefore we go in, let me take one thing off your plate right now. Which would help most?`;
+
 const STEP_ORDER: SetupStep[] = ["name", "kids", "kidDates", "challenge", "done"];
 
 export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
   const { user, setProfile } = useStore();
+  // Only a first run ends with Cleo doing something. Anyone who already has
+  // a profile (or re-runs setup from Settings) goes straight in, as before.
+  const [firstRun] = useState(() => {
+    const p = useStore.getState().profile as (UserProfile & { firstThing?: unknown }) | null | undefined;
+    return !isOnboarded(p) && !p?.firstThing;
+  });
+  const [offers, setOffers] = useState<FirstThingOption[] | null>(null);
+  const [result, setResult] = useState<FirstThingResult | null>(null);
+  const [round, setRound] = useState(0);
   const [msgs, setMsgs] = useState<Msg[]>(() => [{ role: "cleo", text: ONBOARDING_INTRO }]);
   const [input, setInput] = useState("");
   const [step, setStep] = useState<SetupStep>("name");
@@ -72,7 +90,7 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [msgs]);
+  }, [msgs, offers, round]);
 
   // Advance from the birthday-picker step to the last question.
   const finishKidDates = () => {
@@ -124,7 +142,12 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
 
     // Show Cleo response after brief delay
     setTimeout(async () => {
-      const cleoResponse = NORA_QUESTIONS[nextStep](newData);
+      // Prefer the picker list (carries birthDate); fall back to re-parsing.
+      const kids = kidsList.length ? kidsList : parseKids(newData.kids || "");
+      const offer = nextStep === "done" && firstRun && !!user?.uid
+        ? pickFirstThings({ kids, challenge: newData.challenge, online: navigator.onLine })
+        : null;
+      const cleoResponse = offer ? FIRST_THING_INTRO(newData.name) : NORA_QUESTIONS[nextStep](newData);
       setMsgs(prev => [...prev, { role: "cleo", text: cleoResponse }]);
 
       if (nextStep === "done") {
@@ -133,8 +156,6 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
 
         // Save everything
         try {
-          // Prefer the picker list (carries birthDate); fall back to re-parsing.
-          const kids = kidsList.length ? kidsList : parseKids(newData.kids || "");
           const profile = {
             uid:           user?.uid || "",
             name:          newData.name || "",
@@ -154,20 +175,50 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
           };
 
           setProfile(profile as UserProfile);
+          // She is onboarded from here on. The offer is a bonus she can leave.
+          if (offer) setOffers(offer);
           if (user?.uid) {
-            await saveData(user.uid, "profile", profile);
+            // Never wait forever: offline, the save is kept on the phone and
+            // sent later, and setup still finishes.
+            await withTimeout(saveData(user.uid, "profile", profile), 4000);
           }
 
-          // Enter app after showing done message
-          setTimeout(() => {
-            if (onComplete) onComplete();
-          }, 2500);
+          if (!offer) {
+            // Enter app after showing done message
+            setTimeout(() => {
+              if (onComplete) onComplete();
+            }, 2500);
+          }
         } catch (e) {
           console.error("[Setup] failed:", e);
         }
         setLoading(false);
       }
     }, 600);
+  };
+
+  // ── The first thing (see firstThing.ts) ──────────────────────────
+  const say = (role: "cleo" | "user", text: string) => setMsgs(prev => [...prev, { role, text }]);
+
+  const firstThingDone = (r: FirstThingResult) => {
+    setResult(r);
+    setMsgs(prev => [...prev, { role: "cleo", text: r.receipt.say, receipt: r.receipt }]);
+    if (user?.uid) void recordFirstThing(user.uid, r.kind);
+  };
+
+  const undoFirstThing = async () => {
+    const r = result;
+    if (!r) return;
+    setResult(null);
+    setMsgs(prev => [...prev.map(m => (m.receipt ? { ...m, undone: true } : m)), { role: "cleo", text: "No problem, I've taken that off again. Want me to do one of the others instead?" }]);
+    setRound(n => n + 1);
+    try { await r.undo(); } catch (e) { console.error("[Setup] undo failed:", e); }
+    if (user?.uid) void recordFirstThing(user.uid, "skipped");
+  };
+
+  const leave = () => {
+    if (user?.uid && !result) void recordFirstThing(user.uid, "skipped");
+    if (onComplete) onComplete();
   };
 
   return (
@@ -188,7 +239,8 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
       {/* Chat */}
       <div style={{ flex: 1, overflowY: "auto", padding: "20px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
         {msgs.map((msg, i) => (
-          <div key={i} style={{ display: "flex", justifyContent: msg.role === "user" ? "flex-end" : "flex-start" }}>
+          <React.Fragment key={i}>
+          <div style={{ display: "flex", justifyContent: msg.role === "user" ? "flex-end" : "flex-start" }}>
             {msg.role === "cleo" && (
               <div style={{ width: 32, height: 32, borderRadius: "50%", background: T.esp, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginRight: 10, marginTop: 4 }}>
                 <Emoji e="✦" size={15} color={T.onAction} />
@@ -209,6 +261,24 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
               {msg.text}
             </div>
           </div>
+          {/* What she got: the thing itself, with a way to take it back. */}
+          {msg.receipt && (
+            <div style={{ marginLeft: 42, fontFamily: F.sans, color: T.esp, background: T.surface, border: `1px solid ${T.linen}`, borderRadius: 14, padding: "10px 12px", display: "flex", alignItems: "center", gap: 10, opacity: msg.undone ? 0.6 : 1 }}>
+              <span style={{ width: 28, height: 28, borderRadius: "50%", background: msg.undone ? T.linen : T.sage, color: T.onAction, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <Check size={16} strokeWidth={2.4} aria-hidden="true" />
+              </span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: "block", fontWeight: 600, fontSize: 14, lineHeight: 1.3, textDecoration: msg.undone ? "line-through" : "none" }}>{msg.receipt.title}</span>
+                <span style={{ display: "block", fontSize: 12, color: T.taupe, lineHeight: 1.4, marginTop: 2 }}>{msg.undone ? "Removed" : msg.receipt.detail}</span>
+              </span>
+              {!msg.undone && result && (
+                <button onClick={undoFirstThing} style={{ background: "none", border: `1.5px solid ${T.linen}`, borderRadius: 99, padding: "8px 14px", fontFamily: F.sans, fontSize: 13, fontWeight: 600, color: T.esp, cursor: "pointer", flexShrink: 0, minHeight: 36 }}>
+                  Undo
+                </button>
+              )}
+            </div>
+          )}
+          </React.Fragment>
         ))}
 
         {/* Progress indicator */}
@@ -222,6 +292,12 @@ export function CleoSetupScreen({ onComplete }: { onComplete?: () => void }) {
 
         <div ref={bottomRef} />
       </div>
+
+      {/* The first thing Cleo does for her (first run only, always skippable) */}
+      {offers && user?.uid && (
+        <FirstThing key={round} uid={user.uid} options={offers} kids={kidsList} finished={!!result}
+          onSay={say} onDone={firstThingDone} onLeave={leave} />
+      )}
 
       {/* Birthday picker (optional structured step) */}
       {!done && step === "kidDates" && (

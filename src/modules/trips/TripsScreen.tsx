@@ -6,6 +6,7 @@ import { saveData, loadData } from "../../core/firebase";
 import { ai } from "../../core/ai";
 import { s } from "../../core/aiSchema";
 import { bus } from "../../core/events";
+import { displayAge } from "../../core/dateAwareness";
 import toast from "react-hot-toast";
 import {
   safeDate, daysUntil, computeTripState, computeReadiness,
@@ -60,7 +61,6 @@ export function TripsScreen() {
     defaultTravellers.push({
       id: "self",
       name: profile?.name || "Me",
-      age: 35,
       type: "adult",
       role: "other",
       fromProfile: true,
@@ -72,21 +72,23 @@ export function TripsScreen() {
       defaultTravellers.push({
         id: partner.id || "partner",
         name: partner.name,
-        age: partner.age || 35,
+        ...(partner.age != null ? { age: partner.age } : {}),
         type: "adult",
         role: "partner",
         fromProfile: true,
       });
     }
 
-    // Add kids from profile
+    // Add kids from profile. An age is carried only when we know it (from a
+    // birthday or what she told us); we never make one up.
     const kids = profile?.kids || [];
     kids.forEach((k, i) => {
+      const age = displayAge(k);
       defaultTravellers.push({
         id: `kid_${i}`,
         name: k.name,
-        age: k.age || 8,
-        type: (k.age ?? 8) < 2 ? "infant" : "child",
+        ...(age != null ? { age } : {}),
+        type: age != null && age < 2 ? "infant" : "child",
         role: "kid",
         fromProfile: true,
       });
@@ -95,11 +97,12 @@ export function TripsScreen() {
     // Also check familyMembers for children
     familyMembers.filter(m => m.role === "child").forEach(m => {
       if (!defaultTravellers.find(t => t.name === m.name)) {
+        const age = displayAge(m);
         defaultTravellers.push({
           id: m.id || m.name,
           name: m.name,
-          age: m.age || 8,
-          type: (m.age ?? 8) < 2 ? "infant" : "child",
+          ...(age != null ? { age } : {}),
+          type: age != null && age < 2 ? "infant" : "child",
           role: "kid",
           fromProfile: true,
         });
@@ -215,7 +218,7 @@ Make it family-friendly but include a mom moment each day.`;
 Each item: name, quantity, essential, weatherDependent. Max 12 items per section.`;
 
     const prompt = `Trip to ${trip.destination}, ${trip.nights} nights.
-${hasKids ? `Kids: ${kids.map(k => `${k.name} age ${k.age}`).join(", ")}.` : "Adults only."}
+${hasKids ? `Kids: ${kids.map(k => `${k.name}${k.age != null ? ` age ${k.age}` : " (age not given)"}`).join(", ")}.` : "Adults only."}
 Weather: pack for typical ${trip.destination} conditions.`;
 
     const schema = s.object({

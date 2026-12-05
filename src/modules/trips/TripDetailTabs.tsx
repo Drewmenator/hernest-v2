@@ -99,9 +99,9 @@ export function TripDetailTabs({
             <h2 style={{ fontFamily: F.display, fontSize: TYPE.section, fontWeight: 500, color: T.text, margin: "0 0 4px" }}>Travelers</h2>
             {trip.travellers.map((t, i) => (
               <ListRow key={i} divider={i > 0}
-                leading={<Emoji e={t.type === "adult" ? "👩" : t.age < 2 ? "👶" : "🧒"} tile size={16} />}
+                leading={<Emoji e={t.type === "adult" ? "👩" : t.type === "infant" || (t.age ?? 99) < 2 ? "👶" : "🧒"} tile size={16} />}
                 title={t.name}
-                detail={<span style={{ textTransform: "capitalize" }}>{t.role || t.type} · {t.age}y</span>} />
+                detail={<span style={{ textTransform: "capitalize" }}>{t.role || t.type}{t.age != null ? ` · ${t.age}y` : ""}</span>} />
             ))}
           </Card>
 
