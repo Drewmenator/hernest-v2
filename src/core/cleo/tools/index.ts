@@ -6,6 +6,7 @@ import type { ToolDef } from "../types";
 import { addTask, completeTask, removeTask, reopenTask } from "./tasks";
 import { getEvents, createCalendarEvent, deleteCalendarEvent, changeCalendarEvent, restoreCalendarEvent } from "./calendar";
 import { searchPlaces, presentChoices } from "./places";
+import { draftMessage } from "./drafts";
 import { updateBill, removeBill, undoBillPaid } from "./bills";
 import { getMealPlan, planMeals, addToGroceryList, removeGroceryItems, restoreMealDays } from "./meals";
 
@@ -14,7 +15,7 @@ export const REGISTRY: ToolDef[] = [
   getEvents, createCalendarEvent, changeCalendarEvent,
   searchPlaces, presentChoices,
   getMealPlan, planMeals, addToGroceryList,
-  updateBill,
+  updateBill, draftMessage,
   // undo handlers
   removeTask, reopenTask, deleteCalendarEvent, restoreCalendarEvent, removeGroceryItems, restoreMealDays, removeBill, undoBillPaid,
 ];

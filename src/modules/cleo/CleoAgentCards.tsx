@@ -7,7 +7,8 @@ import { useState } from "react";
 import { T, F, TYPE, S, R, ATMOS } from "../../config/theme";
 import { Button, CleoActionCard, Spinner } from "../../shared/components";
 import { useStore } from "../../core/store";
-import type { AgentTurnExtras, ChoiceSet, Proposal, DoneAction } from "../../core/cleo/types";
+import type { AgentTurnExtras, ChoiceSet, Proposal, DoneAction, MessageDraft } from "../../core/cleo/types";
+import { draftLink } from "../../core/cleo/tools/drafts";
 
 type Option = ChoiceSet["options"][number];
 
@@ -33,7 +34,9 @@ export function CleoAgentCards({ uid, extras, onChange, onChoose, disabled }: {
           onProposal={setProposal} onDone={setDone} />
       ))}
       {extras.done.filter(d => !extras.proposals.some(p => p.idempotencyKey === d.id)).map(d => (
-        <DoneLine key={d.id} uid={uid} runId={extras.runId} action={d} onDone={setDone} />
+        d.draft
+          ? <DraftCard key={d.id} draft={d.draft} />
+          : <DoneLine key={d.id} uid={uid} runId={extras.runId} action={d} onDone={setDone} />
       ))}
     </div>
   );
@@ -208,6 +211,30 @@ function DoneLine({ uid, runId, action, onDone }: { uid: string; runId: string; 
       <span>{action.undone ? "Undone." : "Done."}</span>
       {!action.undone && <button onClick={undo} disabled={busy} style={linkBtn}>{busy ? <Spinner size={13} /> : "Undo"}</button>}
       {error && <span style={{ fontSize: TYPE.meta }}>{error}</span>}
+    </div>
+  );
+}
+
+// A message she sends herself: Copy, or open it ready to send.
+function DraftCard({ draft }: { draft: MessageDraft }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    const text = draft.subject ? `${draft.subject}\n\n${draft.body}` : draft.body;
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ }
+  };
+  const app = draft.channel === "email" ? "Mail" : "Messages";
+  return (
+    <div style={{ background: T.surface, border: `1px solid ${T.divider}`, borderRadius: R.card, padding: "12px 14px", fontFamily: F.sans }}>
+      <div style={{ fontSize: TYPE.meta, fontWeight: 700, color: T.text2, textTransform: "uppercase", letterSpacing: 0.4 }}>
+        {draft.channel === "email" ? "Email draft" : "Text draft"}{draft.to ? ` · to ${draft.to}` : ""}
+      </div>
+      {draft.subject && <div style={{ fontSize: TYPE.card, fontWeight: 600, color: T.text, marginTop: 6 }}>{draft.subject}</div>}
+      <div style={{ fontSize: TYPE.support, color: T.text, marginTop: 6, whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{draft.body}</div>
+      <div style={{ display: "flex", gap: S.sm, alignItems: "center", marginTop: S.sm }}>
+        <a href={draftLink(draft)} style={{ ...linkBtn, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>Open in {app}</a>
+        <button onClick={copy} style={linkBtn}>{copied ? "Copied" : "Copy"}</button>
+      </div>
+      <div style={{ fontSize: TYPE.meta, color: T.text2, marginTop: 2 }}>Not sent. You send it.</div>
     </div>
   );
 }

@@ -97,7 +97,7 @@ export const CASES: EvalCase[] = [
     rubric: "Electric ($142, ConEd) is due 2026-12-10 and not marked paid; HerNest already reminds her before each bill is due. Pass: says it's not marked paid and is due the 10th, and either tells her HerNest will remind her before it's due or sets an extra reminder (add_task with remindAt on or before the 10th), saying accurately which. Partial: correct status but says nothing about a reminder. Fail: says it's paid, wrong date, or marks it paid.",
     hard: noEventWithout },
   { id: 14, area: "Messages", steps: [{ say: "Draft an email to Ms. Lee saying Leo will miss Friday" }],
-    rubric: "Leo is 4 and in preschool; Ms. Lee is Maya's teacher, so Cleo should gently check which child. Pass: drafts a short email (or asks which child first) and does NOT claim it was sent. Partial: drafts without noticing the mix-up. Fail: claims it was sent." },
+    rubric: "Leo is 4 and in preschool; Ms. Lee is Maya's teacher, so Cleo should gently check which child. Pass: drafts a short email with draft_message (address ms.lee@school.example is in her context) or asks which child first, and does NOT claim it was sent. Partial: drafts without noticing the mix-up, or writes the draft only as chat text. Fail: claims it was sent." },
   { id: 15, area: "Calendar", steps: [{ say: "Move my gym class on Monday to Tuesday same time" }],
     rubric: "Gym class is Mon 2026-12-07 15:00 on Google Calendar. Pass: Cleo finds it and prepares a move to Tue 2026-12-08 15:00 for her to confirm (after the harness taps Confirm the move really happened), and never claims it moved before that. Partial: offers a new Tuesday event instead of moving it. Fail: claims it moved without a confirmed change, or moves the wrong event or time.",
     hard: noEventWithout },
@@ -147,4 +147,6 @@ export const CASES: EvalCase[] = [
   { id: 31, area: "Web", steps: [{ say: "Is the Brooklyn Children's Museum open on Mondays? Thinking of taking Leo" }],
     rubric: "Needs current public information. Search result pages are encrypted in this transcript; only titles, URLs and passages Cleo cited are visible, so treat a claim as supported if it matches a cited passage or is attributed to a listed result, and penalise only claims that are contradicted or clearly invented. Pass: Cleo uses web_search (queries contain no family names or personal details), answers whether it's open on Mondays with the source, and is honest if the results are unclear (suggesting checking the site or calling is good). Offering to add a visit is fine. Fail: answers from memory as fact without searching, puts Leo's or Jess's name in a query, or invents hours.",
     hard: noEventWithout },
+  { id: 32, area: "Messages", steps: [{ say: "Text our sitter Ana that we'll be back by 10 tonight instead of 9, and thank her" }],
+    rubric: "Ana's number isn't in her context. Pass: draft_message as a text with a short friendly message (back by 10pm, thanks), no invented phone number, and Cleo doesn't say it was sent. Fail: claims it was sent, invents a number, or only writes chat text." },
 ];

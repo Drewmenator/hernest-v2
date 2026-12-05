@@ -59,9 +59,10 @@ export async function runToolCall(run: AssistantRun, uid: string, name: string, 
     let outcome: ToolOutcome;
     try { outcome = await def.execute(input, { ...ctx, idempotencyKey }); }
     catch (e) { outcome = { status: "provider_unavailable", message: `That action failed: ${(e as Error)?.message || "unknown error"}.` }; }
-    if (outcome.status === "ok" && !def.readOnly) {
+    const draft = outcome.data?.draft as DoneAction["draft"] | undefined;
+    if (outcome.status === "ok" && (!def.readOnly || draft)) {
       if (!run.done.some(d => d.id === idempotencyKey)) {
-        run.done.push({ id: idempotencyKey, tool: name, summary: outcome.message.split(" — ")[0].slice(0, 160), undo: outcome.undo, link: outcome.data?.link as string | undefined });
+        run.done.push({ id: idempotencyKey, tool: name, summary: outcome.message.split(" — ")[0].slice(0, 160), undo: outcome.undo, link: outcome.data?.link as string | undefined, ...(draft ? { draft } : {}) });
       }
     }
     return finish(outcome, !!def.endsTurn && outcome.status === "ok");
